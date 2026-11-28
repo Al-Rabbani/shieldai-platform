@@ -14,6 +14,7 @@ import hashlib, json, os, re, subprocess, sys, time
 from datetime import datetime, timezone, timedelta
 
 DB = ["sudo", "-u", "postgres", "psql", "-d", "gds_os", "-tAc"]
+TENANT = os.environ.get("GDS_TENANT_ID", "").strip()
 PUBLIC_API = "https://api.globaldigitalsecurity.io"
 
 def sh(cmd, timeout=30):
@@ -1047,11 +1048,11 @@ def main():
         record.setdefault("approved_at", datetime.now(timezone.utc).isoformat() if record.get("status") == "approved" else None)
         SCOPE_DETERMINATIONS.validate(record)
         psql(f"""INSERT INTO compliance_scope_determinations
-                 (framework_key, determination_ref, status, cde_defined, cde_summary, chd_stored, chd_processed,
+                 (tenant_id, framework_key, determination_ref, status, cde_defined, cde_summary, chd_stored, chd_processed,
                   chd_transmitted, saq_track, systems_in_scope, systems_out_of_scope, tpsp, applicable_refs,
                   not_applicable_refs, evidence, caveats, determined_by, determined_at, approved_by, approved_at,
                   approval_basis, review_due_at, updated_at)
-                 VALUES ({q(record['framework_key'])}, {q(record['determination_ref'])}, {q(record['status'])},
+                 VALUES ({q(TENANT)}, {q(record['framework_key'])}, {q(record['determination_ref'])}, {q(record['status'])},
                          {'true' if record['cde_defined'] else 'false'}, {q(record['cde_summary'])},
                          {'true' if record['chd_stored'] else 'false'}, {'true' if record['chd_processed'] else 'false'},
                          {'true' if record['chd_transmitted'] else 'false'}, {q(record.get('saq_track'))},
@@ -1136,9 +1137,9 @@ def main():
             obs = dict(observed)
             obs["_detail"] = detail
             psql(f"""INSERT INTO compliance_assessments
-                     (framework, control_id, control_name, status, severity, mapped_finding, assessment_date,
+                     (tenant_id, framework, control_id, control_name, status, severity, mapped_finding, assessment_date,
                       check_key, verdict_source, collector, observed, evidence_sha, assessed_at)
-                     VALUES ({q(fw)}, {q(ref)}, {q(title)}, {q(verdict)}, {q(sev)}, NULL, now(),
+                     VALUES ({q(TENANT)}, {q(fw)}, {q(ref)}, {q(title)}, {q(verdict)}, {q(sev)}, NULL, now(),
                       NULL, 'determination', NULL, {jq(obs)}, {q(sha)}, now());""")
             continue
         if check:
@@ -1151,9 +1152,9 @@ def main():
         obs = dict(observed)
         obs["_detail"] = detail
         psql(f"""INSERT INTO compliance_assessments
-                 (framework, control_id, control_name, status, severity, mapped_finding, assessment_date,
+                 (tenant_id, framework, control_id, control_name, status, severity, mapped_finding, assessment_date,
                   check_key, verdict_source, collector, observed, evidence_sha, assessed_at)
-                 VALUES ({q(fw)}, {q(ref)}, {q(title)}, {q(verdict)}, {q(sev)}, NULL, now(),
+                 VALUES ({q(TENANT)}, {q(fw)}, {q(ref)}, {q(title)}, {q(verdict)}, {q(sev)}, NULL, now(),
                   {q(check) if check else 'NULL'}, 'automated', {q(collector) if collector else 'NULL'},
                   {jq(obs)}, {q(sha)}, now());""")
 
