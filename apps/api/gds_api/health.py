@@ -93,11 +93,27 @@ async def _check_qdrant() -> str:
     return "healthz ok"
 
 
-async def _check_minio() -> str:
-    async with httpx.AsyncClient() as client:
-        resp = await client.get(f"{settings.minio_url}/minio/health/live")
-        resp.raise_for_status()
-    return "health/live ok"
+async def _check_object_store() -> str:
+    """Prove the S3 API answers and the credentials work.
+
+    This used to GET MinIO's own liveness path, which only MinIO answers. MinIO's
+    community edition was withdrawn upstream in 2026, so the store is now any
+    S3-compatible server; a path probe would report a healthy endpoint as down
+    and a broken one as up. An authenticated bucket lookup is the real test.
+    """
+    def _probe() -> str:
+        from minio import Minio
+
+        client = Minio(
+            f"{settings.minio_host}:{settings.minio_api_port}",
+            access_key=settings.minio_root_user,
+            secret_key=settings.minio_root_password,
+            secure=False,
+        )
+        client.bucket_exists(settings.minio_evidence_bucket)
+        return "s3 api ok"
+
+    return await asyncio.to_thread(_probe)
 
 
 async def _tcp_check(host: str, port: int) -> str:
@@ -145,7 +161,7 @@ CHECKS: dict[str, Callable[[], Awaitable[str]]] = {
     "qdrant": _check_qdrant,
     "temporal": _check_temporal,
     "nats": _check_nats,
-    "minio": _check_minio,
+    "minio": _check_object_store,
 }
 
 
