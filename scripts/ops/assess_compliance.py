@@ -656,6 +656,22 @@ def chk_tpsp_management():
     names = [str(x.get("name") or "unnamed") for x in tpsp]
     no_agreement = [str(x.get("name")) for x in tpsp if not x.get("written_agreement_recorded")]
     no_review = [str(x.get("name")) for x in tpsp if not x.get("attestation_reviewed_at")]
+
+    # 12.8.4 asks for monitoring at least once every 12 months, so a review recorded once must not let the control
+    # pass indefinitely. A date that cannot be parsed counts as stale rather than as valid evidence.
+    import datetime as _dt
+    stale_review = []
+    for x in tpsp:
+        rv = str(x.get("attestation_reviewed_at") or "")
+        if not rv:
+            continue
+        try:
+            d = _dt.datetime.fromisoformat(rv.replace("Z", "+00:00")).date()
+            if (_dt.date.today() - d).days > 365:
+                stale_review.append(f"{x.get('name')} ({rv[:10]})")
+        except ValueError:
+            stale_review.append(f"{x.get('name')} (unreadable date {rv!r})")
+
     obs = {
         "tpsps": len(tpsp),
         "listed": names,
@@ -663,6 +679,7 @@ def chk_tpsp_management():
         "without_attestation_review": no_review,
         "determination_review_due": review_due or None,
         "determination_overdue": overdue,
+        "attestation_review_stale": stale_review,
     }
     if overdue:
         return bad(obs, f"the scope determination is past its review date ({review_due})")
@@ -672,6 +689,8 @@ def chk_tpsp_management():
         return bad(obs, f"no written PCI responsibility agreement is recorded for {', '.join(no_agreement)}")
     if no_review:
         return bad(obs, f"no review of the PCI attestation is recorded for {', '.join(no_review)}")
+    if stale_review:
+        return bad(obs, f"the attestation review is more than 12 months old: {', '.join(stale_review)}")
     return ok(obs, f"{len(tpsp)} third party provider(s) listed, agreed and reviewed")
 
 

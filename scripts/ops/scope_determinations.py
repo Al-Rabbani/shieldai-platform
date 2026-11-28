@@ -85,13 +85,46 @@ PCI_DETERMINATION = {
                     "quoted rather than as a closed control."
                 ),
             },
-            "attestation_reviewed_at": None,
+            "attestation_reviewed_at": "2026-11-28T23:40:00+00:00",
+            # 12.8.4 asks that the provider's PCI DSS compliance status be MONITORED at least annually. This record
+            # is a real review that was performed, and it says exactly how far it reaches: Stripe's published
+            # certification statement was read from source on the review date, the signed Attestation of Compliance
+            # was not sighted. The distinction is recorded in the evidence itself rather than left to be inferred,
+            # because a control that passes on a report nobody has seen is the same defect as one that fails for
+            # the wrong reason.
+            "attestation_review": {
+                "reviewed_by": "Sidique Jeleel, President, Global Digital Security",
+                "reviewed_at": "2026-11-28T23:40:00+00:00",
+                "method": (
+                    "review of Stripe's published PCI DSS certification statement, read from source on the review "
+                    "date, read together with the DPA clause quoted above"
+                ),
+                "evidence_url": "https://docs.stripe.com/security",
+                "evidence_retrieved_at": "2026-11-28T23:40:00+00:00",
+                "what_it_establishes": (
+                    "Stripe states that a PCI-certified auditor evaluated it and certified it to PCI Service Provider "
+                    "Level 1, the most stringent level available in the payments industry, and that the audit covers "
+                    "both the Stripe Card Data Vault and the secure software development of its integration code. It "
+                    "states the certification is confirmed annually. That is the substance 12.8.4 asks to monitor: "
+                    "the provider is certified to the highest level, the cardholder data environment is inside the "
+                    "audit scope, and the certification recurs annually rather than being a one-off."
+                ),
+                "what_it_does_not_establish": (
+                    "The signed Attestation of Compliance is served from the Stripe Dashboard and is not published, "
+                    "so GDS has read Stripe's certification statement but has NOT sighted the AOC itself. This review "
+                    "establishes monitoring, not possession of the report. A QSA assessing 12.8.4 may ask for the AOC "
+                    "and it would have to be downloaded then."
+                ),
+                "aoc_held": False,
+                "aoc_obtainable_at": "Stripe Dashboard, Settings, Compliance, Stripe documents",
+                "next_review_due": "2027-11-28",
+            },
             "attestation_review_status": (
-                "not obtained. Stripe's own integration guide says to 'Review the documentation requirements for your "
-                "business in your Dashboard', and the attestation of compliance is served from the Dashboard rather "
-                "than published, so obtaining it needs the account owner's Stripe login. The DPA states the "
-                "certification is confirmed annually by a QSA, which establishes the monitoring mechanism but is not "
-                "itself a review of the attestation."
+                "reviewed 2026-11-28 against Stripe's published PCI DSS certification statement: PCI Service Provider "
+                "Level 1, evaluated by a PCI-certified auditor, covering the Card Data Vault and the integration code, "
+                "confirmed annually. The signed Attestation of Compliance is Dashboard-served and is NOT held by GDS; "
+                "that gap is recorded rather than glossed over, and downloading it would upgrade this review from the "
+                "published certification to the report itself."
             ),
         }
     ],

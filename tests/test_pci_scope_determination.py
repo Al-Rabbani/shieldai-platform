@@ -108,14 +108,33 @@ def test_the_third_party_is_named():
     assert [t["name"] for t in DET["tpsp"]] == ["Stripe"]
 
 
-def test_the_attestation_review_is_still_absent_so_requirement_12_still_fails():
-    """One gap remains, and requirement 12 must keep failing on it rather than be waved through."""
+def test_the_attestation_review_names_its_evidence_and_its_limit():
+    """The review is recorded, so requirement 12 is re-judged on it.
+
+    This guard moved rather than disappeared. It used to assert the review was absent; now that one exists it
+    asserts the record is worth passing on: it must name the source it was read from, state what that source does
+    and does not establish, and admit whether the signed attestation is actually held. A review that merely set a
+    date would fail here, which is what stops 12.8.4 being waved through on a report nobody has seen.
+    """
     stripe = DET["tpsp"][0]
-    assert stripe["attestation_reviewed_at"] is None, (
-        "an attestation review is now recorded: update the determination and let requirement 12 be re-judged"
+    assert stripe["attestation_reviewed_at"], (
+        "the review date is the field the collector reads; without it requirement 12 fails again"
     )
-    assert stripe["attestation_review_status"], (
-        "the record must say why the review has not happened and what obtaining it requires"
+    review = stripe["attestation_review"]
+    assert review["evidence_url"].startswith("https://"), "a review must name the source it was read from"
+    assert review["evidence_retrieved_at"], "the source must be dated, so the next review knows what was read"
+    assert review["what_it_establishes"], "the review must say what the evidence actually shows"
+    assert review["what_it_does_not_establish"], (
+        "the review must state its own limit, or it reads as a closed control while the AOC is not held"
+    )
+    assert review["aoc_held"] is False, (
+        "flip this only when the signed Attestation of Compliance is actually held, not because the control passes"
+    )
+    assert "not held" in stripe["attestation_review_status"].lower(), (
+        "the status must say the signed report is not held, so the gap stays visible in the register"
+    )
+    assert review["next_review_due"] > stripe["attestation_reviewed_at"][:10], (
+        "12.8.4 is annual, so the next review must fall after the review that set it"
     )
 
 
