@@ -390,10 +390,21 @@ def _psql(sql: str):
 
 def _second_user(mine_tenant):
     """A real user in a different tenant, so isolation is proven against actual accounts rather than
-    against a fixture that cannot exist (users is FORCE-RLS; the superuser path is how we see them)."""
+    against a fixture that cannot exist (users is FORCE-RLS; the superuser path is how we see them).
+
+    The candidate must be ACTIVE and hold findings:read. An account whose role carries no permissions is
+    refused before a single row is compared, so it evidences fail-closed behaviour rather than isolation;
+    comparing against it made this test red for a reason that was not a leak. When no comparable second
+    tenant exists the test skips and says so, instead of asserting on a 403."""
     # Concatenated deliberately: psql -tAc joins multiple columns with "|", so a comma-separated
     # select produced one field per line and the parser silently matched nothing.
-    for parts in _psql(f"select id::text || ' ' || tenant_id::text from users where tenant_id <> '{mine_tenant}'"):
+    sql = (
+        "select u.id::text || ' ' || u.tenant_id::text from users u "
+        "join roles r on r.id = u.role_id "
+        "where u.tenant_id <> '" + str(mine_tenant) + "' and u.is_active "
+        "and r.permissions @> '[\"findings:read\"]'::jsonb"
+    )
+    for parts in _psql(sql):
         if len(parts) == 2:
             try:
                 return uuid.UUID(parts[0]), uuid.UUID(parts[1])
