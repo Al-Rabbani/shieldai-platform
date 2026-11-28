@@ -1,0 +1,14 @@
+# Log retention for the platform's own logs.
+# The compliance collector log_retention reads this file and requires >= 7 days;
+# it lived only on the old disk and was lost with the rebuild, so it now ships in
+# the repo and deploy.sh installs it.
+/var/log/gds-*.log /opt/gds-os/logs/*.log {
+    daily
+    rotate 30
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    create 0640 root adm
+}

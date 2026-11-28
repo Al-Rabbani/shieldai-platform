@@ -5,6 +5,11 @@
 # previous rebuild kit lived on the old disk and was lost with it. Everything a
 # rebuild needs is here so the five services come back without guessing.
 #
+# Healthchecks are part of the definition, not an afterthought: the compliance
+# collector container_health requires each container to report healthy or be named
+# in the host watchdog. The first version of this script dropped the Neo4j
+# healthcheck and re-created the very failure it was written to prevent.
+#
 # Safe to re-run: each container is replaced, data lives on the host paths below.
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -14,7 +19,8 @@ replace() { docker rm -f "$1" >/dev/null 2>&1 || true; }
 
 # ---------------------------------------------------------------------------
 # NATS — no healthcheck on purpose. The nats image is scratch-based and has no
-# shell, so any in-container probe reports a healthy broker as unhealthy.
+# shell, so any in-container probe reports a healthy broker as unhealthy. It is
+# named in /usr/local/bin/gds-container-watch.sh instead.
 # ---------------------------------------------------------------------------
 replace nats
 docker run -d --name nats --restart unless-stopped \
@@ -22,7 +28,8 @@ docker run -d --name nats --restart unless-stopped \
   nats:latest
 
 # ---------------------------------------------------------------------------
-# Neo4j
+# Neo4j — the probe reads the credentials the container already holds rather than
+# repeating them, so the healthcheck cannot drift from the login.
 # ---------------------------------------------------------------------------
 mkdir -p /opt/data/neo4j
 replace neo4j
@@ -30,6 +37,8 @@ docker run -d --name neo4j --restart unless-stopped \
   -p 127.0.0.1:7474:7474 -p 127.0.0.1:7687:7687 \
   -e NEO4J_AUTH="${NEO4J_USER:?NEO4J_USER missing from /opt/.env}/${NEO4J_PASSWORD:?NEO4J_PASSWORD missing from /opt/.env}" \
   -v /opt/data/neo4j:/data \
+  --health-cmd 'cypher-shell -u "${NEO4J_AUTH%%/*}" -p "${NEO4J_AUTH#*/}" "RETURN 1" >/dev/null 2>&1 || exit 1' \
+  --health-interval 30s --health-timeout 15s --health-retries 3 --health-start-period 90s \
   neo4j:5-community
 
 # ---------------------------------------------------------------------------
@@ -40,6 +49,8 @@ replace qdrant
 docker run -d --name qdrant --restart unless-stopped \
   -p 127.0.0.1:6333:6333 -p 127.0.0.1:6334:6334 \
   -v /opt/data/qdrant:/qdrant/storage \
+  --health-cmd 'bash -c ":> /dev/tcp/127.0.0.1/6333" || exit 1' \
+  --health-interval 30s --health-timeout 10s --health-retries 3 --health-start-period 30s \
   qdrant/qdrant:latest
 
 # ---------------------------------------------------------------------------
@@ -48,6 +59,10 @@ docker run -d --name qdrant --restart unless-stopped \
 # (Docker Hub and quay images deleted, dl.min.io returning 410, no release
 # assets), so it cannot be restored. SeaweedFS speaks the same S3 API and the
 # platform's client is unchanged.
+#
+# The probe uses nc, not wget: busybox wget in this image returns 1 against the
+# S3 root even when the gateway is serving, so a wget probe would report a
+# working store as broken.
 # ---------------------------------------------------------------------------
 mkdir -p /var/lib/seaweedfs
 if [ ! -f /var/lib/seaweedfs/s3.json ]; then
@@ -60,6 +75,8 @@ replace seaweedfs
 docker run -d --name seaweedfs --restart unless-stopped \
   -p 127.0.0.1:9000:9000 \
   -v /var/lib/seaweedfs:/data \
+  --health-cmd 'nc -z 127.0.0.1 9000 || exit 1' \
+  --health-interval 30s --health-timeout 10s --health-retries 3 --health-start-period 30s \
   chrislusf/seaweedfs:latest \
   server -dir=/data -s3 -s3.port=9000 -s3.config=/data/s3.json
 

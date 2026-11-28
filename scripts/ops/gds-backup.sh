@@ -28,9 +28,9 @@ if sudo -u postgres pg_dump -Fc -d gds_os -f "$OUT" 2>>"$LOG"; then
     # The table list comes from gds_api.backup_ops so the manifest and the drill cannot diverge.
     ( cd /opt/gds-os/apps/api && PYTHONPATH=. venv/bin/python - "$MANIFEST" <<'PY'
 import json, subprocess, sys
-from gds_api.backup_ops import MANIFEST_TABLES
+from gds_api.backup_ops import manifest_tables
 counts = {}
-for table in MANIFEST_TABLES:
+for table in manifest_tables():
     out = subprocess.run(["sudo", "-u", "postgres", "psql", "-d", "gds_os", "-tAc",
                           f"select count(*) from {table}"], capture_output=True, text=True)
     counts[table] = int(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else -1

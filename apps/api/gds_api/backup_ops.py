@@ -34,6 +34,23 @@ MANIFEST_TABLES = (
 )
 
 
+def manifest_tables() -> tuple[str, ...]:
+    """Every table in the live database, so a manifest covers a whole restore.
+
+    The fixed tuple above is only the fallback. It was the entire manifest once, so
+    the drill reported a verified restore while comparing six tables of more than a
+    hundred. A partial manifest hides a partial restore, which is exactly the failure
+    a drill exists to catch.
+    """
+    import subprocess
+    out = subprocess.run(
+        ["sudo", "-u", "postgres", "psql", "-d", "gds_os", "-tAc",
+         "select tablename from pg_tables where schemaname='public' order by 1"],
+        capture_output=True, text=True)
+    names = tuple(n.strip() for n in out.stdout.splitlines() if n.strip())
+    return names or MANIFEST_TABLES
+
+
 def compare_counts(expected: dict[str, int], restored: dict[str, int]) -> tuple[bool, list[str]]:
     """A restore is proven only when every manifest table comes back with the same row count.
 

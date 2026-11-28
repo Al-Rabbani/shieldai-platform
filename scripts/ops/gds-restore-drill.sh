@@ -63,11 +63,39 @@ PY
 VERDICT=$?
 
 sudo -u postgres dropdb --if-exists "$SCRATCH" >>"$LOG" 2>&1
+
+# Hash evidence, checked rather than assumed: the dump must still match the checksum
+# written beside it at backup time.
+SHA_MATCH=false
+if [ -f "$NEWEST.sha256" ] && ( cd "$(dirname "$NEWEST")" && sha256sum -c "$(basename "$NEWEST").sha256" >/dev/null 2>&1 ); then
+    SHA_MATCH=true
+fi
+if [ $VERDICT -eq 0 ] && [ "$SHA_MATCH" != "true" ]; then
+    VERDICT=3
+fi
 if [ $VERDICT -eq 0 ]; then
     log "PASS $(basename "$NEWEST") restored with matching row counts"
 else
     log "FAIL $(basename "$NEWEST") did not match its manifest"
     alert "restore drill FAILED for $(basename "$NEWEST"): restored row counts do not match the dump manifest. See /var/log/gds-restore-drill.log"
 fi
+# Record the outcome where the compliance collector reads it. Until now the drill
+# wrote only to its log, so backup_restore_tested could never observe a drill and
+# ten controls stayed unmeasured however often the drill passed.
+TABLES_COMPARED=$(python3 -c "import json;print(len(json.load(open('/tmp/gds_drill_restored.json'))))" 2>/dev/null || echo 0)
+if [ "$VERDICT" -eq 0 ]; then RESULT=pass; else RESULT=fail; fi
+python3 - "$RESULT" "$SHA_MATCH" "$TABLES_COMPARED" "$NEWEST" <<'PYREC'
+import datetime, json, os, sys
+result, sha_match, tables, dump = sys.argv[1], sys.argv[2] == "true", int(sys.argv[3]), os.path.basename(sys.argv[4])
+json.dump({
+    "drilled_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "result": result,
+    "sha256_match": sha_match,
+    "table_data_entries": tables,
+    "dump": dump,
+    "source": "gds-restore-drill.sh",
+}, open("/var/lib/gds-restore-drill.json", "w"), indent=2, sort_keys=True)
+PYREC
+chmod 600 /var/lib/gds-restore-drill.json
 rm -f /tmp/gds_drill_restored.json
 exit $VERDICT
