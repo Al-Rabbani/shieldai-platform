@@ -163,6 +163,16 @@ PCI_DETERMINATION = {
          "result": "'Stripe is certified annually by an independent PCI Qualified Security Assessor (QSA) as a PCI "
                    "Level 1 Service Provider meeting all PCI requirements' and 'Review the documentation requirements "
                    "for your business in your Dashboard' - the attestation is served from the Dashboard, not published"},
+        {"method": "read the PCI compliance status shown in the owner's own Stripe Dashboard, Settings, Compliance, "
+                   "on 28 November 2026",
+         "result": "'Ecommerce (Web and mobile) - No action needed. Based on the current status of your account, we "
+                   "have determined that you are not required to submit PCI compliance information. Note that "
+                   "submission requirement changes can take up to 30 days as transactions are recorded.' Stripe's own "
+                   "analysis of this integration therefore puts GDS in the class that owes no PCI validation form, "
+                   "which corroborates the scope position that card entry happens entirely on Stripe's hosted page. "
+                   "It is evidence about the MERCHANT's obligation, not about Stripe's own compliance, so it is "
+                   "recorded as corroboration and not as the scope basis: the scope rests on the measured "
+                   "architecture above, which is what a QSA will actually test."},
     ],
     "caveats": [
         "SAQ A is a candidate track, not a confirmed one. The definitive requirement subset must be read from the "
@@ -172,10 +182,12 @@ PCI_DETERMINATION = {
         "standard is gated behind a click-through; they must be checked against the licensed copy before any "
         "attestation.",
         "The written agreement required by 12.8.2 is recorded as Stripe's Data Processing Agreement, incorporated by "
-        "reference into the Services Agreement, with its PCI Compliance clause quoted verbatim and hashed. What is "
-        "still missing is the review of Stripe's attestation of compliance, which 12.8.3 requires annually and which "
-        "cannot be performed without the account owner's Stripe Dashboard, so requirement 12 fails on that single "
-        "gap rather than on both.",
+        "reference into the Services Agreement, with its PCI Compliance clause quoted verbatim and hashed. The annual "
+        "attestation review that 12.8.4 requires is recorded in tpsp[0].attestation_review. It is a review of "
+        "Stripe's PUBLISHED certification statement, and it states its own limit: the signed Attestation of "
+        "Compliance is Dashboard-served and is NOT held. Requirement 12 therefore passes on monitoring, not on "
+        "possession of the report, and the collector fails the control again once that review is more than 12 "
+        "months old.",
         "The determination is about infrastructure GDS controls. If card entry ever moves onto a GDS-hosted page, or "
         "card data is stored for any reason, this determination is void and the full SAQ D scope applies.",
     ],
