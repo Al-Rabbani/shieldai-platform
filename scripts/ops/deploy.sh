@@ -62,6 +62,8 @@ if [ -f config/nginx/gds-os ]; then
     echo "  installing nginx site config..."
     cp /etc/nginx/sites-available/gds-os "/etc/nginx/sites-available/gds-os.bak.$(date +%s)"
     install -m 644 config/nginx/gds-os /etc/nginx/sites-available/gds-os
+    # A site written to sites-available but never linked is never served.
+    [ -L /etc/nginx/sites-enabled/gds-os ] || ln -sf /etc/nginx/sites-available/gds-os /etc/nginx/sites-enabled/gds-os
     if nginx -t >/dev/null 2>&1; then
       systemctl reload nginx && echo "    nginx reloaded"
     else

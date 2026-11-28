@@ -50,6 +50,13 @@ server {
         proxy_set_header Host $host;
     }
 
+    # React dashboard, built by deploy.sh into /var/www/app-v2
+    location /v2/ {
+        alias /var/www/app-v2/;
+        index index.html;
+        try_files $uri $uri/ /v2/index.html;
+    }
+
     # Frontend SPA — try static files first, fallback to index
     location / {
         root /var/www;
