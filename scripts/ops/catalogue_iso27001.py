@@ -100,14 +100,15 @@ _TECHNOLOGICAL = [
     ("8.16", "Monitoring activities", "monitoring", "monitoring", "critical",
      "Measures whether monitoring exists and is wired to something that reacts, rather than a dashboard nobody "
      "reads."),
-    ("8.17", "Clock synchronization", "operations", None, "medium",
-     "Not evidenced: the host synchronises time, but no control asserts it, so an audit trail's ordering rests on "
-     "an unmeasured assumption."),
+    ("8.17", "Clock synchronization", "operations", "clock_synchronization", "medium",
+     "The collector reads the host's own time-sync state, so the ordering of every log entry rests on a measured "
+     "fact rather than an assumption; a host whose clock has drifted fails it."),
     ("8.18", "Use of privileged utility programs", "access", None, "medium",
      "Not evidenced: privileged utilities are not inventoried or restricted by any control."),
-    ("8.19", "Installation of software on operational systems", "config", None, "high",
-     "Not evidenced: no control restricts what may be installed on the host. Deployment is gated (8.32) but "
-     "installation is not."),
+    ("8.19", "Installation of software on operational systems", "config", "software_installation", "high",
+     "What may be installed is governed by apt's signature enforcement plus unattended security updates. The "
+     "collector measures both, so a source that has switched verification off, or updates that are not being "
+     "applied, fails the control."),
     ("8.20", "Networks security", "network", "ufw_default_deny", "critical",
      "The host firewall defaults to deny incoming, measured from the live rule set."),
     ("8.21", "Security of network services", "network", "ports_minimal", "high",

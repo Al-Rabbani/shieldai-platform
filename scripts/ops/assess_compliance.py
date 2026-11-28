@@ -675,6 +675,46 @@ def chk_tpsp_management():
     return ok(obs, f"{len(tpsp)} third party provider(s) listed, agreed and reviewed")
 
 
+def chk_clock_synchronization():
+    """A log is only evidence if its ordering is trustworthy."""
+    rc, out, _ = sh(["timedatectl", "show", "--property=NTPSynchronized", "--value"])
+    synced = out.strip().lower() == "yes"
+    rc2, out2, _ = sh(["bash", "-c",
+                      "for s in chrony systemd-timesyncd; do systemctl is-active $s >/dev/null 2>&1 && { echo $s; exit 0; }; done; echo unknown"])
+    service = (out2.strip().splitlines() or ["unknown"])[0] or "unknown"
+    obs = {"ntp_synchronized": synced, "service": service}
+    return (ok(obs, f"clock synchronised via {service}") if synced
+            else bad(obs, f"clock not synchronised (service {service})"))
+
+
+def chk_software_installation():
+    """What may be installed on the host is governed, not just deployed to.
+
+    The property measured is apt's own signature enforcement, not the transport.
+    Ubuntu verifies every package against a keyring signature, so a plain http
+    mirror still cannot substitute a package; only an explicit trusted=yes (or
+    allow-insecure=yes) on a source turns that check off, and that is what this
+    looks for. Grading on https would fail a host that is genuinely safe and pass
+    one that had switched verification off behind TLS.
+    """
+    rc, out, _ = sh(["bash", "-c",
+                     "apt-config dump APT::Periodic::Unattended-Upgrade 2>/dev/null | grep -oE '[0-9]+' | head -1"])
+    periodic = out.strip()
+    enabled = periodic.isdigit() and int(periodic) >= 1
+    listcmd = ("cat /etc/apt/sources.list /etc/apt/sources.list.d/*.list "
+               "/etc/apt/sources.list.d/*.sources 2>/dev/null | grep -E '^(deb |URIs:)'")
+    rc2, out2, _ = sh(["bash", "-c", listcmd + " | wc -l"])
+    total = int(out2.strip() or 0)
+    rc3, out3, _ = sh(["bash", "-c",
+                       listcmd + " | grep -cE 'trusted=yes|allow-insecure=yes|allow-weak' || true"])
+    insecure = int(out3.strip() or 0)
+    obs = {"unattended_upgrade_periodic": periodic, "sources": total,
+           "sources_with_verification_disabled": insecure}
+    good = enabled and total > 0 and insecure == 0
+    return (ok(obs, f"unattended updates on; {total} sources, verification disabled on none") if good
+            else bad(obs, f"unattended={periodic or 'unset'} sources={total} verification_disabled={insecure}"))
+
+
 COLLECTORS = {
     "rls_forced": chk_rls_forced, "least_priv_db": chk_least_priv_db, "audit_log": chk_audit_log,
     "log_retention": chk_log_retention, "backup_offhost": chk_backup_offhost,
@@ -698,6 +738,8 @@ COLLECTORS = {
     "unique_user_identity": chk_unique_user_identity,
     "password_hashing": chk_password_hashing,
     "tpsp_management": chk_tpsp_management,
+    "clock_synchronization": chk_clock_synchronization,
+    "software_installation": chk_software_installation,
 }
 
 # ---------------------------------------------------------------- catalog
