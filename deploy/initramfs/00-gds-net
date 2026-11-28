@@ -1,0 +1,26 @@
+#!/bin/sh
+# Configure the NIC before the root filesystem is unlocked, so the dropbear
+# listener is reachable. The kernel ip= parameter is not reliably honoured on
+# this host: on 27 Nov the initramfs came up with no address at all and the
+# machine was unreachable until the disk was unlocked from the console.
+# Every step is best-effort and this script always exits 0, because a failing
+# pre-mount hook can abort the boot.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+. /scripts/functions 2>/dev/null || true
+
+log_begin_msg "gds-net: configuring eth0 for the unlock listener"
+i=0
+while [ $i -lt 10 ]; do
+    ip link set eth0 up 2>/dev/null || ifconfig eth0 up 2>/dev/null || true
+    ip addr add 2.24.141.108/24 dev eth0 2>/dev/null || true
+    ip route add default via 2.24.141.254 dev eth0 2>/dev/null || true
+    if ip addr show eth0 2>/dev/null | grep -q 2.24.141.108; then
+        log_success_msg "gds-net: eth0 up on 2.24.141.108"
+        break
+    fi
+    i=$((i+1)); sleep 1
+done
+log_end_msg 0 || true
+exit 0

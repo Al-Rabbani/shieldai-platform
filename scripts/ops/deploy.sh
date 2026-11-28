@@ -121,6 +121,21 @@ if [ -f web/gds_app.html ]; then
 else
   echo "  WARNING: web/gds_app.html missing, leaving the served file untouched"
 fi
+# ---- Boot unlock and log retention -----------------------------------------------------------------
+# Both of these live on the host rather than in the repo's runtime paths, and both were lost in the
+# 27 Nov rebuild, each silently taking compliance controls with it: without the init-premount script
+# the initramfs comes up with no address and the disk can only be unlocked from the hosting console,
+# and without the logrotate file the log_retention collector has nothing to read.
+install -d -m 0755 /etc/initramfs-tools/scripts/init-premount
+install -m 755 deploy/initramfs/00-gds-net /etc/initramfs-tools/scripts/init-premount/00-gds-net
+install -m 644 deploy/logrotate/gds-os /etc/logrotate.d/gds-os
+# Rebuild the initramfs only when the image is actually missing the script. Rebuilding on every
+# deploy is slow and rewrites the image the boot chain depends on for no reason.
+if command -v lsinitramfs >/dev/null 2>&1 && ! lsinitramfs "/boot/initrd.img-$(uname -r)" 2>/dev/null | grep -q '00-gds-net'; then
+  echo "  rebuilding initramfs to include the unlock network script"
+  update-initramfs -u -k all || echo "  WARNING: update-initramfs failed, unlock network script is not in the image"
+fi
+
 # ---- React app (apps/web) ------------------------------------------------------------------------------
 # Step 8. The app lives in the repo so this stage can see a frontend change. It is deliberately placed before
 # migrations and before the API restart: a broken frontend must not be able to take the platform down with it.
