@@ -157,6 +157,12 @@ if [ -n "$PGVER" ] && [ -d "/etc/postgresql/$PGVER/main" ]; then
   fi
 fi
 
+# ---- tmpfiles: metrics scratch directory -----------------------------------------------------------
+# /run is tmpfs, so PROMETHEUS_MULTIPROC_DIR vanishes on reboot and the API dies on its first
+# metric. Installed here so a rebuild restores it.
+install -m 644 deploy/tmpfiles/gds-prometheus.conf /etc/tmpfiles.d/gds-prometheus.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/gds-prometheus.conf 2>/dev/null || true
+
 # ---- React app (apps/web) ------------------------------------------------------------------------------
 # Step 8. The app lives in the repo so this stage can see a frontend change. It is deliberately placed before
 # migrations and before the API restart: a broken frontend must not be able to take the platform down with it.
