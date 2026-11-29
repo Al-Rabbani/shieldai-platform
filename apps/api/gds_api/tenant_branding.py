@@ -43,6 +43,18 @@ class BrandingOut(BaseModel):
     defaults_applied: list[str] = Field(default_factory=list)
 
 
+# Explicit column allowlist for the UPDATE below. The SET clause is assembled by column NAME, so the
+# names must be checked against a literal here rather than inferred from the model: a model-derived
+# list silently makes any field added to BrandingUpdate updatable, including one that should not be.
+_BRANDING_COLUMNS = (
+    "display_name",
+    "primary_color",
+    "secondary_color",
+    "logo_url",
+    "support_email",
+)
+
+
 class BrandingUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     primary_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
@@ -113,6 +125,12 @@ async def update_branding(
     fields = {k: v for k, v in body.model_dump().items() if v is not None}
     if not fields:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "no branding fields supplied")
+    unknown = set(fields) - set(_BRANDING_COLUMNS)
+    if unknown:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"not a patchable branding field: {sorted(unknown)[0]}",
+        )
     assignments = ", ".join(f"{name} = :{name}" for name in fields)
     fields["tenant_id"] = str(current_user.tenant_id)
     await db.execute(

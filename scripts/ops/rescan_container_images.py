@@ -69,7 +69,7 @@ async def main_async(a) -> int:
             if not a.apply:
                 continue
 
-            inserted = updated = 0
+            inserted = updated = honoured = 0
             for f in findings:
                 sev = str(f.get("severity") or "medium").lower()
                 if sev not in VALID:
@@ -81,6 +81,23 @@ async def main_async(a) -> int:
                     "description": f.get("description"),
                     "evidence": f.get("evidence"),
                 })
+                # Look for a row in ANY status, not just open. A finding a human already triaged to
+                # accepted_risk or false_positive must NOT be re-inserted as open: doing so resurrects
+                # the decision on every scan and quietly undoes it, which is exactly what happened when
+                # this matched open rows only - 62 accepted highs and 5 accepted criticals came back as
+                # fresh duplicates. A triage decision has to survive a re-scan.
+                # Ask directly whether a triaged row exists, rather than picking one row and hoping
+                # it is the triaged one. Ordering by recency can surface a resolved duplicate instead,
+                # which made the previous version honour triage only by accident.
+                triaged = await conn.fetchval(
+                    "SELECT id FROM security_findings WHERE tenant_id = $1 AND scanner = $2 "
+                    "AND target = $3 AND title = $4 "
+                    "AND status IN ('accepted_risk', 'false_positive') LIMIT 1",
+                    a.tenant, SCANNER, image, f["title"],
+                )
+                if triaged:
+                    honoured += 1
+                    continue
                 existing = await conn.fetchval(
                     "SELECT id FROM security_findings WHERE tenant_id = $1 AND scanner = $2 "
                     "AND target = $3 AND title = $4 AND status = 'open' LIMIT 1",
@@ -111,7 +128,8 @@ async def main_async(a) -> int:
                     "AND NOT (title = ANY($4::text[]))",
                     a.tenant, image, SCANNER, titles,
                 )
-            print(f"  inserted {inserted}, updated {updated}, resolved {len(stale)}")
+            print(f"  inserted {inserted}, updated {updated}, resolved {len(stale)}, "
+                  f"kept-as-triaged {honoured}")
         # Retire findings for image references that are no longer running. Reconciliation is keyed by
         # the image reference, so replacing a container with a locally built image silently ORPHANS
         # every finding recorded against the old tag: temporal's 244 rows stayed "open" describing an

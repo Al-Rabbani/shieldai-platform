@@ -22,6 +22,18 @@ replace() { docker rm -f "$1" >/dev/null 2>&1 || true; }
 # shell, so any in-container probe reports a healthy broker as unhealthy. It is
 # named in /usr/local/bin/gds-container-watch.sh instead.
 # ---------------------------------------------------------------------------
+# neo4j and qdrant ship Debian packages carrying HIGH trivy findings whose fixes ARE published in
+# trixie (libzstd1, zlib1g -> deb13u1). Only those packages are upgraded: a full dist-upgrade on a
+# Java-based neo4j image risks pulling a new JRE under it. Built only when absent.
+if ! docker image inspect gds/neo4j-patched:local >/dev/null 2>&1; then
+  echo "  building gds/neo4j-patched:local"
+  docker build -q -t gds/neo4j-patched:local deploy/docker/neo4j-patched >/dev/null
+fi
+if ! docker image inspect gds/qdrant-patched:local >/dev/null 2>&1; then
+  echo "  building gds/qdrant-patched:local"
+  docker build -q -t gds/qdrant-patched:local deploy/docker/qdrant-patched >/dev/null
+fi
+
 replace nats
 docker run -d --name nats --restart unless-stopped \
   -p 127.0.0.1:4222:4222 -p 127.0.0.1:8222:8222 \
@@ -39,7 +51,7 @@ docker run -d --name neo4j --restart unless-stopped \
   -v /opt/data/neo4j:/data \
   --health-cmd 'cypher-shell -u "${NEO4J_AUTH%%/*}" -p "${NEO4J_AUTH#*/}" "RETURN 1" >/dev/null 2>&1 || exit 1' \
   --health-interval 30s --health-timeout 15s --health-retries 3 --health-start-period 90s \
-  neo4j:5-community
+  gds/neo4j-patched:local
 
 # ---------------------------------------------------------------------------
 # Qdrant
@@ -51,7 +63,7 @@ docker run -d --name qdrant --restart unless-stopped \
   -v /opt/data/qdrant:/qdrant/storage \
   --health-cmd 'bash -c ":> /dev/tcp/127.0.0.1/6333" || exit 1' \
   --health-interval 30s --health-timeout 10s --health-retries 3 --health-start-period 30s \
-  qdrant/qdrant:latest
+  gds/qdrant-patched:local
 
 # ---------------------------------------------------------------------------
 # SeaweedFS — the S3 API the platform stores evidence in, on port 9000.
