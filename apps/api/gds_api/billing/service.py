@@ -30,6 +30,43 @@ PLAN_PRICES = {
 }
 
 
+def _stripe_monthly_gbp(subscription_id: str | None) -> float | None:
+    """What Stripe is actually charging per month, in GBP.
+
+    The catalog constant was only ever right for the catalog. When a price differs from it the row
+    records the wrong money: a GBP 1 verification subscription was written as GBP 399, and mssp_api.py
+    computes MRR as SUM(monthly_amount_gbp) WHERE status='active', so a single test payment would have
+    overstated recurring revenue by GBP 398 on the dashboard. Stripe is the source of truth for what is
+    being charged; the constant stays as a fallback for when Stripe cannot be reached.
+    """
+    if not subscription_id:
+        return None
+    try:
+        _ensure_stripe()
+        sub = stripe.Subscription.retrieve(subscription_id)
+        items = (sub.get("items") or {}).get("data") or []
+        if not items:
+            return None
+        price = items[0].get("price") or {}
+        unit = price.get("unit_amount")
+        if unit is None:
+            return None
+        monthly = unit / 100.0
+        rec = price.get("recurring") or {}
+        interval, count = rec.get("interval"), rec.get("interval_count") or 1
+        if interval == "month":
+            monthly = monthly / count
+        elif interval == "year":
+            monthly = monthly / (12 * count)
+        elif interval == "week":
+            monthly = monthly * 52 / 12 / count
+        elif interval == "day":
+            monthly = monthly * 30 / count
+        return round(monthly, 2)
+    except Exception:
+        return None
+
+
 async def create_checkout_session(
     db: AsyncSession,
     user_id: str,
@@ -229,7 +266,7 @@ async def _handle_checkout_completed(db: AsyncSession, data: dict) -> dict:
         sub.stripe_subscription_id = stripe_subscription_id
         sub.status = "active"
         sub.plan_tier = plan_tier
-        sub.monthly_amount_gbp = PLAN_PRICES.get(plan_tier, {}).get("amount", 0)
+        sub.monthly_amount_gbp = _stripe_monthly_gbp(stripe_subscription_id) or PLAN_PRICES.get(plan_tier, {}).get("amount", 0)
     else:
         sub = Subscription(
             user_id=user_id,
@@ -237,7 +274,7 @@ async def _handle_checkout_completed(db: AsyncSession, data: dict) -> dict:
             stripe_subscription_id=stripe_subscription_id,
             status="active",
             plan_tier=plan_tier,
-            monthly_amount_gbp=PLAN_PRICES.get(plan_tier, {}).get("amount", 0),
+            monthly_amount_gbp=_stripe_monthly_gbp(stripe_subscription_id) or PLAN_PRICES.get(plan_tier, {}).get("amount", 0),
         )
         db.add(sub)
 
