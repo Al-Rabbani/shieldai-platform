@@ -58,7 +58,7 @@ async def main_async(a) -> int:
     try:
         await conn.execute("SELECT set_config('gds.tenant_id', $1::text, false)", a.tenant)
         rows = await conn.fetch(
-            "SELECT id, target, severity FROM security_findings WHERE tenant_id = $1 AND status = 'open' "
+            "SELECT id, target, severity, raw_data FROM security_findings WHERE tenant_id = $1 AND status = 'open' "
             "AND (scanner = 'osv' OR (scanner = 'trivy' AND severity = 'critical'))",
             a.tenant,
         )
@@ -76,6 +76,19 @@ async def main_async(a) -> int:
                         pkg = image
                         break
             if entry:
+                # Skip a row that already carries this exact decision. The first version re-planned every
+                # matching row on every run, so the daily job rewrote identical values and its dry run kept
+                # reporting work that was already done. A timestamp moving is not new information.
+                import json as _json
+                prior = r["raw_data"] or {}
+                if isinstance(prior, str):
+                    try:
+                        prior = _json.loads(prior)
+                    except ValueError:
+                        prior = {}
+                prior_triage = prior.get("triage") or {}
+                if prior_triage.get("decision") == entry[0] and prior_triage.get("reason") == entry[1]:
+                    continue
                 plan.append((r["id"], pkg.strip(), *entry))
             else:
                 print(f"  NO REASON RECORDED for {pkg} - left untouched")
