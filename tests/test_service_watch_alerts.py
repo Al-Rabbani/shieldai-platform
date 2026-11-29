@@ -115,7 +115,10 @@ def test_the_api_probe_tests_liveness_not_readiness():
 
 def test_stateful_containers_require_three_strikes():
     text = WATCH.read_text()
-    for name in ("qdrant", "minio", "nats", "temporal"):
+    # SeaweedFS replaced MinIO (the minio image was withdrawn upstream), so the stateful set the
+    # watchdog must protect is qdrant, seaweedfs, nats and temporal. The list follows the real
+    # infrastructure rather than a name that no longer exists.
+    for name in ("qdrant", "seaweedfs", "nats", "temporal"):
         line = next(l for l in text.splitlines() if l.startswith(f"check {name}"))
         assert line.rstrip().endswith(" 3"), f"{name} restarts without the third strike: {line}"
 
