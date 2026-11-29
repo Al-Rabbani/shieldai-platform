@@ -136,6 +136,27 @@ if command -v lsinitramfs >/dev/null 2>&1 && ! lsinitramfs "/boot/initrd.img-$(u
   update-initramfs -u -k all || echo "  WARNING: update-initramfs failed, unlock network script is not in the image"
 fi
 
+# ---- PostgreSQL WAL archiving --------------------------------------------------------------------
+# Lost in the 28 Nov rebuild: the cluster came back with a vanilla config, archive_mode was off and
+# not one WAL segment had ever been archived, so there was no recovery point between nightly dumps.
+# measure_platform.py reports archive_mode, which is how the regression surfaced.
+PGVER=$(ls /etc/postgresql 2>/dev/null | head -1)
+if [ -n "$PGVER" ] && [ -d "/etc/postgresql/$PGVER/main" ]; then
+  install -d -o postgres -g postgres -m 0700 /var/lib/postgresql/wal_archive
+  install -d -o postgres -g postgres -m 0700 /var/backups/pitr
+  if [ -f deploy/postgres/10-gds-archive.conf ]; then
+    if ! cmp -s deploy/postgres/10-gds-archive.conf "/etc/postgresql/$PGVER/main/conf.d/10-gds-archive.conf"; then
+      install -m 644 deploy/postgres/10-gds-archive.conf "/etc/postgresql/$PGVER/main/conf.d/10-gds-archive.conf"
+      echo "  installing PostgreSQL WAL archive config"
+    fi
+    # archive_mode only takes effect on a restart, so restart ONLY when it is actually off rather
+    # than bouncing the database on every deploy.
+    if [ "$(sudo -u postgres psql -tAc 'show archive_mode' 2>/dev/null | tr -d ' ')" != "on" ]; then
+      systemctl restart postgresql && echo "  restarted PostgreSQL to enable archive_mode"
+    fi
+  fi
+fi
+
 # ---- React app (apps/web) ------------------------------------------------------------------------------
 # Step 8. The app lives in the repo so this stage can see a frontend change. It is deliberately placed before
 # migrations and before the API restart: a broken frontend must not be able to take the platform down with it.

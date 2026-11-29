@@ -58,6 +58,10 @@ on_failure() {
 trap on_failure ERR
 
 log "rehearsal start"
+# Create the working area rather than assuming it survives. It lived on the old disk and the
+# 28 Nov rebuild removed it, so the scheduled rehearsal failed with "No such file or directory"
+# and alerted that the WAL archive could not be replayed, which was not the real problem.
+install -d -o postgres -g postgres -m 0700 /var/backups/pitr
 BASE=$(mktemp -d /var/backups/pitr/rehearsal-XXXXXX)
 chown postgres:postgres "$BASE"
 
