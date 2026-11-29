@@ -348,6 +348,17 @@ async def _handle_subscription_updated(db: AsyncSession, data: dict) -> dict:
 
     if sub:
         sub.status = data.get("status", sub.status)
+        meta = data.get("metadata") or {}
+        if meta.get("plan_tier"):
+            sub.plan_tier = meta["plan_tier"]
+        if not sub.tenant_id and meta.get("tenant_id"):
+            sub.tenant_id = meta["tenant_id"]
+        # A plan change is the entire point of this event. Without refreshing the amount, an upgrade or a
+        # downgrade left MRR reporting the price the customer first signed up at, for as long as the
+        # subscription lived.
+        amount = _stripe_monthly_gbp(stripe_sub_id)
+        if amount is not None:
+            sub.monthly_amount_gbp = amount
         if data.get("current_period_start"):
             sub.current_period_start = datetime.fromtimestamp(data["current_period_start"])
         if data.get("current_period_end"):

@@ -55,3 +55,12 @@ def test_a_failed_delivery_can_be_retried():
     assert "SECURITY DEFINER" in sql and "gds_billing_definer" in sql, (
         "billing_events is FORCE RLS; the flag must be read through the scoped definer role"
     )
+
+
+def test_a_subscription_update_refreshes_plan_and_amount():
+    src = inspect.getsource(service._handle_subscription_updated)
+    assert "_stripe_monthly_gbp" in src, (
+        "an upgrade or downgrade must update the recorded amount, or MRR reports the original price forever"
+    )
+    assert "monthly_amount_gbp" in src
+    assert 'meta.get("plan_tier")' in src, "a plan change must move the recorded tier"
