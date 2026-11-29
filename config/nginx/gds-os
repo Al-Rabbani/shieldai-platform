@@ -2,6 +2,15 @@
 server {
     server_name app.globaldigitalsecurity.io;
 
+    # Security headers. The API host has carried these since the header work; the APP host, which is
+    # where people actually sign in, carried none, so five open findings on it were true positives
+    # rather than stale. They sit at server level because add_header does not inherit into a location
+    # that declares its own, and every location in this block is header-free.
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
     # API routes go to FastAPI backend
     # Server-sent events (gap C11). Buffering is the whole problem here: with it on, nginx holds
     # frames until its buffer fills, so a working stream looks dead. These settings exist so the
