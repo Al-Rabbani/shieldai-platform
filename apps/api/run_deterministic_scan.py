@@ -260,7 +260,7 @@ async def _execute_port_inventory(db, tid, uid, mission_id, host):
     unexpected = [n for n in numbers if n not in (22, 80, 443)]
     if unexpected:
         title = f"Unexpected open ports on {host}: {', '.join(map(str, unexpected))}"
-        outcome = await store_finding(db, tenant_id, "nmap", title, "medium", host,
+        outcome = await store_finding(db, tid, "nmap", title, "medium", host,
                                      {"open_ports": numbers, "unexpected": unexpected})
         new += outcome == "new"
         dupe += outcome == "dupe"
@@ -317,6 +317,28 @@ async def main():
 
     log(f"DONE new={totals['new']} duplicate={totals['dupe']} failed={totals['failed']} "
         f"register {before} -> {after}")
+
+    # Stamp the schedule so scanner-silence detection reflects reality. This script never stamped it,
+    # so scan_schedules still claimed the scan had not run since 28 Nov 06:00 while it was actually
+    # running every 6 hours - which made the silence alert raised for it impossible to clear, and
+    # would have paged forever about a scanner that was working.
+    # Run through sudo -u postgres because scan_schedules is FORCE RLS and an unbound role sees nothing.
+    try:
+        import subprocess
+        # NOT wrapped in sudo -u postgres: the helper escalates internally, and running it AS postgres
+        # makes its own sudo fail with "postgres is not in the sudoers file", which it reports as
+        # "no schedule row named ..." - a stamp that silently does nothing.
+        cmd = [sys.executable,
+               "/opt/gds-os/scripts/ops/scan_schedule_record.py",
+               "--name", "Deterministic estate scan (headers + ports)",
+               "--tenant", str(tenant_id),
+               "--findings", str(totals["new"]),
+               "--ok" if totals["failed"] == 0 else "--fail"]
+        r = subprocess.run(cmd, check=False, timeout=120, capture_output=True, text=True)
+        if r.returncode != 0:
+            log(f"schedule stamp returned {r.returncode}: {(r.stderr or r.stdout or '').strip()[:160]}")
+    except Exception as exc:  # noqa: BLE001 - bookkeeping must never fail the scan itself
+        log(f"schedule stamp skipped: {type(exc).__name__}: {exc}")
     return 0
 
 

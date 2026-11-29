@@ -34,3 +34,10 @@
 15 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/triage_accepted_risk.py --apply >> /var/log/gds-triage.log 2>&1
 50 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/retire_absent_image_findings.py --apply >> /var/log/gds-retire-images.log 2>&1
 40 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/aws_iam_posture_scan.py --apply >> /var/log/gds-aws-iam.log 2>&1
+
+# Scanner-silence detector. scan_schedules carries next_run_at and nothing compared it to the clock,
+# so a scanner that stopped - or a fleet wiped by a rebuild - raised nothing at all, and silence in a
+# scanner is indistinguishable from a clean estate. Raises an acknowledgeable alert when a scanner is
+# a whole interval late, and clears it when the scanner runs again. Runs as postgres because both
+# scan_schedules and notifications are FORCE RLS.
+15 * * * * cd /opt/gds-os && sudo -u postgres /opt/gds-os/apps/api/venv/bin/python /opt/gds-os/scripts/ops/check_scanner_silence.py --apply >> /var/log/gds-scanner-silence.log 2>&1

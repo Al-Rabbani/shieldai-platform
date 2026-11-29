@@ -98,6 +98,9 @@ done
 # Prometheus here is 2.31.2, which predates scrape_config_files (2.43+), so every scrape job must live
 # in prometheus.yml itself. The old layout installed a separate gds.yml that NOTHING referenced, so
 # gds-api and gds-worker were never scraped while the platform exported 107 metrics no collector asked for.
+if [ -f config/prometheus/prometheus.default ]; then
+  install -m 644 config/prometheus/prometheus.default /etc/default/prometheus
+fi
 if [ -f config/prometheus/prometheus.yml ]; then
   install -m 644 config/prometheus/prometheus.yml /etc/prometheus/prometheus.yml
   chown prometheus:prometheus /etc/prometheus/prometheus.yml

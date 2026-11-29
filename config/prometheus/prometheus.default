@@ -1,0 +1,6 @@
+# Prometheus is scraped from this host only, so it has no business listening on the public
+# interface. It was bound to *:9090 and only UFW stood between it and the internet; the
+# deterministic scan then reported it as an unexpected open port because nmap on the host sees
+# every local listener. Bound to loopback the exposure is closed by configuration, not only by
+# a firewall rule, and the false positive disappears at the source.
+ARGS="--web.listen-address=127.0.0.1:9090"
