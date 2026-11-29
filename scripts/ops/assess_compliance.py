@@ -807,6 +807,48 @@ PCI_DSS_CATALOGUE = _load_catalogue("catalogue_pci_dss").CATALOGUE
 SCOPE_DETERMINATIONS = _load_catalogue("scope_determinations")
 
 # (framework, ref, title, category, check_key or None, severity, mapping_basis)
+# B39: controls whose text literally names a mechanism THIS PLATFORM ALREADY MEASURES are mapped to
+# that existing collector, so the same evidence answers a second framework's wording instead of a
+# second control sitting blank.
+#
+# WHAT IS DELIBERATELY NOT MAPPED, and why: of the 169 controls without a collector, the great
+# majority are policy, training, governance, supplier-contract and organisational controls -
+# "Establish security awareness training", "Management body approves and oversees", "Training
+# completion records are retained", "Security requirements are included in supplier agreements".
+# No technical collector can evidence those. Marking them passing because an adjacent mechanism
+# exists is exactly the fake-passing this assessor was built to prevent, so they stay not_tested.
+#
+# Each mapping below is challengeable on its own: the second element states which measured fact
+# satisfies the control, so a reviewer can disagree with one without distrusting the rest.
+EVIDENCE_REUSE = {
+    ("nis2", "Art.21.2.j.2"): ("mfa_enforced",
+        "MFA enrolment is counted against active users; remote access is protected by the same measured factor"),
+    ("nis2", "Art.21.2.i.1"): ("asset_inventory",
+        "Assets are enumerated from the running estate rather than from a document, which is what an inventory is"),
+    ("nis2", "Art.21.2.a.7"): ("asset_inventory",
+        "Each inventoried asset carries an owning team, so ownership is assigned per system"),
+    ("nis2", "Art.21.2.b.5"): ("incident_response_staffing",
+        "Incident roles and the escalation path are assigned in the on-call rota"),
+    ("nis2", "Art.21.2.b.7"): ("audit_log",
+        "Audit and evidence rows are append-only and timestamped, which is how incident evidence keeps integrity"),
+    ("nis2", "Art.21.2.c.5"): ("backup_restore_tested",
+        "RTO/RPO are not merely defined: a restore and a point-in-time replay are rehearsed with a verified hash"),
+    ("iso27001", "5.28"): ("audit_log",
+        "Evidence is collected automatically into audit_events and the evidence store rather than by hand"),
+    ("iso27001", "5.29"): ("backup_restore_tested",
+        "Continued operation through disruption is evidenced by a rehearsed recovery, not by a plan document"),
+    ("iso27001", "8.24"): ("encryption_at_rest",
+        "Cryptography is in use and measured: full-disk encryption verified plus enforced encryption in transit"),
+    ("iso27001", "8.22"): ("ufw_default_deny",
+        "Network segregation is evidenced by a default-deny boundary with an explicit allow list"),
+    ("iso27001", "8.9"): ("deploy_gated",
+        "Configuration is version-controlled and a deploy refuses a dirty tree, which is configuration management operating"),
+    ("hipaa", "164.312(c)(1)"): ("backup_restore_tested",
+        "Integrity is evidenced by a restore verified against the dump's own sha256, not by intent"),
+    ("dora", "Art.28(1)"): ("tpsp_management",
+        "Third-party providers are inventoried and their dependency tracked as part of the supply-chain checks"),
+}
+
 CATALOG = [
     # --- NIS2 (Directive (EU) 2022/2555) ---------------------------------------------------------------
     # A technical decomposition of Articles 20, 21 and 23. Where a control has a collector it is because
@@ -1090,6 +1132,19 @@ def q(v):
 
 def jq(obj):
     return q(json.dumps(obj, sort_keys=True, default=str)) + "::jsonb"
+
+# Apply EVIDENCE_REUSE to CATALOG so the control rows are written with the reused collector.
+_mapped = 0
+_new_catalog = []
+for _row in CATALOG:
+    _key = (_row[0], _row[1])
+    if _key in EVIDENCE_REUSE and not _row[4]:
+        _check, _basis = EVIDENCE_REUSE[_key]
+        _row = (_row[0], _row[1], _row[2], _row[3], _check, _row[5], _basis)
+        _mapped += 1
+    _new_catalog.append(_row)
+CATALOG = _new_catalog
+
 
 def main():
     # 1. frameworks
