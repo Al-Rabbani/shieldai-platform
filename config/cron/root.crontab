@@ -30,3 +30,4 @@
 # looking like a decision the platform was waiting for. Expiring is neither approving nor rejecting.
 15 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api ./apps/api/venv/bin/python3.11 scripts/ops/expire_stale_approvals.py >> /var/log/gds-approval-expiry.log 2>&1
 40 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/verify_header_findings.py --apply >> /var/log/gds-verify-headers.log 2>&1
+40 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/escalate_stale_findings.py --apply >> /var/log/gds-escalate.log 2>&1
