@@ -73,31 +73,42 @@ if [ -f config/nginx/gds-os ]; then
     fi
   fi
 fi
-echo "  installing prometheus scrape config..."
-if [ -f config/prometheus/gds.yml ]; then
-  # Scheduled jobs were hand-typed on the host, so a rebuild silently lost paging and webhook delivery.
-  # The log directory must exist and be postgres-writable: /var/log itself is not, which is why both jobs ran
-  # for days with no output anywhere and nobody could prove they had ever executed.
-  if [ -f config/cron/root.crontab ]; then
-    # The root crontab carries patching, backups, scans, reapers and the paging watchers. It used to exist only on
-    # the host, so a rebuild lost every job and a hand edit was invisible to review.
-    if ! crontab -l 2>/dev/null | cmp -s - config/cron/root.crontab; then
-      echo "  installing root crontab from config/cron/root.crontab"
-      crontab config/cron/root.crontab
-    fi
+echo "  installing cron and prometheus configuration..."
+# Scheduled jobs were hand-typed on the host, so a rebuild silently lost paging and webhook delivery.
+# The log directory must exist and be postgres-writable: /var/log itself is not, which is why both jobs ran
+# for days with no output anywhere and nobody could prove they had ever executed.
+#
+# NOTE: this used to be nested INSIDE the prometheus check below, so a missing scrape file silently
+# skipped installing the entire crontab - every backup, scan, reaper and paging job with it.
+if [ -f config/cron/root.crontab ]; then
+  # The root crontab carries patching, backups, scans, reapers and the paging watchers. It used to exist only on
+  # the host, so a rebuild lost every job and a hand edit was invisible to review.
+  if ! crontab -l 2>/dev/null | cmp -s - config/cron/root.crontab; then
+    echo "  installing root crontab from config/cron/root.crontab"
+    crontab config/cron/root.crontab
   fi
-  install -d -o postgres -g postgres -m 0755 /var/log/gds
-  for f in config/cron/*; do
-    [ -f "$f" ] || continue
-    install -m 644 "$f" "/etc/cron.d/$(basename "$f")"
-    # only create when absent: install from /dev/null TRUNCATES, which wiped the cron evidence on every deploy
-    [ -f "/var/log/gds/$(basename "$f").log" ] || install -o postgres -g postgres -m 0644 /dev/null "/var/log/gds/$(basename "$f").log"
-  done
-  install -m 644 config/prometheus/gds.yml /etc/prometheus/gds.yml
-  chown prometheus:prometheus /etc/prometheus/gds.yml
-  systemctl is-active --quiet prometheus && systemctl reload prometheus || true
+fi
+install -d -o postgres -g postgres -m 0755 /var/log/gds
+for f in config/cron/*; do
+  [ -f "$f" ] || continue
+  install -m 644 "$f" "/etc/cron.d/$(basename "$f")"
+  # only create when absent: install from /dev/null TRUNCATES, which wiped the cron evidence on every deploy
+  [ -f "/var/log/gds/$(basename "$f").log" ] || install -o postgres -g postgres -m 0644 /dev/null "/var/log/gds/$(basename "$f").log"
+done
+# Prometheus here is 2.31.2, which predates scrape_config_files (2.43+), so every scrape job must live
+# in prometheus.yml itself. The old layout installed a separate gds.yml that NOTHING referenced, so
+# gds-api and gds-worker were never scraped while the platform exported 107 metrics no collector asked for.
+if [ -f config/prometheus/prometheus.yml ]; then
+  install -m 644 config/prometheus/prometheus.yml /etc/prometheus/prometheus.yml
+  chown prometheus:prometheus /etc/prometheus/prometheus.yml
+  if promtool check config /etc/prometheus/prometheus.yml >/dev/null 2>&1; then
+    systemctl is-active --quiet prometheus && systemctl reload prometheus || true
+    echo "  prometheus config installed and reloaded"
+  else
+    echo "  WARNING: prometheus config failed promtool validation; NOT reloading"
+  fi
 else
-  echo "  WARNING: config/prometheus/gds.yml missing, leaving the scrape config untouched"
+  echo "  WARNING: config/prometheus/prometheus.yml missing, leaving the scrape config untouched"
 fi
 
 echo "  installing web assets..."

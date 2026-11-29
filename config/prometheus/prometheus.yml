@@ -1,0 +1,28 @@
+# Single source of truth for Prometheus on this host.
+#
+# WHY THIS FILE EXISTS: the previous layout installed config/prometheus/gds.yml to
+# /etc/prometheus/gds.yml and NOTHING referenced it. Debian's default prometheus.yml carries its own
+# inline scrape_configs, so the gds-api and gds-worker jobs were never loaded: the API exported 107
+# real metrics and no collector ever asked for them. Prometheus here is 2.31.2, which predates
+# scrape_config_files (2.43+), so an included fragment CANNOT be used and every job must live here.
+#
+# Every target below was verified to answer before being listed. Both GDS services bind loopback, so
+# Prometheus scrapes 127.0.0.1 directly and nothing is exposed publicly.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['127.0.0.1:9090']
+  - job_name: node
+    static_configs:
+      - targets: ['127.0.0.1:9100']
+  - job_name: gds-api
+    metrics_path: /metrics/
+    static_configs:
+      - targets: ['127.0.0.1:8000']
+  - job_name: gds-worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['127.0.0.1:8001']
