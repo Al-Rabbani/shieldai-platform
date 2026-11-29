@@ -230,7 +230,15 @@ async def store_findings(
     created = 0
     duplicates = 0
     failures: list[str] = []
-    for item in findings[:_MAX_STORED_PER_SCAN]:
+    # Sort worst-first BEFORE truncating. The cap bounds a scan, but slicing an unsorted list drops
+    # whatever happens to be last, and trivy emits findings grouped by package rather than by
+    # severity: an 830-finding image silently lost all 22 of its criticals beyond position 500 and
+    # the register then reported zero criticals. A cap must never be able to hide the worst finding.
+    _rank = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+    ordered = sorted(
+        findings, key=lambda f: _rank.get(str(f.get("severity") or "").lower(), 0), reverse=True
+    )
+    for item in ordered[:_MAX_STORED_PER_SCAN]:
         title = str(item.get("title") or "Unknown finding")[:250]
         severity = str(item.get("severity") or "medium").lower()
         if severity not in _VALID_SEVERITY:

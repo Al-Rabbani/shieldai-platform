@@ -163,6 +163,16 @@ fi
 install -m 644 deploy/tmpfiles/gds-prometheus.conf /etc/tmpfiles.d/gds-prometheus.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/gds-prometheus.conf 2>/dev/null || true
 
+# ---- Scanner fleet -------------------------------------------------------------------------------
+# The 28 Nov rebuild removed every scanner binary and NOTHING noticed, because the findings those
+# scanners had already produced stayed in the register: the platform reported 750 findings it could
+# no longer re-check, and every governed scanner tool would have failed the moment an agent called
+# one. Tooling is part of the platform. Install only when something is genuinely missing.
+if ! command -v trivy >/dev/null 2>&1 || ! command -v nuclei >/dev/null 2>&1 || ! command -v semgrep >/dev/null 2>&1; then
+  echo "  scanner fleet incomplete, installing"
+  bash scripts/ops/install_scanners.sh 2>&1 | tail -6
+fi
+
 # ---- React app (apps/web) ------------------------------------------------------------------------------
 # Step 8. The app lives in the repo so this stage can see a frontend change. It is deliberately placed before
 # migrations and before the API restart: a broken frontend must not be able to take the platform down with it.
