@@ -34,6 +34,12 @@ if ! docker image inspect gds/qdrant-patched:local >/dev/null 2>&1; then
   docker build -q -t gds/qdrant-patched:local deploy/docker/qdrant-patched >/dev/null
 fi
 
+# nats is DELIBERATELY left without a container healthcheck. Its image is scratch-based: there is no
+# shell and no curl, only the nats-server binary, so any in-container check would have to fake it.
+# Switching to nats:alpine purely to gain a shell would add an OS package layer and real CVE surface
+# to a service that currently scans clean. Liveness is already measured from outside instead: the
+# platform's own /health/ready includes nats, and its monitoring endpoint answers 200 on
+# 127.0.0.1:8222/healthz.
 replace nats
 docker run -d --name nats --restart unless-stopped \
   -p 127.0.0.1:4222:4222 -p 127.0.0.1:8222:8222 \
@@ -124,6 +130,8 @@ docker run -d --name temporal --restart unless-stopped --network host \
   -e POSTGRES_USER="${POSTGRES_USER}" \
   -e POSTGRES_PWD="${POSTGRES_PASSWORD:?}" \
   -e BIND_ON_IP=0.0.0.0 \
+  --health-cmd 'temporal operator namespace list >/dev/null 2>&1 || exit 1' \
+  --health-interval 30s --health-timeout 15s --health-start-period 90s --health-retries 3 \
   gds/temporal-patched:local
 
 echo "waiting for services to answer..."
