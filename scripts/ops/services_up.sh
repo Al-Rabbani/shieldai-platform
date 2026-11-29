@@ -95,6 +95,15 @@ if [ "$(sudo -u postgres psql -tAc "SELECT rolcreatedb FROM pg_roles WHERE rolna
   sudo -u postgres psql -c "ALTER ROLE \"${POSTGRES_USER}\" CREATEDB" >/dev/null
 fi
 replace temporal
+# temporalio/auto-setup:latest ships Alpine openssl 3.5.0-r0, which carries CVE-2026-31789 (fixed in
+# 3.5.6-r0). Upstream :latest still ships 3.5.0-r0, so no tag bump fixes it and the OS layer is
+# upgraded in a local image. Built only when absent, so a routine restart does not pay for a build.
+# The Go modules inside the binary cannot be rebuilt here and are tracked as accepted risk with a
+# measured reason rather than silently ignored.
+if ! docker image inspect gds/temporal-patched:local >/dev/null 2>&1; then
+  echo "  building gds/temporal-patched:local"
+  docker build -q -t gds/temporal-patched:local deploy/docker/temporal-patched >/dev/null
+fi
 docker run -d --name temporal --restart unless-stopped --network host \
   -e DB=postgres12 \
   -e DB_PORT="${POSTGRES_PORT:-5432}" \
@@ -103,7 +112,7 @@ docker run -d --name temporal --restart unless-stopped --network host \
   -e POSTGRES_USER="${POSTGRES_USER}" \
   -e POSTGRES_PWD="${POSTGRES_PASSWORD:?}" \
   -e BIND_ON_IP=0.0.0.0 \
-  temporalio/auto-setup:latest
+  gds/temporal-patched:local
 
 echo "waiting for services to answer..."
 for i in $(seq 1 30); do

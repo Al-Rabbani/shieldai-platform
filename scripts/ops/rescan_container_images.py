@@ -112,6 +112,31 @@ async def main_async(a) -> int:
                     a.tenant, image, SCANNER, titles,
                 )
             print(f"  inserted {inserted}, updated {updated}, resolved {len(stale)}")
+        # Retire findings for image references that are no longer running. Reconciliation is keyed by
+        # the image reference, so replacing a container with a locally built image silently ORPHANS
+        # every finding recorded against the old tag: temporal's 244 rows stayed "open" describing an
+        # image the host had already replaced, and the register then showed 7 criticals that no longer
+        # existed. Resolve them with the reason instead of leaving them to rot.
+        running = set(images)
+        orphaned = await conn.fetch(
+            "SELECT DISTINCT target FROM security_findings WHERE tenant_id = $1 AND scanner = $2 "
+            "AND status = 'open' AND NOT (target = ANY($3::text[]))",
+            a.tenant, SCANNER, list(running),
+        )
+        if orphaned:
+            print(f"image references no longer running: {[r['target'] for r in orphaned]}")
+            if a.apply:
+                n = await conn.execute(
+                    "UPDATE security_findings SET status = 'resolved', resolved_at = now(), "
+                    "raw_data = coalesce(raw_data, '{}'::jsonb) || jsonb_build_object("
+                    "'superseded', jsonb_build_object('at', now()::text, "
+                    "'reason', 'this image reference is no longer running on the host; the estate "
+                    "is tracked against the images that are')) "
+                    "WHERE tenant_id = $1 AND scanner = $2 AND status = 'open' "
+                    "AND NOT (target = ANY($3::text[]))",
+                    a.tenant, SCANNER, list(running),
+                )
+                print(f"  retired rows for non-running references: {n}")
         if not a.apply:
             print("dry run - pass --apply to write")
         return 0
