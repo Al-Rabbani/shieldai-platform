@@ -234,7 +234,9 @@ async def handle_webhook_event(db: AsyncSession, event: dict, tenant_id=None, us
     data = event["data"]["object"]
 
     if event_type == "checkout.session.completed":
-        return await _handle_checkout_completed(db, data)
+        return await _handle_checkout_completed(db, data, tenant_id=tenant_id)
+    elif event_type == "customer.subscription.created":
+        return await _handle_subscription_created(db, data, tenant_id=tenant_id, user_id=user_id)
     elif event_type == "customer.subscription.updated":
         return await _handle_subscription_updated(db, data)
     elif event_type == "customer.subscription.deleted":
@@ -247,8 +249,9 @@ async def handle_webhook_event(db: AsyncSession, event: dict, tenant_id=None, us
         return {"processed": False, "event_type": event_type, "message": "Unhandled event type"}
 
 
-async def _handle_checkout_completed(db: AsyncSession, data: dict) -> dict:
+async def _handle_checkout_completed(db: AsyncSession, data: dict, tenant_id=None) -> dict:
     user_id = data.get("metadata", {}).get("user_id")
+    tenant_id = (data.get("metadata") or {}).get("tenant_id") or tenant_id
     plan_tier = data.get("metadata", {}).get("plan_tier", "starter")
     stripe_customer_id = data.get("customer")
     stripe_subscription_id = data.get("subscription")
@@ -266,10 +269,12 @@ async def _handle_checkout_completed(db: AsyncSession, data: dict) -> dict:
         sub.stripe_subscription_id = stripe_subscription_id
         sub.status = "active"
         sub.plan_tier = plan_tier
+        sub.tenant_id = sub.tenant_id or tenant_id
         sub.monthly_amount_gbp = _stripe_monthly_gbp(stripe_subscription_id) or PLAN_PRICES.get(plan_tier, {}).get("amount", 0)
     else:
         sub = Subscription(
             user_id=user_id,
+            tenant_id=tenant_id,
             stripe_customer_id=stripe_customer_id,
             stripe_subscription_id=stripe_subscription_id,
             status="active",
@@ -280,6 +285,54 @@ async def _handle_checkout_completed(db: AsyncSession, data: dict) -> dict:
 
     await db.commit()
     return {"processed": True, "user_id": user_id, "status": "active", "plan": plan_tier}
+
+
+async def _handle_subscription_created(db: AsyncSession, data: dict, tenant_id=None, user_id=None) -> dict:
+    """Create the subscription row from Stripe, whatever created it.
+
+    Only checkout.session.completed used to create a row, so a subscription born any other way - through
+    the billing portal, the API, or simply because its checkout event failed - was never recorded, and
+    every later invoice for it resolved to no tenant and was dropped as unattributable.
+    """
+    stripe_sub_id = data.get("id")
+    meta = data.get("metadata") or {}
+    tenant_id = meta.get("tenant_id") or tenant_id
+    user_id = meta.get("user_id") or user_id
+    plan_tier = meta.get("plan_tier") or "starter"
+
+    sub = (await db.execute(
+        select(Subscription).where(Subscription.stripe_subscription_id == stripe_sub_id)
+    )).scalar_one_or_none()
+    if sub is None and user_id:
+        sub = (await db.execute(
+            select(Subscription).where(Subscription.user_id == user_id)
+        )).scalar_one_or_none()
+
+    amount = _stripe_monthly_gbp(stripe_sub_id) or PLAN_PRICES.get(plan_tier, {}).get("amount", 0)
+    if sub is None:
+        if not user_id:
+            return {"processed": False, "reason": "No user_id for subscription"}
+        sub = Subscription(
+            user_id=user_id,
+            tenant_id=tenant_id,
+            stripe_customer_id=data.get("customer"),
+            stripe_subscription_id=stripe_sub_id,
+            plan_tier=plan_tier,
+            status=data.get("status") or "active",
+            monthly_amount_gbp=amount,
+        )
+        db.add(sub)
+    else:
+        sub.stripe_subscription_id = stripe_sub_id or sub.stripe_subscription_id
+        sub.stripe_customer_id = data.get("customer") or sub.stripe_customer_id
+        sub.tenant_id = sub.tenant_id or tenant_id
+        sub.plan_tier = meta.get("plan_tier") or sub.plan_tier
+        sub.status = data.get("status") or sub.status
+        sub.monthly_amount_gbp = amount
+
+    await db.commit()
+    return {"processed": True, "subscription_id": stripe_sub_id,
+            "status": sub.status, "monthly_amount_gbp": sub.monthly_amount_gbp}
 
 
 async def _handle_subscription_updated(db: AsyncSession, data: dict) -> dict:
@@ -299,7 +352,7 @@ async def _handle_subscription_updated(db: AsyncSession, data: dict) -> dict:
         await db.commit()
         return {"processed": True, "subscription_id": stripe_sub_id, "status": sub.status}
 
-    return {"processed": False, "reason": "Subscription not found"}
+    return await _handle_subscription_created(db, data)
 
 
 async def _handle_subscription_deleted(db: AsyncSession, data: dict) -> dict:

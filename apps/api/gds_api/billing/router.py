@@ -288,7 +288,13 @@ async def webhook(request: Request, db: AsyncSession = Depends(get_db)):
     record_id, duplicate = str(row[0]), bool(row[1])
 
     if duplicate:
-        return {"received": True, "duplicate": True, "event_id": event_id}
+        # Duplicate means already PROCESSED, not merely already seen. Answering "duplicate" to a stored
+        # but FAILED delivery made Stripe's three days of retries useless: the first attempt threw, every
+        # retry was skipped, and the event was lost while the endpoint looked healthy.
+        already = (await db.execute(
+            text("SELECT billing_event_processed(CAST(:i AS uuid))"), {"i": record_id})).scalar()
+        if already:
+            return {"received": True, "duplicate": True, "event_id": event_id}
 
     try:
         await _bind(db, tenant_id)          # the insert commit above dropped the bind
