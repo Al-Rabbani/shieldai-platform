@@ -126,6 +126,14 @@ async def update_report(
     provided = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
     if not provided:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "no fields to update")
+    # The column names below are interpolated into SQL, so they must be a closed set. Pydantic's
+    # exclude_unset already restricts them to declared fields, but that is an inference about the
+    # framework rather than a check in this function, and semgrep is right to refuse to take it on
+    # trust. Enforce it here so a future field rename or a hand-built dict cannot reach the string.
+    allowed = set(ReportPatch.model_fields)
+    unknown = sorted(set(provided) - allowed)
+    if unknown:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"not a patchable field: {unknown}")
     sets = ", ".join(f"{name} = :{name}" for name in provided)
     params = dict(provided)
     params.update({"tenant_id": current_user.tenant_id, "id": report_id})
