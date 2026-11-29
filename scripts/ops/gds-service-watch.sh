@@ -60,7 +60,12 @@ check() { # name probe_cmd restart_cmd [strikes]
 if [ "${GDS_WATCH_LIB_ONLY:-0}" = "1" ]; then return 0 2>/dev/null || exit 0; fi
 
 check qdrant  'curl -sf -m 5 http://127.0.0.1:6333/healthz'            'docker restart qdrant' 3
-check minio   'curl -sf -m 5 http://127.0.0.1:9000/minio/health/live'  'docker restart minio' 3
+# The object store is SeaweedFS now, not MinIO. This line still probed the MinIO-only path
+# /minio/health/live against a container that DOES NOT EXIST, failed every 5 minutes, tried to
+# `docker restart minio`, and raised a critical page each time - 71 restarts and a dozen
+# unacknowledgeable criticals that could never clear, because the thing being paged about was
+# decommissioned. It now asks the real container for its own healthcheck verdict.
+check seaweedfs 'docker inspect --format "{{.State.Health.Status}}" seaweedfs | grep -q healthy' 'docker restart seaweedfs' 3
 check nats    'curl -sf -m 5 http://127.0.0.1:8222/healthz'            'docker restart nats' 3
 check temporal 'cd /opt/gds-os/apps/api && PYTHONPATH=/opt/gds-os/apps/api /opt/gds-os/apps/api/venv/bin/python /usr/local/bin/gds-temporal-probe.py' 'docker restart temporal' 3
 # Liveness, not readiness. /health/ready reports the state of every dependency, so stopping nats made the
