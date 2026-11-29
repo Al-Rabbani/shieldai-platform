@@ -44,16 +44,20 @@ def _stripe_monthly_gbp(subscription_id: str | None) -> float | None:
     try:
         _ensure_stripe()
         sub = stripe.Subscription.retrieve(subscription_id)
-        items = (sub.get("items") or {}).get("data") or []
+        # Bracket access, not .get(): this stripe version's StripeObject raises AttributeError on .get,
+        # so a .get() chain silently fell back to the catalog constant and wrote GBP 399 for a GBP 1
+        # subscription. Unit tests missed it because they passed plain dicts.
+        items = sub["items"]["data"]
         if not items:
             return None
-        price = items[0].get("price") or {}
-        unit = price.get("unit_amount")
+        price = items[0]["price"]
+        unit = price["unit_amount"]
         if unit is None:
             return None
         monthly = unit / 100.0
-        rec = price.get("recurring") or {}
-        interval, count = rec.get("interval"), rec.get("interval_count") or 1
+        rec = price["recurring"]
+        interval, count = rec["interval"], rec.get("interval_count") if hasattr(rec, "get") else 1
+        count = count or 1
         if interval == "month":
             monthly = monthly / count
         elif interval == "year":

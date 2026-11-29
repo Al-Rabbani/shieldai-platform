@@ -49,3 +49,37 @@ def test_activation_no_longer_writes_the_catalog_constant_directly():
     assert "monthly_amount_gbp=PLAN_PRICES.get(plan_tier" not in src, (
         "the catalog constant must not be the primary source for a recorded amount"
     )
+
+
+class _StripeObjectLike:
+    """Mimics stripe.StripeObject: supports [] but RAISES AttributeError on .get().
+
+    The first version of _stripe_monthly_gbp used a .get() chain and these tests passed because they fed
+    plain dicts. In production every call raised AttributeError, was swallowed by the except, and fell back
+    to the catalog constant - writing GBP 399 for a GBP 1 subscription. This fake is the shape the code
+    actually meets.
+    """
+
+    def __init__(self, data):
+        self._data = data
+
+    def __getitem__(self, key):
+        return self._data[key]
+
+    def __getattr__(self, name):
+        raise AttributeError(name)
+
+
+def test_it_works_on_stripe_objects_that_have_no_get(monkeypatch):
+    real_shape = _StripeObjectLike({
+        "items": _StripeObjectLike({"data": [_StripeObjectLike({
+            "price": _StripeObjectLike({
+                "unit_amount": 100,
+                "recurring": _StripeObjectLike({"interval": "month", "interval_count": 1}),
+            })
+        })]})
+    })
+    monkeypatch.setattr(service.stripe.Subscription, "retrieve", lambda _id: real_shape)
+    assert service._stripe_monthly_gbp("sub_test") == 1.0, (
+        "a real StripeObject must not fall back to the catalog constant"
+    )
