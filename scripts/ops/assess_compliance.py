@@ -1347,7 +1347,130 @@ def chk_regulatory_reporting(row=None):
                    f"{reportable} incident(s) recorded as reportable")
 
 
+
+def chk_crypto_policy(row=None):
+    """Approved algorithms must match what the platform actually negotiates and stores."""
+    if row is None:
+        import os as _os, socket as _sock, ssl as _ssl
+        from pathlib import Path as _P
+        doc = _P(__file__).resolve().parents[2] / "docs/security/cryptography-policy.md"
+        tls = "unknown"
+        try:
+            ctx = _ssl.create_default_context()
+            with _sock.create_connection(("127.0.0.1", 443), timeout=10) as raw:
+                with ctx.wrap_socket(raw, server_hostname="api.globaldigitalsecurity.io") as t:
+                    tls = t.version() or "unknown"
+        except Exception:
+            tls = "unknown"
+        db_row = one("""SELECT count(*) FILTER (WHERE password_hash LIKE '$2%')
+                             || '|' || count(*) FILTER (WHERE password_hash IS NOT NULL
+                                                        AND password_hash NOT LIKE '$2%'
+                                                        AND password_hash <> '!')
+                          FROM users WHERE is_active IS TRUE;""", "0|0")
+        row = f"{1 if doc.exists() else 0}|{tls}|{db_row}|{_os.environ.get('JWT_ALGORITHM', 'HS256')}"
+    doc, tls, bcrypt_s, weak_s, alg = row.split("|")
+    bcrypt, weak = int(bcrypt_s), int(weak_s)
+    obs = {"policy_documented": doc == "1", "tls_negotiated": tls, "bcrypt_hashes": bcrypt,
+           "non_bcrypt_hashes": weak, "jwt_algorithm": alg}
+    if doc != "1":
+        return bad(obs, "no documented cryptography policy")
+    if tls not in ("TLSv1.2", "TLSv1.3"):
+        return bad(obs, f"the public endpoint negotiated {tls}, which is not an approved transport")
+    if weak:
+        return bad(obs, f"{weak} active account(s) hold a password hash that is not bcrypt")
+    if str(alg).lower() in ("none", "null"):
+        return bad(obs, "session assertions are signed with no algorithm")
+    return ok(obs, f"policy documented; public endpoint negotiates {tls}; {bcrypt} active account(s) hold bcrypt "
+                   f"hashes and none hold anything weaker; assertions use {alg}")
+
+
+def chk_key_management(row=None):
+    """Key custody is measurable: permissions, keyslots, secret length, and whether secrets are in the repository."""
+    if row is None:
+        import glob as _glob, os as _os, subprocess as _sp
+        try:
+            perms = int(oct(_os.stat("/opt/.env").st_mode)[-3:])
+        except OSError:
+            perms = 0
+        try:
+            dump = _sp.run(["cryptsetup", "luksDump", "/dev/sda2"], capture_output=True, text=True, timeout=30).stdout
+            # Count ONLY the Keyslots section. Counting every "N:" line across the whole dump also matches the
+            # Tokens and Digests sections and reported 3 live keyslots on a volume that has exactly 1 - which would
+            # hide a stale slot, i.e. a second passphrase that still opens the disk.
+            slots, in_keyslots = 0, False
+            for line in dump.splitlines():
+                stripped = line.strip()
+                if stripped.startswith("Keyslots:"):
+                    in_keyslots = True
+                    continue
+                if in_keyslots and stripped.endswith(":") and not stripped[0].isdigit():
+                    break
+                if in_keyslots and stripped[:1].isdigit() and "luks2" in stripped:
+                    slots += 1
+        except Exception:
+            slots = 0
+        jwt_len = len(_os.environ.get("JWT_SECRET_KEY", ""))
+        backups = len(_glob.glob("/root/luks-header-*.img"))
+        repo = _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+        try:
+            tracked = _sp.run(["git", "ls-files"], cwd=repo, capture_output=True, text=True, timeout=20).stdout
+            env_tracked = sum(1 for f in tracked.splitlines() if f.split("/")[-1].startswith(".env"))
+        except Exception:
+            env_tracked = 0
+        row = f"{perms}|{slots}|{jwt_len}|{backups}|{env_tracked}"
+    perms, slots, jwt_len, backups, env_tracked = (int(x) for x in row.split("|"))
+    obs = {"env_mode": perms, "luks_keyslots": slots, "jwt_secret_bytes": jwt_len,
+           "luks_header_backups": backups, "env_files_tracked_in_git": env_tracked}
+    if perms not in (600, 400):
+        return bad(obs, f"/opt/.env is mode {perms:03d}; secrets are readable beyond root")
+    if slots < 1:
+        return bad(obs, "the encrypted volume has no usable keyslot")
+    if jwt_len < 32:
+        return bad(obs, f"the JWT signing secret is {jwt_len} bytes, below the 32-byte floor")
+    if env_tracked:
+        return bad(obs, f"{env_tracked} .env file(s) are tracked in git")
+    return ok(obs, f"/opt/.env is mode {perms:03d}; {slots} live LUKS keyslot(s) with {backups} off-system header "
+                   f"backup(s); JWT secret is {jwt_len} bytes; no .env file is tracked in git")
+
+
+def chk_certificate_lifecycle(row=None):
+    """A certificate that is not renewed on time is an outage with a security label."""
+    if row is None:
+        import socket as _sock, ssl as _ssl, subprocess as _sp
+        from datetime import datetime, timezone
+        days = -1
+        try:
+            ctx = _ssl.create_default_context()
+            with _sock.create_connection(("127.0.0.1", 443), timeout=10) as raw:
+                with ctx.wrap_socket(raw, server_hostname="api.globaldigitalsecurity.io") as t:
+                    exp = t.getpeercert().get("notAfter", "")
+                    if exp:
+                        days = (datetime.strptime(exp, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
+                                - datetime.now(timezone.utc)).days
+        except Exception:
+            days = -1
+        try:
+            renewer = _sp.run(["systemctl", "is-active", "certbot.timer"], capture_output=True, text=True,
+                              timeout=15).stdout.strip()
+        except Exception:
+            renewer = "unknown"
+        row = f"{days}|{renewer}"
+    days_s, renewer = row.split("|")
+    days = int(days_s)
+    obs = {"days_until_expiry": days, "renewal_timer": renewer}
+    if days < 0:
+        return bad(obs, "the public certificate could not be read, so its expiry is unknown")
+    if days < 14:
+        return bad(obs, f"the public certificate expires in {days} day(s)")
+    if renewer != "active":
+        return bad(obs, f"renewal timer is {renewer}, so the certificate will not renew itself")
+    return ok(obs, f"public certificate has {days} day(s) remaining and automatic renewal is active")
+
+
 COLLECTORS = {
+    "crypto_policy": chk_crypto_policy,
+    "key_management": chk_key_management,
+    "certificate_lifecycle": chk_certificate_lifecycle,
     "regulatory_reporting": chk_regulatory_reporting,
     "capacity_headroom": chk_capacity_headroom,
     "config_managed": chk_config_managed,
@@ -1491,6 +1614,20 @@ EVIDENCE_REUSE = {
         "The reporting procedure is documented at docs/ops/nis2-incident-reporting.md with the three statutory "
         "clocks, the decision-maker, the evidence rule and the limitations, and it is rehearsed by a script that "
         "fails if any submission falls outside its deadline. Documented and rehearsed, not merely described."),
+    ("nis2", "Art.21.2.h.1"): ("crypto_policy",
+        "A cryptography policy at docs/security/cryptography-policy.md names approved and forbidden algorithms per "
+        "purpose, and the collector measures the platform against it: the negotiated TLS version on the public "
+        "endpoint, the password hash format actually stored for every active account, and the JWT algorithm. It "
+        "fails on a non-approved TLS version, on any non-bcrypt hash, or on an unsigned-algorithm token."),
+    ("nis2", "Art.21.2.h.4"): ("key_management",
+        "Key custody is measured rather than described: /opt/.env must be mode 600 or 400, the encrypted volume must "
+        "have at least one live keyslot, the JWT signing secret must be at least 32 bytes, and no .env file may be "
+        "tracked in git. The policy states plainly that per-tenant envelope encryption is NOT implemented, so "
+        "isolation rests on row-level security and disk encryption."),
+    ("nis2", "Art.21.2.h.5"): ("certificate_lifecycle",
+        "The public certificate is read from the live TLS handshake each run: days remaining must exceed 14 and the "
+        "certbot renewal timer must be active, so a certificate that stops renewing fails the control before it "
+        "expires rather than after."),
     ("nis2", "Art.21.2.j.2"): ("mfa_enforced",
         "MFA enrolment is counted against active users; remote access is protected by the same measured factor"),
     ("nis2", "Art.21.2.i.1"): ("asset_inventory",

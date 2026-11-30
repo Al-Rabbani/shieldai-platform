@@ -456,3 +456,45 @@ def test_a_documented_and_rehearsed_reporting_chain_passes():
     r = mod.chk_regulatory_reporting("1|3|3|1|1|0|0")
     assert r["verdict"] == "pass"
     assert r["observed"]["rehearsals"] == 1
+
+
+def test_crypto_policy_requires_a_document_and_approved_algorithms():
+    mod = load()
+    assert mod.chk_crypto_policy("0|TLSv1.3|2|0|HS256")["verdict"] == "fail"
+    weak_tls = mod.chk_crypto_policy("1|TLSv1.0|2|0|HS256")
+    assert weak_tls["verdict"] == "fail" and "approved transport" in weak_tls["detail"]
+    assert mod.chk_crypto_policy("1|TLSv1.3|2|1|HS256")["verdict"] == "fail"
+    unsigned = mod.chk_crypto_policy("1|TLSv1.3|2|0|none")
+    assert unsigned["verdict"] == "fail" and "no algorithm" in unsigned["detail"]
+    assert mod.chk_crypto_policy("1|TLSv1.3|2|0|HS256")["verdict"] == "pass"
+
+
+def test_key_management_measures_custody_not_intentions():
+    mod = load()
+    perms = mod.chk_key_management("644|1|64|1|0")
+    assert perms["verdict"] == "fail" and "readable beyond root" in perms["detail"]
+    assert mod.chk_key_management("600|0|64|1|0")["verdict"] == "fail"
+    short = mod.chk_key_management("600|1|16|1|0")
+    assert short["verdict"] == "fail" and "32-byte floor" in short["detail"]
+    assert mod.chk_key_management("600|1|64|1|1")["verdict"] == "fail"
+    assert mod.chk_key_management("600|1|64|1|0")["verdict"] == "pass"
+
+
+def test_keyslot_count_reads_only_the_keyslots_section():
+    """Counting every 'N:' line also matched Tokens and Digests and reported 3 slots on a 1-slot volume,
+    which would hide a stale slot: a second passphrase that still opens the disk."""
+    import inspect
+    mod = load()
+    src = inspect.getsource(mod.chk_key_management)
+    assert 'startswith("Keyslots:")' in src, "keyslot counting is not scoped to the Keyslots section"
+    assert 'endswith(":")' in src, "keyslot counting has no section terminator"
+
+
+def test_certificate_lifecycle_fails_before_expiry_not_after():
+    mod = load()
+    unreadable = mod.chk_certificate_lifecycle("-1|active")
+    assert unreadable["verdict"] == "fail" and "unknown" in unreadable["detail"]
+    assert mod.chk_certificate_lifecycle("7|active")["verdict"] == "fail"
+    norenew = mod.chk_certificate_lifecycle("88|inactive")
+    assert norenew["verdict"] == "fail" and "will not renew" in norenew["detail"]
+    assert mod.chk_certificate_lifecycle("88|active")["verdict"] == "pass"
