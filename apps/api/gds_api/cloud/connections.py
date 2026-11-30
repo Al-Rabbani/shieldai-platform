@@ -201,6 +201,15 @@ async def validate_connection(
 
     db.add(validation)
     profile.validation_status = "valid" if validation.status == "success" else validation.status
+    # A profile that declares short-lived STS credentials but names no role cannot be honouring
+    # its own declaration: the adapter falls back to the default credential chain, which on this
+    # host is a long-lived IAM user. The validation genuinely succeeded, so calling it a failure
+    # would be the opposite lie, but "valid" hid the difference between assuming a read-only role
+    # and using standing user keys.
+    if (validation.status == "success"
+            and (profile.authentication_type or "") == "short_lived_sts_credentials"
+            and not profile.role_or_principal_reference):
+        profile.validation_status = "valid_default_chain"
     profile.last_validated_at = validation.completed_at
     await db.flush()
     cloud_connection_validations_total.labels(
