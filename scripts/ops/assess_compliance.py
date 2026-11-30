@@ -745,16 +745,17 @@ def _supplier_rows() -> list[dict]:
         coalesce(to_char(access_reviewed_at,'YYYY-MM-DD'),''),
         coalesce(to_char(concentration_assessed_at,'YYYY-MM-DD'),''),
         coalesce(concentration_note,''), coalesce(classification_rationale,''),
-        coalesce(access_review_decision,'')
+        coalesce(access_review_decision,''),
+        coalesce(security_terms_ref,'')
         FROM suppliers ORDER BY name;""")
     rows = []
     for line in out.splitlines():
         parts = [x.strip() for x in line.split("|")]
-        if len(parts) < 11:
+        if len(parts) < 12:
             continue
         rows.append({"name": parts[0], "criticality": parts[1], "risk_tier": parts[2], "services": parts[3],
                      "sec_terms": parts[4] == "t", "access": parts[5] == "t", "reviewed": parts[6],
-                     "conc_at": parts[7], "conc": parts[8], "rationale": parts[9], "decision": parts[10]})
+                     "conc_at": parts[7], "conc": parts[8], "rationale": parts[9], "decision": parts[10], "terms_ref": parts[11]})
     return rows
 
 
@@ -772,7 +773,8 @@ def chk_supplier_inventory():
 def chk_supplier_security_terms():
     rows = _supplier_rows()
     material = [r for r in rows if r["criticality"] in ("critical", "high")]
-    with_terms = [r for r in material if r["sec_terms"]]
+    # the flag alone is an assertion; the reference is the thing an auditor can open
+    with_terms = [r for r in material if r["sec_terms"] and r["terms_ref"]]
     obs = {"total": len(rows), "critical_or_high": len(material), "with_security_terms": len(with_terms)}
     if not rows:
         return bad(obs, "the supplier register is empty")

@@ -23,7 +23,7 @@ def _rows(*rows):
     return "\n".join("|".join(r) for r in rows)
 
 
-GOOD = ("Acme", "critical", "critical", "does a thing", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "retain")
+GOOD = ("Acme", "critical", "critical", "does a thing", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "retain", "https://example.test/dpa")
 
 
 def test_an_empty_register_is_a_failure_not_a_pass(monkeypatch):
@@ -37,7 +37,7 @@ def test_inventory_passes_only_when_every_supplier_says_what_it_supplies(monkeyp
     mod = load()
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(GOOD))
     assert mod.chk_supplier_inventory()["verdict"] == "pass"
-    blank = ("Acme", "critical", "critical", "", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "retain")
+    blank = ("Acme", "critical", "critical", "", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "retain", "https://example.test/dpa")
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(blank))
     assert mod.chk_supplier_inventory()["verdict"] == "fail"
 
@@ -46,7 +46,7 @@ def test_one_material_supplier_without_security_terms_fails_the_control(monkeypa
     mod = load()
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(GOOD))
     assert mod.chk_supplier_security_terms()["verdict"] == "pass"
-    missing = ("Beta", "high", "high", "does another thing", "f", "f", "", "2026-11-01", "note", "why", "retain")
+    missing = ("Beta", "high", "high", "does another thing", "f", "f", "", "2026-11-01", "note", "why", "retain", "https://example.test/dpa")
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(GOOD, missing))
     r = mod.chk_supplier_security_terms()
     assert r["verdict"] == "fail"
@@ -55,7 +55,7 @@ def test_one_material_supplier_without_security_terms_fails_the_control(monkeypa
 
 def test_access_review_fails_when_a_supplier_with_access_was_never_reviewed(monkeypatch):
     mod = load()
-    unreviewed = ("Gamma", "critical", "critical", "runs the estate", "t", "t", "", "2026-11-01", "note", "why", "retain")
+    unreviewed = ("Gamma", "critical", "critical", "runs the estate", "t", "t", "", "2026-11-01", "note", "why", "retain", "https://example.test/dpa")
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(unreviewed))
     r = mod.chk_supplier_access_review()
     assert r["verdict"] == "fail"
@@ -79,8 +79,22 @@ def test_a_timestamp_without_a_decision_does_not_count_as_reviewed(monkeypatch):
     control marked pass with nothing measured.
     """
     mod = load()
-    dated_only = ("Delta", "critical", "critical", "holds the keys", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "")
+    dated_only = ("Delta", "critical", "critical", "holds the keys", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "", "")
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(dated_only))
     r = mod.chk_supplier_access_review()
     assert r["verdict"] == "fail"
     assert r["observed"]["reviewed"] == 0 and r["observed"]["with_access"] == 1
+
+
+def test_a_ticked_box_without_a_reference_does_not_satisfy_the_control(monkeypatch):
+    """The flag is an assertion; the reference is the evidence.
+
+    Marking security_requirements_in_agreement true with no document recorded is exactly the inflation
+    this register exists to prevent - an auditor cannot open a boolean.
+    """
+    mod = load()
+    box_ticked_only = ("Epsilon", "critical", "critical", "holds data", "t", "f", "", "2026-11-01", "note", "why", "retain", "")
+    monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(box_ticked_only))
+    r = mod.chk_supplier_security_terms()
+    assert r["verdict"] == "fail"
+    assert r["observed"]["with_security_terms"] == 0 and r["observed"]["critical_or_high"] == 1
