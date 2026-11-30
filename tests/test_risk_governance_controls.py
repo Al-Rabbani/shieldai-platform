@@ -211,3 +211,31 @@ def test_a_real_rehearsal_passes(tmp_path):
     r = mod.chk_recovery_rehearsal(rec, plan)
     assert r["verdict"] == "pass"
     assert r["observed"]["tables"] == 107
+
+
+def test_no_assets_fails_prioritisation():
+    mod = load()
+    assert mod.chk_asset_prioritisation("0|0|0")["verdict"] == "fail"
+
+
+def test_partial_scoring_fails():
+    """An asset with a tier but no rationale cannot be argued with, so it does not count as prioritised."""
+    mod = load()
+    r = mod.chk_asset_prioritisation("145|120|3")
+    assert r["verdict"] == "fail"
+    assert "no criticality tier" in r["detail"]
+
+
+def test_one_tier_only_fails():
+    """If everything is the same tier, nothing is prioritised."""
+    mod = load()
+    r = mod.chk_asset_prioritisation("145|145|1")
+    assert r["verdict"] == "fail"
+    assert "nothing is actually prioritised" in r["detail"]
+
+
+def test_full_coverage_across_tiers_passes():
+    mod = load()
+    r = mod.chk_asset_prioritisation("145|145|3")
+    assert r["verdict"] == "pass"
+    assert r["observed"]["scored"] == 145

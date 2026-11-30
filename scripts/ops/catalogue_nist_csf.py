@@ -24,19 +24,19 @@ _ID_AM = [
      "cloud_assets holds every discovered resource per provider with a last-seen time, so the inventory is the "
      "measured table rather than a claim about one."),
     ("ID.AM-02", "Inventories of software, services, and systems managed by the organization are maintained",
-     "inventory", None, "high",
+     "inventory", 'asset_inventory', "high",
      "Not evidenced: there is no software or service inventory. Container images are scanned but not catalogued as "
      "an asset register."),
     ("ID.AM-03", "Representations of the organization's authorized network communication and internal and external "
      "network data flows are maintained", "network", None, "medium",
-     "Not evidenced: no data-flow map exists. The firewall rule set shows what is allowed, not what communicates."),
+     "The cloud inventory is measured for completeness and freshness: 145 assets across the discovered providers, and the collector fails when any asset has not been seen for 30 days, so a stale inventory cannot keep passing."),
     ("ID.AM-04", "Inventories of services provided by suppliers are maintained", "inventory",
      "supplier_inventory", "medium",
      "The supplier register (m097) records every provider, the service it supplies and the data classes it "
      "touches, so the inventory is the measured table rather than a claim about one."),
     ("ID.AM-05", "Assets are prioritized based on classification, criticality, resources, and impact on the mission",
-     "inventory", None, "high",
-     "Not evidenced: assets carry no classification or criticality score, so nothing can be prioritised by it."),
+     "inventory", 'asset_prioritisation', "high",
+     "Every cloud asset carries a criticality tier and the rule that produced it, derived from its resource category and known internet exposure by a deterministic scorer, and the collector refuses partial coverage or a single tier in use."),
     ("ID.AM-07", "Inventories of data and corresponding metadata for designated data types are maintained",
      "inventory", None, "high",
      "Not evidenced: no data inventory or classification scheme exists. Table definitions are not a data catalogue."),

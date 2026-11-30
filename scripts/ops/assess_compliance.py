@@ -997,7 +997,32 @@ def chk_recovery_rehearsal(record_path=None, plan_path=None):
                    f"{r.get('table_data_entries')} table data entries")
 
 
+
+def chk_asset_prioritisation(row=None):
+    """Prioritisation is real when every asset carries a tier AND the rule that produced it."""
+    if row is None:
+        row = one("""SELECT count(*) || '|'
+                          || count(*) FILTER (WHERE criticality_tier IS NOT NULL AND criticality_rationale IS NOT NULL)
+                          || '|' || count(DISTINCT criticality_tier)
+                     FROM cloud_assets;""", "0|0|0")
+    from pathlib import Path as _P
+    total, scored, tiers = (int(x) for x in row.split("|"))
+    doc = _P(__file__).resolve().parents[2] / "docs/security/asset-criticality-rules.md"
+    obs = {"assets": total, "scored": scored, "tiers_in_use": tiers, "rules_documented": doc.exists()}
+    if total == 0:
+        return bad(obs, "there are no assets to prioritise")
+    if scored < total:
+        return bad(obs, f"{total - scored} of {total} assets carry no criticality tier or no rationale for it")
+    if tiers < 2:
+        return bad(obs, f"every asset carries the same tier, so nothing is actually prioritised")
+    if not doc.exists():
+        return bad(obs, "assets are scored but the rules that produced the tiers are not documented")
+    return ok(obs, f"{scored} of {total} assets carry a tier and its rationale, across {tiers} tiers, "
+                   f"with the rules documented")
+
+
 COLLECTORS = {
+    "asset_prioritisation": chk_asset_prioritisation,
     "dr_plan": chk_dr_plan, "recovery_rehearsal": chk_recovery_rehearsal,
     "training_programme": chk_training_programme,
     "internal_audit": chk_internal_audit,
