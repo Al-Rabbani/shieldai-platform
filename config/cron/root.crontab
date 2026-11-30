@@ -8,6 +8,8 @@
 */30 * * * * flock -n /opt/gds-os/.mission_scheduler.lock /opt/gds-os/apps/api/venv/bin/python3.11 /opt/gds-os/apps/api/run_autonomous_missions.py >> /var/log/gds-autonomous.log 2>&1
 0 */6 * * * cd /opt/gds-os/apps/api && set -a && . /opt/.env && set +a && PYTHONPATH=/opt/gds-os/apps/api ./venv/bin/python run_deterministic_scan.py >> /var/log/gds-deterministic-scan.log 2>&1
 30 2 * * * /usr/local/bin/gds-backup.sh >> /var/log/gds-backup.log 2>&1
+# The assessment runs at the lowest CPU and IO priority: measured on 30 Nov 2026, at normal priority it took
+# API p95 from 12.1ms to 104.5ms while it ran. An audit must not degrade what it audits.
 15 3 * * * /usr/local/bin/gds-wal-prune.sh
 45 4 * * 0 /usr/local/bin/gds-restore-drill.sh >> /var/log/gds-restore-drill.log 2>&1
 15 5 * * 0 /usr/local/bin/gds-pitr-rehearsal.sh >> /var/log/gds-pitr.log 2>&1
@@ -25,7 +27,7 @@
 50 * * * * cd /opt/gds-os/apps/api && PYTHONPATH=. /opt/gds-os/apps/api/venv/bin/python3.11 reap_stale_missions.py >> /var/log/gds-reaper.log 2>&1
 */5 * * * * /opt/gds-os/scripts/ops/gds-container-watch.sh >/dev/null 2>&1
 50 2 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/build_risk_register.py --apply >> /var/log/gds-risk-register.log 2>&1
-15 3 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/assess_compliance.py >> /var/log/gds-compliance.log 2>&1
+15 3 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && nice -n 19 ionice -c 3 ./apps/api/venv/bin/python scripts/ops/assess_compliance.py >> /var/log/gds-compliance.log 2>&1
 # The baseline is only a standard if it is compared. Nothing scheduled drift_scan, so config_baselines held
 # an approved reference and configuration_drift never gained a row - a zero that reads as a clean host.
 12 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/drift_scan.py >> /var/log/gds-drift.log 2>&1
@@ -41,6 +43,12 @@
 48 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/supplier_health.py >> /var/log/gds-supplier-health.log 2>&1
 # A channel is secured when a handshake says so, so every configured channel is re-verified daily. TLS and
 # certificates drift without anyone touching the configuration.
+# The test environment is only separated if it runs on the deployed commit, so CI is read directly every 6h.
+0 */6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/ci_status.py >> /var/log/gds-ci-status.log 2>&1
+# What the tests actually reference, audited daily: no production state writes, secrets or production DSN.
+58 5 * * * cd /opt/gds-os && ./apps/api/venv/bin/python scripts/ops/test_isolation.py >> /var/log/gds-test-isolation.log 2>&1
+# What an assessment COSTS live systems, re-measured monthly rather than asserted once.
+20 6 1 * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/audit_impact.py >> /var/log/gds-audit-impact.log 2>&1
 52 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/verify_comms.py >> /var/log/gds-comms.log 2>&1
 # The emergency channel is TESTED monthly, not assumed: the run sends a real message and stores the provider's id.
 # Monthly rather than daily because each test is a real email; the collector fails if none has run in 40 days.

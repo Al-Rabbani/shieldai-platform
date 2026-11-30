@@ -99,6 +99,34 @@ test and a closer match to production.
 Register moved from 224 pass / 0 fail / 62 not tested to **228 pass / 0 fail / 58 not tested**, with NIS2 at 100% of its
 applicable controls.
 
+## SDLC and environment cluster (30 Nov 2026)
+
+Two of three closed, and the third is now a real failure with a precise cause rather than an unevidenced gap.
+
+| Control | State | What evidences it |
+|---|---|---|
+| iso27001 8.33 test information | **pass** | 166 test files audited: 0 production state writes, 0 secret values, 0 production DSN references |
+| iso27001 8.34 protection during audit testing | **pass** | measured cost of an assessment, its mitigation, and proof it writes only to its own register |
+| iso27001 8.31 environment separation | **fail** | two branch-push workflows red on the deployed commit |
+
+**8.31 found the test environment broken, not missing.** The offline suite had been RED on two consecutive commits
+while the host suite was green. Cause: `chk_configuration_standard` queried PostgreSQL before it could return its own
+failure verdict, so on a runner with no database it raised instead of reporting "no baseline approved". That is now
+fixed and proved by running the test with `psql` off the PATH. The control reads CI directly every six hours and fails
+unless every branch-push workflow passed on the commit that is actually deployed.
+
+The remaining failure is `gdsa-radar-security-gate.yml`: its client asks an external service for a security verdict and
+the service returns no completed assessment. That service's URL and key exist only as GitHub secrets and are not
+readable from the host, so it cannot be diagnosed here. The other red workflow, `gds-pytest`, was fixed in this release.
+
+**8.34 measured before it claimed anything.** At normal priority a full assessment took API p95 from 12.1ms to 104.5ms
+while it ran, roughly eight times. The assessment now runs nightly at 03:15 under `nice 19` and `ionice 3`, and the
+control fails if that mitigation is removed from the crontab, if p95 during the run exceeds 250ms, if any sampled
+request fails, or if the assessment writes outside its own register. Measured writes: `compliance_frameworks`,
+`compliance_controls`, `compliance_assessments`, `compliance_scope_determinations` and nothing else.
+
+Register moved from 228 pass / 0 fail / 58 not tested to **230 pass / 1 fail / 55 not tested**.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls

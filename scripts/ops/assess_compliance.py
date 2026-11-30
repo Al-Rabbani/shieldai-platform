@@ -2196,6 +2196,12 @@ def chk_configuration_standard(row=None):
     counts = row if row is not None else one(
         "SELECT count(*) FILTER (WHERE is_approved) || '|' || count(*) FROM config_baselines", "0|0")
     approved, total = (int(x) for x in counts.split("|"))
+    # The no-baseline verdict is returned BEFORE any further query. This collector used to read settings and drift
+    # first, so on a host with no PostgreSQL (the offline CI suite) it raised RuntimeError instead of reporting "no
+    # baseline approved" - which is why the merge gate was red on two consecutive commits while the host was green.
+    if approved == 0:
+        return bad({"baselines_total": total, "baselines_approved": 0},
+                   "no configuration baseline has been approved, so there is no standard to hold the host to")
     settings = int(one("SELECT count(*) FROM jsonb_object_keys("
                        "(SELECT settings FROM config_baselines WHERE is_approved LIMIT 1))", "0") or 0)
     open_drift = int(one("SELECT count(*) FROM configuration_drift WHERE status = 'detected'", "0") or 0)
@@ -2214,8 +2220,6 @@ def chk_configuration_standard(row=None):
     obs = {"baselines_total": total, "baselines_approved": approved, "settings_declared": settings,
            "last_comparison_hours_ago": hours, "settings_measured_last_run": beat.get("settings_measured"),
            "open_drift_rows": open_drift}
-    if approved == 0:
-        return bad(obs, "no configuration baseline has been approved, so there is no standard to hold the host to")
     if settings < 10:
         return bad(obs, f"the approved baseline declares only {settings} setting(s), which is a sample, not a standard")
     if hours is None:
@@ -2968,6 +2972,198 @@ def chk_stakeholder_notification(row=None):
 
 
 
+def chk_environment_separation(row=None):
+    """ISO 27001 8.31: development, test and production are separate, and the separation WORKS.
+
+    Three environments exist and they are genuinely apart: development is the Base44 sandbox and GitHub, testing is
+    GitHub's own runners with their own credentials and no production data, production is this VPS reached only through
+    a gated release. The part that is measured here is the part that can rot: every push-triggered workflow must have a
+    SUCCESSFUL run on the commit that is actually deployed. A green badge for some other commit proves nothing, and an
+    environment that cannot run is not a separated environment - which is exactly what was found on 30 Nov 2026, when
+    the offline suite had been red on two consecutive commits while the host suite was green.
+
+    Stated limitations, because they are real: there is NO staging environment that mirrors production, so a release
+    goes from a green suite straight to production; and the CI environment is offline (no PostgreSQL), so database
+    behaviour is exercised only by the release gate on the host.
+    """
+    import json as _json
+    from pathlib import Path as _P          # Path is not a module-level import in this file
+    import datetime as _dt
+
+    if row is None:
+        path = _P("/var/lib/gds-ci-status.json")
+        if not path.exists():
+            return unknown("no CI status record exists, so whether the test environment runs on the deployed commit "
+                           "has never been checked")
+        try:
+            record = _json.loads(path.read_text())
+        except ValueError:
+            return unknown("the CI status record is unreadable, so the test environment cannot be assessed")
+        measured = _dt.datetime.fromisoformat(record["checked_at"])
+        age_hours = round((_dt.datetime.now(_dt.timezone.utc) - measured).total_seconds() / 3600, 1)
+        workflows = record.get("workflows") or []
+        row = "|".join(str(x) for x in (
+            len(workflows),
+            len(record.get("failing") or []),
+            len(record.get("pending") or []),
+            1 if record.get("deployed_sha_covered") else 0,
+            age_hours,
+        ))
+    parts = (row.split("|") + ["0"] * 5)[:5]
+    workflows, failing, pending, covered = (int(float(x)) for x in parts[:4])
+    age_hours = float(parts[4])
+    obs = {"push_triggered_workflows": workflows, "failing_on_this_commit": failing,
+           "failing_workflows": (record.get("failing") if row is None else None),
+           "still_running": pending, "deployed_commit_tested": bool(covered),
+           "record_age_hours": age_hours,
+           "environments": {"development": "Base44 sandbox and GitHub, no production data",
+                            "test": "GitHub Actions runners, offline, separate credentials",
+                            "production": "this VPS, reached only through the gated release"},
+           "stated_limitations": "no staging environment mirrors production, so a release goes from a green suite "
+                                 "straight to production; CI is offline (no PostgreSQL), so database behaviour is "
+                                 "exercised only by the release gate on the host"}
+    if workflows == 0:
+        return unknown("no push-triggered workflow was found, so there is no test environment to separate")
+    if age_hours > 26:
+        return bad(obs, f"the CI status record is {age_hours:.1f} hours old, so a red suite since then would be "
+                        f"invisible")
+    if failing:
+        return bad(obs, f"{failing} push-triggered workflow(s) are FAILING on the deployed commit, so the test "
+                        f"environment is not currently a working gate")
+    if pending:
+        return bad(obs, f"{pending} workflow(s) are still running, so the verdict on this commit is not in yet")
+    if not covered:
+        return bad(obs, "no workflow has run on the deployed commit, so what was tested is not what is running")
+    return ok(obs, f"all {workflows} push-triggered workflow(s) passed on the deployed commit; development, test and "
+                   f"production sit in separate places, and no test carries production data")
+
+
+
+def chk_test_information(row=None):
+    """ISO 27001 8.33: information used in testing is protected, because production data never reaches it.
+
+    The strongest form of protection is not needing the data at all. This audits the test tree for the three ways that
+    breaks: a test writing to a production state path, the actual value of a configured secret appearing in test code,
+    or a test pointing at the production database. Values are compared, never stored: only the name of a matched secret
+    is recorded.
+
+    Stated limitation: this proves what the tests REFERENCE, not what a running test process touches at runtime. It is
+    a static audit of the tree that ships, re-run daily.
+    """
+    import json as _json
+    from pathlib import Path as _P          # Path is not a module-level import in this file
+    import datetime as _dt
+
+    if row is None:
+        path = _P("/var/lib/gds-test-isolation.json")
+        if not path.exists():
+            return unknown("the test tree has never been audited, so whether testing uses production data is unknown")
+        try:
+            record = _json.loads(path.read_text())
+        except ValueError:
+            return unknown("the test-isolation record is unreadable")
+        measured = _dt.datetime.fromisoformat(record["checked_at"])
+        age_hours = round((_dt.datetime.now(_dt.timezone.utc) - measured).total_seconds() / 3600, 1)
+        row = "|".join(str(x) for x in (
+            record.get("test_files") or 0,
+            len(record.get("production_state_writes") or []),
+            len(record.get("secret_values_in_tests") or []),
+            len(record.get("production_dsn_references") or []),
+            age_hours,
+        ))
+    parts = (row.split("|") + ["0"] * 5)[:5]
+    files, prod_writes, secrets, dsn = (int(float(x)) for x in parts[:4])
+    age_hours = float(parts[4])
+    obs = {"test_files_audited": files, "production_state_writes": prod_writes,
+           "secret_values_in_test_code": secrets, "production_dsn_references": dsn,
+           "record_age_hours": age_hours,
+           "stated_limitation": "a static audit of the shipped test tree; it does not observe what a running test "
+                                "process touches"}
+    if files == 0:
+        return unknown("no test file was audited, so nothing is known about the information tests use")
+    if age_hours > 26:
+        return bad(obs, f"the test-tree audit is {age_hours:.1f} hours old")
+    if prod_writes:
+        return bad(obs, f"{prod_writes} test(s) write to a production state path, so running the suite can change "
+                        f"live state")
+    if secrets:
+        return bad(obs, f"{secrets} test file(s) contain the actual value of a configured secret")
+    if dsn:
+        return bad(obs, f"{dsn} test reference(s) point at the production database")
+    return ok(obs, f"{files} test files audited: no test writes to a production state path, no configured secret "
+                   f"value appears in test code, and no test points at the production database")
+
+
+def chk_audit_impact(row=None):
+    """ISO 27001 8.34: assessment activity is planned and run so it does not degrade the systems it inspects.
+
+    Measured rather than promised. On 30 Nov 2026, at normal priority, a full assessment took API p95 from 12.1ms to
+    104.5ms while it ran - roughly eight times - so the assessment is now scheduled nightly at 03:15 under nice 19 and
+    ionice 3, and this control fails if that mitigation is removed from the schedule, if the measured impact exceeds a
+    user-visible threshold, if any sample failed, or if the assessment writes outside its own register.
+    """
+    import json as _json
+    from pathlib import Path as _P          # Path is not a module-level import in this file
+    import datetime as _dt
+
+    if row is None:
+        path = _P("/var/lib/gds-audit-impact.json")
+        if not path.exists():
+            return unknown("no audit-impact measurement exists, so the cost of an assessment on live systems is "
+                           "unknown")
+        try:
+            record = _json.loads(path.read_text())
+        except ValueError:
+            return unknown("the audit-impact record is unreadable")
+        measured = _dt.datetime.fromisoformat(record["measured_at"])
+        age_days = round((_dt.datetime.now(_dt.timezone.utc) - measured).total_seconds() / 86400, 1)
+        cron = _P("/opt/gds-os/config/cron/root.crontab")
+        nice_ok = False
+        if cron.exists():
+            for line in cron.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if "assess_compliance.py" in line and not line.lstrip().startswith("#"):
+                    nice_ok = "nice -n 19" in line and "ionice -c 3" in line
+                    break
+        p95 = record.get("p95_ms") or {}
+        failed = record.get("failed_samples") or {}
+        row = "|".join(str(x) for x in (
+            p95.get("before", 0), p95.get("during", 0), p95.get("after", 0),
+            failed.get("during", 0),
+            len(record.get("foreign_write_targets") or {}),
+            1 if nice_ok else 0,
+            age_days,
+        ))
+    parts = (row.split("|") + ["0"] * 7)[:7]
+    before, during, after = (float(x) for x in parts[:3])
+    failed, foreign, nice_ok = (int(float(x)) for x in parts[3:6])
+    age_days = float(parts[6])
+    obs = {"p95_ms_before": before, "p95_ms_during": during, "p95_ms_after": after,
+           "failed_samples_during": failed, "foreign_write_targets": foreign,
+           "scheduled_at_low_priority": bool(nice_ok), "record_age_days": age_days,
+           "user_visible_threshold_ms": 250,
+           "stated_limitation": "latency is sampled on loopback against /health, which measures the API but not "
+                                "every user path; the assessment window is nightly at 03:15 Europe/Dublin"}
+    if age_days > 30:
+        return bad(obs, f"the audit-impact measurement is {age_days:.0f} days old, so the current cost of an "
+                        f"assessment is unknown")
+    if foreign:
+        return bad(obs, f"the assessment writes to {foreign} table(s) outside its own register, so it is a writer "
+                        f"against operational data, not a read-only auditor")
+    if not nice_ok:
+        return bad(obs, "the scheduled assessment no longer runs at low CPU and IO priority, so the measured "
+                        "mitigation has been removed from the schedule")
+    if failed:
+        return bad(obs, f"{failed} API sample(s) failed while the assessment ran, so it broke requests rather than "
+                        f"slowing them")
+    if during > 250:
+        return bad(obs, f"API p95 rose to {during:.0f}ms during the assessment, past the 250ms user-visible "
+                        f"threshold")
+    return ok(obs, f"the assessment runs nightly at 03:15 under nice 19 and ionice 3, writes only to its own "
+                   f"register, and moved API p95 from {before:.0f}ms to {during:.0f}ms while it ran with "
+                   f"{failed} failed request(s)")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -2999,6 +3195,9 @@ COLLECTORS = {
     "emergency_channel": chk_emergency_channel,
     "threat_notification": chk_threat_notification,
     "stakeholder_notification": chk_stakeholder_notification,
+    "environment_separation": chk_environment_separation,
+    "test_information": chk_test_information,
+    "audit_impact": chk_audit_impact,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
