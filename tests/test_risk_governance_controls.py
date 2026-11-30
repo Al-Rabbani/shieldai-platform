@@ -289,3 +289,47 @@ def test_containment_executed_but_unverified_fails():
 def test_verified_containment_passes():
     mod = load()
     assert mod.chk_containment_recorded("2|2|0")["verdict"] == "pass"
+
+
+def test_no_data_inventory_fails():
+    mod = load()
+    assert mod.chk_data_inventory("118|0|0|0")["verdict"] == "fail"
+
+
+def test_a_table_missing_from_the_inventory_fails():
+    """A table created after the last classification run is unmeasured data, not covered data."""
+    mod = load()
+    r = mod.chk_data_inventory("120|118|4|1")
+    assert r["verdict"] == "fail"
+    assert "not inventoried" in r["detail"]
+
+
+def test_classes_that_do_not_discriminate_fail():
+    mod = load()
+    r = mod.chk_data_inventory("118|118|2|0")
+    assert r["verdict"] == "fail"
+    assert "not discriminating" in r["detail"]
+
+
+def test_full_inventory_passes_and_reports_the_unclassified():
+    """Unclassified tables must be visible in the detail rather than quietly passing as internal."""
+    mod = load()
+    r = mod.chk_data_inventory("118|118|5|1")
+    assert r["verdict"] == "pass"
+    assert "unclassified" in r["detail"]
+    assert r["observed"]["unclassified"] == 1
+
+
+def test_mfa_reports_enrolment_over_active_accounts_only():
+    """The detail once read "every active user (3 of 2)", an impossible ratio from counting all users."""
+    mod = load()
+    r = mod.chk_mfa_enforced("2|2|2")
+    assert r["verdict"] == "pass"
+    assert "2 of 2" in r["detail"]
+
+
+def test_an_active_account_without_a_second_factor_fails():
+    mod = load()
+    r = mod.chk_mfa_enforced("2|3|2")
+    assert r["verdict"] == "fail"
+    assert "2 of 3" in r["detail"]

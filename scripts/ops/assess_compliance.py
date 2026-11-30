@@ -405,17 +405,24 @@ def chk_encryption_at_rest():
                "encrypted and transport is TLS, but the live database volume is unencrypted at rest")
 
 
-def chk_mfa_enforced():
+def chk_mfa_enforced(row=None):
     """Measured, not asserted.
 
     This collector previously returned a hardcoded auth_second_factor: False alongside the column count. The
     column count was real; the verdict was a constant. Now that migration 033 exists it measures the mechanism
     and the enrolment, and reports which of the two is missing.
+
+    Fixed 30 Nov 2026: `enrolled` counted EVERY user while `active` counted only active ones, so the detail read
+    "every active user (3 of 2) has a second factor" - an impossible ratio that made a passing control look
+    untrustworthy. Enrolment is now measured over active accounts, which is what the control is about.
     """
-    cols = int(one("SELECT count(*) FROM information_schema.columns WHERE table_name='users' AND "
-                   "(column_name ILIKE '%mfa%' OR column_name ILIKE '%totp%');", "0") or 0)
-    active = int(one("SELECT count(*) FROM users WHERE is_active;", "0") or 0)
-    enrolled = int(one("SELECT count(*) FROM users WHERE mfa_enabled;", "0") or 0)
+    if row is None:
+        cols = int(one("SELECT count(*) FROM information_schema.columns WHERE table_name='users' AND "
+                       "(column_name ILIKE '%mfa%' OR column_name ILIKE '%totp%');", "0") or 0)
+        active = int(one("SELECT count(*) FROM users WHERE is_active;", "0") or 0)
+        enrolled = int(one("SELECT count(*) FROM users WHERE is_active AND mfa_enabled;", "0") or 0)
+    else:
+        cols, active, enrolled = (int(x) for x in row.split("|"))
     observed = {
         "users_mfa_columns": cols,
         "users_active": active,
@@ -1141,7 +1148,36 @@ def chk_risk_enriched(row=None):
                    f"impact is measured on {tiered} assets by criticality tier")
 
 
+
+def chk_data_inventory(row=None):
+    """Every table must be inventoried and carry a class, and the rules must be written down."""
+    if row is None:
+        row = one("""SELECT (SELECT count(*) FROM information_schema.tables
+                              WHERE table_schema='public' AND table_type='BASE TABLE') || '|'
+                          || (SELECT count(*) FROM data_inventory) || '|'
+                          || (SELECT count(DISTINCT classification) FROM data_inventory) || '|'
+                          || (SELECT count(*) FROM data_inventory WHERE classification = 'unclassified');
+                     """, "0|0|0|0")
+    from pathlib import Path as _P
+    tables, inventoried, classes, unclassified = (int(x) for x in row.split("|"))
+    doc = _P(__file__).resolve().parents[2] / "docs/security/data-classification-rules.md"
+    obs = {"tables_in_db": tables, "inventoried": inventoried, "classes_in_use": classes,
+           "unclassified": unclassified, "rules_documented": doc.exists()}
+    if inventoried == 0:
+        return bad(obs, "no data inventory exists")
+    if inventoried < tables:
+        return bad(obs, f"{tables - inventoried} table(s) are not inventoried, so their data is unmeasured")
+    if classes < 3:
+        return bad(obs, f"only {classes} class(es) in use, so the classification is not discriminating")
+    if not doc.exists():
+        return bad(obs, "tables are classified but the rules that produced the classes are not documented")
+    return ok(obs, f"{inventoried} of {tables} tables inventoried across {classes} classes"
+                   + (f"; {unclassified} table(s) matched no rule and are recorded as unclassified rather than "
+                      f"assumed harmless" if unclassified else ""))
+
+
 COLLECTORS = {
+    "data_inventory": chk_data_inventory,
     "vuln_recorded": chk_vuln_recorded,
     "threat_intel_ingested": chk_threat_intel_ingested,
     "threat_intel_correlated": chk_threat_intel_correlated,
