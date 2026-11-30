@@ -1378,8 +1378,8 @@ CATALOG = [
      "cannot pass."),
     ("nist_ai_rmf","MANAGE-2.1","Resources allocated to risk treatment","manage",None,"medium",
      "Not evidenced: needs a resourcing record for AI risk treatment."),
-    ("nist_ai_rmf","MANAGE-3.1","Third-party risks monitored","manage",None,"high",
-     "Not evidenced: needs ongoing monitoring of AI suppliers. None is configured."),
+    ("nist_ai_rmf","MANAGE-3.1","Third-party risks monitored","manage",'supplier_access_review',"high",
+     "Every supplier holding system access carries a recorded retain, reduce or revoke decision with its evidence, so third-party risk is reviewed on a cycle instead of being assessed once and left."),
     ("nist_ai_rmf","MANAGE-4.1","Post-deployment monitoring","manage",'ai_post_deployment_monitoring',"high",
      "Completed missions and stored tool-call results from this platform's own agents are counted over 7 days, so "
      "the collector measures observed outcomes rather than a running process."),

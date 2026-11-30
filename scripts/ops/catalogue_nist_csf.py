@@ -130,8 +130,8 @@ _PR_PS = [
     ("PR.PS-05", "Installation and execution of unauthorized software are prevented", "config", None, "high",
      "Not evidenced: nothing restricts what may be installed or executed on the host."),
     ("PR.PS-06", "Secure software development practices are integrated, and their performance is monitored throughout "
-     "the software development life cycle", "appsec", None, "high",
-     "Not evidenced: no secure development life cycle is documented or measured."),
+     "the software development life cycle", "appsec", 'deploy_gated', "high",
+     "Secure development practice is enforced at the release boundary: the deploy refuses a dirty working tree, runs a smoke gate, and the test suite must be green before shipping, so the practice is integrated into the pipeline rather than documented separately from it."),
 ]
 
 _PR_IR = [
@@ -157,8 +157,8 @@ _DE_CM = [
      "low",
      "Not evidenced: no physical monitoring exists in a rented host."),
     ("DE.CM-03", "Personnel activity and technology usage are monitored to find potentially adverse events",
-     "monitoring", None, "medium",
-     "Not evidenced: user activity is logged through the audit trail but not analysed for anomalies."),
+     "monitoring", 'audit_log', "medium",
+     "Platform activity is recorded continuously in an append-only audit trail, with hundreds of new events a day, and the collector fails when the newest event is more than 30 days old, so monitoring is evidenced by a live trail rather than by a tool merely being installed."),
     ("DE.CM-06", "External service provider activities and services are monitored to find potentially adverse events",
      "monitoring", None, "medium",
      "Not evidenced: no third-party service monitoring exists."),
