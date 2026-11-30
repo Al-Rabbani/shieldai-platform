@@ -107,6 +107,20 @@ def measure() -> dict:
                 offhost = "not configured"
                 break
 
+    # An upload that succeeded proves the object left the host. It does NOT prove the object can be
+    # turned back into a database, and that is the only thing that matters after a total host loss.
+    # The rehearsal record is the authority when it exists; the upload marker is only a fallback.
+    drill = Path("/var/lib/gds-offhost-drill.json")
+    offhost_restore = "never rehearsed"
+    if drill.is_file():
+        try:
+            rec = json.loads(drill.read_text())
+            age_d = (datetime.now(timezone.utc) - datetime.fromisoformat(rec["at"])).days
+            offhost_restore = "%s %dd ago, %s tables" % (
+                "verified" if rec.get("ok") else "FAILED", age_d, rec.get("tables_checked", "?"))
+        except Exception:
+            offhost_restore = "record unreadable"
+
     return {
         "measured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "release": {
@@ -135,6 +149,7 @@ def measure() -> dict:
             "newest_age_hours": dump_age_h,
             "archive_mode": one("show archive_mode"),
             "offhost": offhost,
+            "offhost_restore": offhost_restore,
         },
         "disk_root_used_pct": subprocess.run(
             ["df", "-h", "/"], capture_output=True, text=True
@@ -156,7 +171,7 @@ def report(m: dict) -> str:
         f"  findings     {f['open']} open of {f['total']} total, newest {f['newest']}",
         f"               {sev}",
         f"  backups      {b['dumps_present']} dumps, newest {b['newest']} ({b['newest_age_hours']}h old), "
-        f"archive_mode={b['archive_mode']}, off-host={b['offhost']}",
+        f"archive_mode={b['archive_mode']}, off-host={b['offhost']}, off-host restore={b['offhost_restore']}",
         f"  disk         root {m['disk_root_used_pct']} used",
     ])
 

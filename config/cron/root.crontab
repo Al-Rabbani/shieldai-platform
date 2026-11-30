@@ -11,6 +11,7 @@
 15 3 * * * /usr/local/bin/gds-wal-prune.sh
 45 4 * * 0 /usr/local/bin/gds-restore-drill.sh >> /var/log/gds-restore-drill.log 2>&1
 15 5 * * 0 /usr/local/bin/gds-pitr-rehearsal.sh >> /var/log/gds-pitr.log 2>&1
+45 5 * * 0 /usr/local/bin/gds-offhost-restore-drill.sh >> /var/log/gds-offhost-drill.log 2>&1
 */5 * * * * /usr/local/bin/gds-service-watch.sh
 # The acknowledgement ladder. Without a schedule a notification that requires acknowledgement is delivered
 # once and then never re-raised, which is a log entry with an email attached. Runs as postgres because
