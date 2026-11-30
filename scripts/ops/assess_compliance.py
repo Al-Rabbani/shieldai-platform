@@ -1894,17 +1894,27 @@ def chk_risk_register(row=None):
             "coalesce(sum(finding_count) FILTER (WHERE status <> 'closed'), 0) || '|' || "
             "count(*) FILTER (WHERE status <> 'closed' AND treatment = 'undecided') || '|' || "
             "count(*) FILTER (WHERE status <> 'closed' AND inherent_score >= 12) || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND treatment <> 'undecided' "
+            "AND coalesce(treatment_decided_by, '') = '') || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND treatment <> 'undecided' "
+            "AND treatment_decided_at IS NULL) || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND treatment <> 'undecided' "
+            "AND coalesce(treatment_basis, '') = '') || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND treatment IN ('mitigate', 'transfer', 'avoid') "
+            "AND coalesce(treatment_plan, '') = '') || '|' || "
             "coalesce(round(extract(epoch FROM (now() - max(last_scored_at))) / 3600), -1) || '|' || "
             "(SELECT count(*) FROM security_findings WHERE status = 'open') || '|' || "
             "(SELECT count(*) FROM findings WHERE status NOT IN ('closed','remediated','rejected')) "
             "FROM risk_register;").strip()
-    (open_risks, no_owner, thin, overdue, covered, undecided, outside, age_h,
-     sf_open, f_open) = (int(x) for x in row.split("|"))
+    (open_risks, no_owner, thin, overdue, covered, undecided, outside, no_author, no_when, no_basis,
+     no_plan, age_h, sf_open, f_open) = (int(x) for x in row.split("|"))
     live_findings = sf_open + f_open
     obs = {"open_risks": open_risks, "risks_without_owner": no_owner, "risks_without_rationale": thin,
            "risks_past_review": overdue, "findings_carried_by_open_risks": covered,
            "open_findings_in_estate": live_findings, "awaiting_treatment_decision": undecided,
-           "risks_outside_appetite": outside, "hours_since_last_score": age_h}
+           "risks_outside_appetite": outside, "decisions_without_author": no_author,
+           "decisions_without_timestamp": no_when, "decisions_without_basis": no_basis,
+           "mitigations_without_a_plan": no_plan, "hours_since_last_score": age_h}
     if open_risks == 0:
         return bad(obs, "the register holds no open risk, so the estate has no recorded risk even if it has findings")
     if no_owner:
@@ -1913,6 +1923,14 @@ def chk_risk_register(row=None):
         return bad(obs, f"{thin} open risk(s) carry no rationale, so the score cannot be argued with")
     if overdue:
         return bad(obs, f"{overdue} open risk(s) are past their review date")
+    if no_author:
+        return bad(obs, f"{no_author} open risk(s) carry a treatment decision with no author, so nobody decided it")
+    if no_when:
+        return bad(obs, f"{no_when} open risk(s) carry a treatment decision with no timestamp")
+    if no_basis:
+        return bad(obs, f"{no_basis} open risk(s) carry a treatment decision with no basis recorded")
+    if no_plan:
+        return bad(obs, f"{no_plan} open risk(s) are set to mitigate or transfer with no treatment plan")
     if covered != live_findings:
         return bad(obs, f"the register carries {covered} finding(s) against {live_findings} open in the estate, so "
                         f"it does not reconcile")
@@ -1920,8 +1938,8 @@ def chk_risk_register(row=None):
         return bad(obs, f"the register has not been re-scored in {age_h} hours, so it describes an estate that may "
                         f"have moved")
     return ok(obs, f"{open_risks} open risk(s) carrying all {live_findings} open finding(s), each with an owner, a "
-                   f"rationale and a future review date; {outside} outside appetite; {undecided} awaiting a "
-                   f"treatment decision that the platform deliberately does not make")
+                   f"rationale and a future review date; {outside} outside appetite; {open_risks - undecided} decided "
+                   f"with a named decider, a timestamp and a basis; {undecided} still awaiting a decision")
 
 
 def chk_risk_framework(row=None):
@@ -1953,6 +1971,90 @@ def chk_risk_framework(row=None):
     return ok(obs, f"framework documented across {len(required)} sections covering all three security objectives and "
                    f"all four treatments, bound to a register holding {live} open risk(s)")
 
+
+
+def chk_disclosure_channel(row=None):
+    """A published disclosure contact is only real if the file, its policy and its expiry all hold.
+
+    Measured 30 Nov 2026 before this existed: api and app served a well-formed security.txt whose Policy URL answered
+    404, www and the apex pointed at this host with no certificate covering them so nothing on the main domain was
+    reachable over HTTPS, and no control measured any of it.
+    """
+    import ssl as _ssl
+    import urllib.request as _url
+    from datetime import datetime as _dt, timezone as _tz
+
+    hosts = ["api.globaldigitalsecurity.io", "app.globaldigitalsecurity.io", "www.globaldigitalsecurity.io"]
+    results, failures, policy_url = {}, [], None
+    for host in hosts:
+        url = f"https://{host}/.well-known/security.txt"
+        try:
+            with _url.urlopen(url, timeout=15, context=_ssl.create_default_context()) as resp:
+                body = resp.read(8192).decode("utf-8", "replace")
+                status = resp.status
+        except Exception as exc:
+            results[host] = {"error": f"{type(exc).__name__}: {str(exc)[:90]}"}
+            failures.append(f"{host} does not serve {url} ({type(exc).__name__})")
+            continue
+        fields = {}
+        for line in body.splitlines():
+            if line and not line.startswith("#") and ":" in line:
+                key, _, value = line.partition(":")
+                fields[key.strip().lower()] = value.strip()
+        days_left = None
+        expires = fields.get("expires", "")
+        if expires:
+            try:
+                when = _dt.fromisoformat(expires.replace("Z", "+00:00"))
+                days_left = (when - _dt.now(_tz.utc)).days
+            except ValueError:
+                failures.append(f"{host} publishes an Expires that is not a date: {expires[:32]}")
+        contact = fields.get("contact", "")
+        policy_url = policy_url or fields.get("policy")
+        results[host] = {"status": status, "contact": contact, "expires": expires,
+                         "expires_in_days": days_left, "policy": fields.get("policy", ""),
+                         "canonical": fields.get("canonical", "")}
+        if not contact.startswith("mailto:"):
+            failures.append(f"{host} publishes no mailto contact")
+        elif "globaldigitalstreams.com" not in contact:
+            failures.append(f"{host} contacts {contact}, which is not on the organisation domain")
+        if days_left is None:
+            failures.append(f"{host} publishes no usable Expires")
+        elif days_left < 30:
+            failures.append(f"{host} security.txt expires in {days_left} days, so it needs renewing now")
+        if not fields.get("policy"):
+            failures.append(f"{host} publishes no Policy URL")
+
+    policy_status, policy_ok = None, False
+    if policy_url:
+        try:
+            with _url.urlopen(policy_url, timeout=15, context=_ssl.create_default_context()) as resp:
+                policy_status = resp.status
+                page = resp.read(200000).decode("utf-8", "replace")
+            policy_ok = policy_status == 200 and "disclosure" in page.lower() and "president@" in page
+            if not policy_ok:
+                failures.append(f"the Policy URL {policy_url} answered {policy_status} without the policy text")
+        except Exception as exc:
+            failures.append(f"the Policy URL {policy_url} does not resolve ({type(exc).__name__})")
+
+    repo = _policy_repo()
+    doc = repo / "docs/security/vulnerability-disclosure-policy.md"
+    text = doc.read_text() if doc.exists() else ""
+    required = ["## 1. Scope", "## 2. Reporting", "## 3. Commitments", "## 4. Handling",
+                "## 5. Out of scope", "## 6. Limitations"]
+    missing = [h for h in required if h not in text]
+
+    obs = {"hosts": results, "policy_url": policy_url, "policy_status": policy_status,
+           "policy_page_verified": policy_ok, "policy_document": str(doc),
+           "policy_document_bytes": len(text), "missing_sections": missing}
+    if missing:
+        failures.append(f"the policy document is missing {len(missing)} section(s): {', '.join(missing[:3])}")
+    if not text:
+        failures.append("no vulnerability disclosure policy document exists")
+    if failures:
+        return bad(obs, "; ".join(failures[:4]))
+    return ok(obs, f"disclosure channel verified end to end: three hostnames serve a valid security.txt over TLS, the "
+                   f"Policy URL resolves to the published policy, and the document covers {len(required)} sections")
 
 
 COLLECTORS = {
@@ -2018,6 +2120,7 @@ COLLECTORS = {
     "access_granting": chk_access_granting,
     "risk_register": chk_risk_register,
     "risk_framework": chk_risk_framework,
+    "disclosure_channel": chk_disclosure_channel,
 }
 
 

@@ -6,6 +6,12 @@ server {
         default_type text/plain;
         return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
     }
+    # RFC 9116 requires Policy to resolve. It answered 404 until 30 Nov 2026, so the published disclosure contact
+    # pointed at nothing. Served from the release so the page cannot drift from the policy document behind it.
+    location = /vulnerability-disclosure {
+        default_type "text/html; charset=utf-8";
+        alias /var/www/disclosure/vulnerability-disclosure.html;
+    }
 
     client_max_body_size 25m;
 

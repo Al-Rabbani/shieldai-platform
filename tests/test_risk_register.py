@@ -78,33 +78,33 @@ def test_a_rescore_cannot_overwrite_a_management_decision():
 
 # ---------------------------------------------------------------- the register control
 def test_the_register_fails_when_it_holds_nothing():
-    assert mod.chk_risk_register(row="0|0|0|0|0|0|0|0|0|0")["verdict"] == "fail"
+    assert mod.chk_risk_register(row="0|0|0|0|0|0|0|0|0|0|0|0|0|0")["verdict"] == "fail"
 
 
 def test_the_register_fails_on_a_missing_owner_rationale_or_review():
-    healthy = "47|0|0|0|618|47|0|1|615|3"
+    healthy = "47|0|0|0|618|47|0|0|0|0|0|1|615|3"
     assert mod.chk_risk_register(row=healthy)["verdict"] == "pass"
-    assert mod.chk_risk_register(row="47|1|0|0|618|47|0|1|615|3")["verdict"] == "fail"
-    assert mod.chk_risk_register(row="47|0|2|0|618|47|0|1|615|3")["verdict"] == "fail"
-    assert mod.chk_risk_register(row="47|0|0|3|618|47|0|1|615|3")["verdict"] == "fail"
+    assert mod.chk_risk_register(row="47|1|0|0|618|47|0|0|0|0|0|1|615|3")["verdict"] == "fail"
+    assert mod.chk_risk_register(row="47|0|2|0|618|47|0|0|0|0|0|1|615|3")["verdict"] == "fail"
+    assert mod.chk_risk_register(row="47|0|0|3|618|47|0|0|0|0|0|1|615|3")["verdict"] == "fail"
 
 
 def test_the_register_fails_when_it_does_not_reconcile_with_the_estate():
     """A register that carries fewer findings than exist is a register with holes in it."""
-    r = mod.chk_risk_register(row="47|0|0|0|600|47|0|1|615|3")
+    r = mod.chk_risk_register(row="47|0|0|0|600|47|0|0|0|0|0|1|615|3")
     assert r["verdict"] == "fail"
     assert "reconcile" in r["detail"]
 
 
 def test_the_register_fails_when_it_has_not_been_rescored():
-    r = mod.chk_risk_register(row="47|0|0|0|618|47|0|96|615|3")
+    r = mod.chk_risk_register(row="47|0|0|0|618|47|0|0|0|0|0|96|615|3")
     assert r["verdict"] == "fail"
     assert "re-scored" in r["detail"]
 
 
 def test_undecided_treatments_are_reported_without_failing():
     """An open risk awaiting a decision is what a register is for; the platform does not decide."""
-    r = mod.chk_risk_register(row="47|0|0|0|618|47|0|1|615|3")
+    r = mod.chk_risk_register(row="47|0|0|0|618|47|0|0|0|0|0|1|615|3")
     assert r["verdict"] == "pass"
     assert r["observed"]["awaiting_treatment_decision"] == 47
 
@@ -156,3 +156,31 @@ def test_the_builder_is_scheduled_and_installed():
     deploy = (ROOT / "scripts/ops/deploy.sh").read_text()
     assert "build_risk_register.py --apply" in cron
     assert "build_risk_register.py" in deploy
+
+# ---------------------------------------------------------------- a decision must name its decider
+def test_a_decided_risk_without_an_author_fails():
+    """A treatment with no author is a claim, not a decision."""
+    r = mod.chk_risk_register(row="47|0|0|0|618|0|0|1|0|0|0|1|615|3")
+    assert r["verdict"] == "fail"
+    assert "no author" in r["detail"]
+
+
+def test_a_decided_risk_without_a_timestamp_or_basis_fails():
+    assert mod.chk_risk_register(row="47|0|0|0|618|0|0|0|2|0|0|1|615|3")["verdict"] == "fail"
+    assert mod.chk_risk_register(row="47|0|0|0|618|0|0|0|0|3|0|1|615|3")["verdict"] == "fail"
+
+
+def test_a_mitigation_without_a_plan_fails():
+    r = mod.chk_risk_register(row="47|0|0|0|618|0|0|0|0|0|4|1|615|3")
+    assert r["verdict"] == "fail"
+    assert "no treatment plan" in r["detail"]
+
+
+def test_the_builder_cannot_write_a_decision_record():
+    """The three decision columns belong to the person who decided, never to the daily re-score."""
+    src = BUILDER.read_text()
+    insert = src.split("INSERT INTO risk_register")[1].split("ON CONFLICT")[0]
+    update = src.split("ON CONFLICT (tenant_id, risk_ref) DO UPDATE SET")[1].split('"""')[0]
+    for column in ("treatment_decided_by", "treatment_decided_at", "treatment_basis"):
+        assert column not in insert, f"{column} is written by the builder"
+        assert column not in update, f"{column} is rewritten by a re-score"

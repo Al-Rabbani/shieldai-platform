@@ -64,16 +64,27 @@ _ID_RA = [
      "risk", 'risk_enriched', "high",
      "Likelihood is measured per finding by EPSS and severity by CVSS, and impact is measured per asset by criticality tier. Limitation stated plainly: the two dimensions are measured but not yet multiplied into a single per-finding score."),
     ("ID.RA-05", "Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform "
-     "risk response prioritization", "risk", None, "high",
-     "Not evidenced: no inherent-risk model exists. Severity bands are not a risk calculation."),
-    ("ID.RA-06", "Risk responses are chosen, prioritized, planned, tracked, and communicated", "risk", None, "high",
-     "Not evidenced: no risk treatment plan is recorded."),
+     "risk response prioritization", "risk", 'risk_register', "high",
+     "risk_register scores every asset on two measured axes: likelihood from exploitation evidence (KEV listing, "
+     "EPSS, then CVSS) and impact from the worst finding present, raised where the asset answers on a public URL. "
+     "The product is an inherent score per asset that prioritises the review window, so severity bands are no "
+     "longer standing in for a risk calculation."),
+    ("ID.RA-06", "Risk responses are chosen, prioritized, planned, tracked, and communicated", "risk", 'risk_register',
+     "high",
+     "Every open risk carries a recorded treatment with the author, the timestamp and the words that authorised it, "
+     "a treatment plan, a score-derived priority and a review date, and the register is re-derived daily so progress "
+     "is tracked rather than assumed. Stated limitation: communication is the owner's view of the register itself, "
+     "not a distribution to a wider stakeholder list."),
     ("ID.RA-07", "Changes and exceptions are managed, assessed for risk impact, recorded, and tracked", "risk", None,
      "high",
      "Not evidenced: accepted-risk records exist, but nothing assesses the risk impact of a change before it ships."),
     ("ID.RA-08", "Processes for receiving, analyzing, and responding to vulnerability disclosures are established",
-     "vulnerability", None, "high",
-     "Not evidenced: no disclosure handling process is documented."),
+     "vulnerability", 'disclosure_channel', "high",
+     "docs/security/vulnerability-disclosure-policy.md states the scope, the reporting route, the 3-day and 10-day "
+     "commitments, the handling path (report becomes a scored finding, remediated and re-tested) and the limits, and "
+     "the collector proves it end to end: three hostnames serve a valid RFC 9116 security.txt over TLS, its Policy "
+     "URL resolves to the published page, and the Expires date is at least 30 days out. Stated limitation: intake is "
+     "a mailbox read by a person, so a missed mail is not detected."),
     ("ID.RA-09", "The authenticity and integrity of hardware and software are assessed prior to acquisition and use",
      "supplychain", None, "high",
      "Not evidenced: images are not signature-verified before use."),

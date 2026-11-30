@@ -139,14 +139,21 @@ server {
         return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
     }
 
+    # RFC 9116 requires Policy to resolve. It answered 404 until 30 Nov 2026, so the published disclosure contact
+    # pointed at nothing. Served from the release so the page cannot drift from the policy document behind it.
+    location = /vulnerability-disclosure {
+        default_type "text/html; charset=utf-8";
+        alias /var/www/disclosure/vulnerability-disclosure.html;
+    }
+
     location / {
         return 200 "GDS OS — Global Digital Security. Full platform coming soon. Contact: president@globaldigitalstreams.com";
         add_header Content-Type text/plain;
     }
 
     listen 443 ssl;
-    ssl_certificate /etc/letsencrypt/live/app.globaldigitalsecurity.io/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/app.globaldigitalsecurity.io/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/www.globaldigitalsecurity.io/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/www.globaldigitalsecurity.io/privkey.pem;
     include /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 }
@@ -182,14 +189,21 @@ server {
 }
 
 server {
-    if ($host = www.globaldigitalsecurity.io) {
-        return 301 https://$host$request_uri;
-    }
     listen 80;
     server_name www.globaldigitalsecurity.io globaldigitalsecurity.io;
+
+    # The apex and www both point at this host and neither had a certificate, so HTTPS failed with a name mismatch
+    # and the published security.txt was unreachable. This location is what lets certbot answer the HTTP-01
+    # challenge; the `return 404` at the end of this block would otherwise refuse it.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www;
+        default_type text/plain;
+    }
     location = /.well-known/security.txt {
         default_type text/plain;
         return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
     }
-    return 404;
+    location / {
+        return 301 https://www.globaldigitalsecurity.io$request_uri;
+    }
 }

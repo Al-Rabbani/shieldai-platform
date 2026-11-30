@@ -92,6 +92,16 @@ fi
 # Install every nginx site file the repository carries. This used to name gds-os alone, and gds-api - the file that
 # actually serves api.globaldigitalsecurity.io, because nginx serves the FIRST matching server block and gds-api loads
 # before gds-os - existed only on disk. A config that is not versioned cannot be reviewed, diffed or rebuilt.
+# The disclosure page that /.well-known/security.txt points at. Installed from the release so the published policy
+# cannot drift from the document behind it.
+if [ -d config/disclosure ]; then
+  install -d -m 755 /var/www/disclosure
+  for f in config/disclosure/*; do
+    install -m 644 -o root -g root "$f" "/var/www/disclosure/$(basename "$f")"
+  done
+  echo "  installed disclosure pages"
+fi
+
 if [ -d config/nginx ]; then
   nginx_changed=0
   for f in config/nginx/*; do

@@ -68,6 +68,11 @@ Four treatments are recognised: **mitigate**, **accept**, **transfer**, **avoid*
 It scores the risk and leaves the treatment `undecided` until the owner records a decision, because a treatment
 chosen by the platform would be the platform deciding what risk the business carries.
 
+A recorded decision carries three things beside the treatment: **who** decided (`treatment_decided_by`), **when**
+(`treatment_decided_at`) and the **words that authorised it** (`treatment_basis`). A treatment with no author is a
+claim rather than a decision, so the register control fails one. The three columns are never written by the daily
+re-score: only a person can decide, and only that person's record survives the next derivation.
+
 ## 4. Roles
 
 - **Management body** (Sidique Jeleel) approves this framework, sets the appetite bands, and decides treatment on
@@ -90,8 +95,9 @@ chosen by the platform would be the platform deciding what risk the business car
 - `source_ids` records exactly which findings the risk was derived from, so the register reconciles with the estate:
   the finding count carried by open risks must equal the number of open findings, and the control fails when it does
   not.
-- `treatment`, `treatment_plan` and `owner_email` are written once, on insert. A re-score never overwrites a
-  management decision.
+- `treatment`, `treatment_plan`, `owner_email` and the three decision-record columns are written once, by a person
+  or by `scripts/ops/decide_risk_treatments.py` acting on a stated instruction. A re-score never overwrites a
+  management decision, and `decide_risk_treatments.py` only touches rows still at `undecided`.
 - A risk whose findings are all resolved is closed, not deleted, so history survives.
 
 ## 7. Limitations
