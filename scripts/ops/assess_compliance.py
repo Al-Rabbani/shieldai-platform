@@ -3237,6 +3237,131 @@ def chk_information_deletion(row=None):
 
 
 
+def chk_corrective_actions(row=None):
+    """NIS2 Art.21.2.f.5: corrective actions are tracked to closure.
+
+    A register filled in by hand goes stale the first busy week, so the actions are DERIVED from what the platform
+    already knows is wrong - failing controls and risks carrying a recorded mitigate decision - and this measures the
+    register against those sources live. It fails when a source has no action (coverage), when an open action has no
+    owner or no due date, when an action is overdue beyond the grace period without an escalation, and when an action
+    is closed without a named verifier, a method and evidence.
+
+    Closure cannot be faked: the table's own CHECK constraint refuses verified_closed without those four fields, and this
+    counts any that slipped in anyway.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}) || '|' ||
+                   (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}
+                     AND status IN ('open','in_progress')) || '|' ||
+                   (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}
+                     AND status = 'verified_closed') || '|' ||
+                   (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}
+                     AND status IN ('open','in_progress') AND due_at < now()) || '|' ||
+                   (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}
+                     AND status IN ('open','in_progress') AND due_at < now() - interval '7 days'
+                     AND escalation_level = 0) || '|' ||
+                   (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}
+                     AND status IN ('open','in_progress') AND coalesce(owner_email,'') = '') || '|' ||
+                   (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}
+                     AND status IN ('open','in_progress') AND due_at IS NULL) || '|' ||
+                   (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}
+                     AND status = 'verified_closed'
+                     AND (coalesce(verified_by,'') = '' OR coalesce(verification_method,'') = ''
+                          OR coalesce(verification_evidence,'') = '' OR verified_at IS NULL)) || '|' ||
+                   (SELECT count(*) FROM compliance_assessments a
+                     WHERE a.tenant_id = {q(TENANT)} AND a.status = 'fail'
+                       AND NOT EXISTS (SELECT 1 FROM corrective_actions c
+                                        WHERE c.tenant_id = a.tenant_id AND c.source_type = 'compliance_gap'
+                                          AND c.source_ref = a.framework || ' ' || a.control_id)) || '|' ||
+                   (SELECT count(*) FROM risk_register r
+                     WHERE r.tenant_id = {q(TENANT)} AND r.treatment = 'mitigate'
+                       AND NOT EXISTS (SELECT 1 FROM corrective_actions c
+                                        WHERE c.tenant_id = r.tenant_id AND c.source_type = 'risk'
+                                          AND c.source_ref = r.risk_ref)) || '|' ||
+                   (SELECT count(*) FROM corrective_actions WHERE tenant_id = {q(TENANT)}
+                     AND escalation_level > 0)
+            """, "0|0|0|0|0|0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 11)[:11]
+    (total, open_, closed, overdue, overdue_unescalated, no_owner, no_due, closed_unverified,
+     uncovered_failing, uncovered_mitigate, escalated) = (int(float(x)) for x in parts)
+    obs = {"actions_total": total, "actions_open": open_, "actions_verified_closed": closed,
+           "actions_overdue": overdue, "overdue_without_escalation": overdue_unescalated,
+           "open_without_owner": no_owner, "open_without_due_date": no_due,
+           "closed_without_verification": closed_unverified,
+           "failing_controls_without_an_action": uncovered_failing,
+           "mitigate_risks_without_an_action": uncovered_mitigate, "escalated_actions": escalated}
+    if total == 0:
+        return unknown("no corrective action is registered, so nothing is being tracked to closure")
+    if uncovered_failing or uncovered_mitigate:
+        return bad(obs, f"{uncovered_failing} failing control(s) and {uncovered_mitigate} mitigate-decision risk(s) "
+                        f"have no corrective action, so the register does not cover what the platform already knows "
+                        f"is wrong")
+    if no_owner or no_due:
+        return bad(obs, f"{no_owner} open action(s) have no owner and {no_due} have no due date, so nobody is "
+                        f"answerable for them and nothing makes them late")
+    if closed_unverified:
+        return bad(obs, f"{closed_unverified} action(s) are recorded closed without a verifier, a method, evidence "
+                        f"and a timestamp")
+    if overdue_unescalated:
+        return bad(obs, f"{overdue_unescalated} action(s) are more than seven days overdue with no escalation "
+                        f"recorded, so being late changes nothing")
+    return ok(obs, f"{total} corrective action(s) tracked: {open_} open with a named owner and a due date, "
+                   f"{closed} verified closed, {overdue} past due and {escalated} escalated. Every failing control and "
+                   f"every mitigate-decision risk carries an action")
+
+
+
+# DORA Art.9(2) is a composite clause. Each constituent below is measured by its own collector elsewhere in this
+# catalogue; this maps the clause onto those measurements rather than adding a sixth opinion about the same host.
+PROTECTION_CONSTITUENTS = (
+    ("ufw_default_deny", "network filtering: the host firewall defaults to deny"),
+    ("security_headers", "web protection: HSTS, frame options, content-type options, referrer policy"),
+    ("patch_currency", "patching: pending security updates on the host"),
+    ("encryption_at_rest", "encryption: full-disk encryption in place and open"),
+    ("capacity_headroom", "capacity: disk, memory and load inside threshold"),
+)
+
+
+def chk_protection_prevention_composite(row=None):
+    """DORA Art.9(2): protection and prevention, measured through its constituents.
+
+    The clause names several protections at once. Rather than a single opinion, this requires each constituent to be
+    measured by its own collector AND to pass. A constituent with no measurement at all fails the composite, because a
+    mapping that points at nothing is worse than no mapping: it reads as coverage.
+    """
+    if row is None:
+        parts_sql = []
+        for name, _ in PROTECTION_CONSTITUENTS:
+            parts_sql.append(f"""coalesce((SELECT CASE
+                    WHEN bool_or(status = 'fail') THEN 'fail'
+                    WHEN bool_or(status = 'not_tested') THEN 'not_tested'
+                    WHEN count(*) > 0 THEN 'pass'
+                    ELSE 'missing' END
+                 FROM compliance_assessments
+                WHERE tenant_id = {q(TENANT)} AND collector = {q(name)}), 'missing')""")
+        row = one("SELECT " + " || '|' || ".join(parts_sql), "|".join(["missing"] * len(PROTECTION_CONSTITUENTS)))
+    statuses = (row.split("|") + ["missing"] * len(PROTECTION_CONSTITUENTS))[:len(PROTECTION_CONSTITUENTS)]
+    obs = {}
+    for (name, what), status in zip(PROTECTION_CONSTITUENTS, statuses):
+        obs[name] = status
+        obs[name + "_covers"] = what
+    failing = [n for (n, _), s in zip(PROTECTION_CONSTITUENTS, statuses) if s != "pass"]
+    unmeasured = [n for (n, _), s in zip(PROTECTION_CONSTITUENTS, statuses) if s == "missing"]
+    if unmeasured:
+        return bad(obs, f"{len(unmeasured)} constituent(s) have no measurement at all ({', '.join(unmeasured)}), so "
+                        f"the mapping would read as coverage without any")
+    if failing:
+        detail = "; ".join(f"{n} ({what}) is {s}" for (n, what), s in
+                           zip(PROTECTION_CONSTITUENTS, statuses) if s != "pass")
+        return bad(obs, f"{len(failing)} of {len(PROTECTION_CONSTITUENTS)} protection constituents are not passing: "
+                        f"{detail}")
+    return ok(obs, f"all {len(PROTECTION_CONSTITUENTS)} constituents of protection and prevention are measured by "
+                   f"their own collector and pass: network filtering, web protection, patching, encryption at rest "
+                   f"and capacity headroom")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -3272,6 +3397,8 @@ COLLECTORS = {
     "test_information": chk_test_information,
     "audit_impact": chk_audit_impact,
     "information_deletion": chk_information_deletion,
+    "corrective_actions": chk_corrective_actions,
+    "protection_prevention_composite": chk_protection_prevention_composite,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
@@ -3591,7 +3718,7 @@ CATALOG = [
     ("nis2", 'Art.21.2.f.2', 'An independent review or internal audit is performed', 'assurance', 'internal_audit', 'high', 'An internal audit is recorded with its scope, method, opinion and stated limitations, and the collector refuses an audit that claims no limits or is older than a year.'),
     ("nis2", 'Art.21.2.f.3', 'Penetration testing is performed', 'assurance', None, 'high', 'Requires a penetration test report; none is on record.'),
     ("nis2", 'Art.21.2.f.4', 'Security metrics are reviewed by management', 'assurance', 'monitoring', 'medium', None),
-    ("nis2", 'Art.21.2.f.5', 'Corrective actions are tracked to closure', 'assurance', None, 'medium', 'Requires a corrective action register; not held.'),
+    ('nis2', 'Art.21.2.f.5', 'Corrective actions are tracked to closure', 'assurance', 'corrective_actions', 'medium', "Corrective actions are derived from what the platform already knows is wrong, not typed in by hand: every failing control and every risk carrying a recorded mitigate decision gets an action, so the register cannot claim there is nothing outstanding while the rest of the platform says otherwise. scripts/ops/derive_corrective_actions.py runs daily at 04:35, is idempotent (keyed on source type and reference, second run creates nothing) and never overwrites a human decision. First derivation: 48 actions - 47 from the risk register and 1 from the failing control - every one with a named owner and a due date set by severity (critical 7 days, high 30, medium 90, low 180). Closure is evidence, not a status: the table's own CHECK constraint refuses verified_closed without a named verifier, a method, evidence and a timestamp. This control fails if a failing control or mitigate risk has no action, if an open action has no owner or no due date, if an action is more than seven days overdue with no escalation, or if anything is closed without verification. Stated limitation: the due dates are the platform's own severity mapping, and risk severity is derived from inherent_score (likelihood x impact, 8-9 critical, 6-7 high, 4-5 medium, below 4 low) because the risk register stores no severity column."),
     ("nis2", 'Art.21.2.g.1', 'A baseline configuration standard is defined', 'people', 'configuration_standard', 'medium',
      'config_baselines holds one approved baseline of 15 declared settings captured from this host - listening ports, SSH authentication, firewall default, RLS coverage, and edge and API response headers - and chk_configuration_standard requires the approval, at least ten declared settings, and a comparison that ran in the last 26 hours, so a documented standard that is never applied fails. Stated limitation: the baseline describes THIS host rather than a fleet, and covers the settings a collector can read rather than every hardening item.'),
     ("nis2", 'Art.21.2.g.2', 'A security awareness programme is delivered', 'people', None, 'high', 'Requires awareness delivery records; none held.'),
@@ -3720,9 +3847,7 @@ CATALOG = [
     ("dora","Art.8","Identification of ICT assets and dependencies","inventory",'asset_inventory',"high",
      "cloud_assets is the identified asset register per provider, current within 30 days. Dependency mapping "
      "beyond that register is not evidenced."),
-    ("dora","Art.9(2)","Protection and prevention","config",None,"high",
-     "Not evidenced as a whole: the clause spans several controls that are each measured separately (firewall, "
-     "headers, TLS, patching, least privilege). No single artefact evidences the clause."),
+    ('dora', 'Art.9(2)', 'Protection and prevention', 'config', 'protection_prevention_composite', 'high', 'A composite clause measured through its constituents rather than by a sixth opinion about the same host. Five protections are named and each must be measured by its own collector AND pass: network filtering (ufw_default_deny, the firewall defaults to deny), web protection (security_headers, HSTS and the three header controls), patching (patch_currency, pending security updates), encryption (encryption_at_rest, full-disk encryption in place) and capacity (capacity_headroom, disk, memory and load inside threshold). A constituent with NO measurement fails the composite, because a mapping that points at nothing reads as coverage. This control adds no new probe: it fails exactly when one of the five underlying controls fails, and it names which.'),
     ("dora","Art.9(3)","Hardening of ICT systems","config",'security_headers',"high",None),
     ("dora","Art.9(4)(c)","Encryption of data in transit","data",'tls_hsts',"high",None),
     ("dora","Art.10","Detection of anomalous activity","monitoring",'monitoring',"critical",None),

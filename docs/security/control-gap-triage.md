@@ -158,6 +158,33 @@ text to `"t"` anywhere in the job.
 
 Register moved from 230 pass / 1 fail / 55 not tested to **231 pass / 1 fail / 54 not tested**.
 
+## Corrective actions and the DORA composite (30 Nov 2026)
+
+Two controls closed, and one of them is a register that could lie if nobody checked inside it.
+
+**NIS2 Art.21.2.f.5, corrective actions tracked to closure.** The platform held 47 risks with a recorded *mitigate*
+decision and one failing control, and nothing carrying any of them to a verified end. `derive_corrective_actions.py`
+now derives an action from each source daily at 04:35: **48 actions, every one with a named owner and a due date set by
+severity** (critical 7 days, high 30, medium 90, low 180). It is idempotent (keyed on source type and reference, second
+run creates nothing) and never overwrites a human decision. Closure is evidence, not a status: a database CHECK
+constraint refuses `verified_closed` without a named verifier, a method, evidence and a timestamp, so no code path can
+close an action by flipping a column. The control fails if a failing control or mitigate risk has no action, if an open
+action has no owner or due date, if one is more than seven days overdue with no escalation, or if anything is closed
+unverified.
+
+**The first run reported 96 created when it had created 48** - it counted the character "1" in psql's RETURNING output.
+The same class as the bulk decision write that printed -1. Creation is now a measured before/after delta of the table.
+
+**DORA Art.9(2), protection and prevention.** A composite clause, and composites are where a register quietly starts
+lying: one row reading "protection and prevention" that passes because nobody looked inside. This maps the clause onto
+five constituents that already have their own collectors - `ufw_default_deny`, `security_headers`, `patch_currency`,
+`encryption_at_rest`, `capacity_headroom` - and requires each to be measured **and** to pass. A constituent with no
+measurement at all fails the composite, because a mapping that points at nothing reads as coverage. It adds no new
+probe: it fails exactly when one of the five fails, and names which.
+
+Register moved from 231 pass / 1 fail / 54 not tested to **232 pass / 1 fail / 53 not tested**. NIS2 is at 100% of
+applicable controls.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls
@@ -216,7 +243,7 @@ the artefact.
 | Control | What it asks | Disposition | What closes it |
 |---|---|---|---|
 | Art.5 | ICT risk management governance | **SIGN** | A governing-body ICT risk mandate — a signed decision record, not a paragraph. |
-| Art.9(2) | Protection and prevention | **BUILD** | A composite clause: every constituent (firewall, headers, patching, encryption, capacity) is already measured separately. Needs one mapping that names each part and its collector. |
+| Art.9(2) | Protection and prevention | **CLOSED 30 Nov 2026** | Composite over five measured constituents (ufw_default_deny, security_headers, patch_currency, encryption_at_rest, capacity_headroom); all five pass. A constituent with no measurement fails rather than reading as coverage. |
 
 ### iso27001
 
@@ -249,7 +276,7 @@ the artefact.
 | Art.21.2.b.6 | Post-incident lessons learned recorded | **BUILD** | Same build as ISO 5.27. |
 | Art.21.2.c.6 | Crisis management roles defined | **SIGN** | A crisis plan naming incident commander, decision-maker and escalation path. |
 | Art.21.2.f.3 | Penetration testing is performed | **RECORD** | An independent penetration test report. My own tooling testing my own host is not independent. |
-| Art.21.2.f.5 | Corrective actions tracked to closure | **BUILD** | A corrective action register, populated from the real open gaps and risks already in the register. |
+| Art.21.2.f.5 | Corrective actions tracked to closure | **CLOSED 30 Nov 2026** | 48 actions derived from 47 mitigate-decision risks and the failing control, each with a named owner and a severity-based due date; closure requires a verifier, method, evidence and timestamp (a database CHECK enforces it). |
 | Art.21.2.g.2 | Security awareness programme delivered | **RECORD** | Delivery records. |
 | Art.21.2.g.3 | Training completion records retained | **RECORD** | Completion records. |
 | Art.21.2.g.4 | Social engineering resistance tested | **RECORD** | Campaign results. |
