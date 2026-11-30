@@ -1878,6 +1878,83 @@ def chk_access_granting(row=None):
 
 
 
+def chk_risk_register(row=None):
+    """A register is real when it reconciles with the estate and every entry can be argued with.
+
+    Measured 30 Nov 2026, before this existed: nis2 Art.21.1.b read "Requires a risk register; none is held in this
+    platform". The register is now derived from the live findings rather than typed, so the check is about
+    reconciliation and freshness, not about whether a document exists.
+    """
+    if row is None:
+        row = psql(
+            "SELECT count(*) FILTER (WHERE status <> 'closed') || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND coalesce(owner_email, '') = '') || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND length(coalesce(rationale, '')) < 40) || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND review_date < current_date) || '|' || "
+            "coalesce(sum(finding_count) FILTER (WHERE status <> 'closed'), 0) || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND treatment = 'undecided') || '|' || "
+            "count(*) FILTER (WHERE status <> 'closed' AND inherent_score >= 12) || '|' || "
+            "coalesce(round(extract(epoch FROM (now() - max(last_scored_at))) / 3600), -1) || '|' || "
+            "(SELECT count(*) FROM security_findings WHERE status = 'open') || '|' || "
+            "(SELECT count(*) FROM findings WHERE status NOT IN ('closed','remediated','rejected')) "
+            "FROM risk_register;").strip()
+    (open_risks, no_owner, thin, overdue, covered, undecided, outside, age_h,
+     sf_open, f_open) = (int(x) for x in row.split("|"))
+    live_findings = sf_open + f_open
+    obs = {"open_risks": open_risks, "risks_without_owner": no_owner, "risks_without_rationale": thin,
+           "risks_past_review": overdue, "findings_carried_by_open_risks": covered,
+           "open_findings_in_estate": live_findings, "awaiting_treatment_decision": undecided,
+           "risks_outside_appetite": outside, "hours_since_last_score": age_h}
+    if open_risks == 0:
+        return bad(obs, "the register holds no open risk, so the estate has no recorded risk even if it has findings")
+    if no_owner:
+        return bad(obs, f"{no_owner} open risk(s) name no owner")
+    if thin:
+        return bad(obs, f"{thin} open risk(s) carry no rationale, so the score cannot be argued with")
+    if overdue:
+        return bad(obs, f"{overdue} open risk(s) are past their review date")
+    if covered != live_findings:
+        return bad(obs, f"the register carries {covered} finding(s) against {live_findings} open in the estate, so "
+                        f"it does not reconcile")
+    if age_h > 72:
+        return bad(obs, f"the register has not been re-scored in {age_h} hours, so it describes an estate that may "
+                        f"have moved")
+    return ok(obs, f"{open_risks} open risk(s) carrying all {live_findings} open finding(s), each with an owner, a "
+                   f"rationale and a future review date; {outside} outside appetite; {undecided} awaiting a "
+                   f"treatment decision that the platform deliberately does not make")
+
+
+def chk_risk_framework(row=None):
+    """The framework has to exist as a document AND be bound to a register that holds something."""
+    repo = _policy_repo()
+    doc = repo / "docs/security/risk-management-framework.md"
+    text = doc.read_text() if doc.exists() else ""
+    required = ["## 1. Scope", "## 2. Method", "## 3. Appetite and tolerance", "## 4. Roles",
+                "## 5. Review cadence", "## 6. Register mechanics", "## 7. Limitations"]
+    missing = [h for h in required if h not in text]
+    objectives = [w for w in ("confidentiality", "integrity", "availability") if w in text]
+    treatments = [t for t in ("mitigate", "accept", "transfer", "avoid") if t in text]
+    if row is None:
+        row = psql("SELECT count(*) FILTER (WHERE status <> 'closed') FROM risk_register;").strip()
+    live = int(row or 0)
+    obs = {"path": str(doc), "bytes": len(text), "missing_sections": missing,
+           "security_objectives_covered": objectives, "treatments_recognised": treatments,
+           "open_risks_in_register": live}
+    if not text:
+        return bad(obs, "no risk management framework exists, so nothing states how risk is scored")
+    if missing:
+        return bad(obs, f"the framework is missing {len(missing)} required sections: {', '.join(missing[:3])}")
+    if len(objectives) < 3:
+        return bad(obs, f"the framework covers only {len(objectives)} of the three security objectives")
+    if len(treatments) < 4:
+        return bad(obs, f"the framework recognises {len(treatments)} of the four treatments")
+    if live == 0:
+        return bad(obs, "the framework is documented but the register it governs is empty, so it governs nothing")
+    return ok(obs, f"framework documented across {len(required)} sections covering all three security objectives and "
+                   f"all four treatments, bound to a register holding {live} open risk(s)")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -1939,6 +2016,8 @@ COLLECTORS = {
     "system_security_requirements": chk_system_security_requirements,
     "access_control_policy": chk_access_control_policy,
     "access_granting": chk_access_granting,
+    "risk_register": chk_risk_register,
+    "risk_framework": chk_risk_framework,
 }
 
 
@@ -2148,9 +2227,9 @@ CATALOG = [
     ("nis2", 'Art.20.2', 'Management body members receive cyber risk management training', 'governance', None, 'medium', 'Requires training records for the management body; none are held.'),
     ("nis2", 'Art.20.3', 'Cyber risk management expertise is available to the management body', 'governance', None, 'medium', 'Requires evidence of an appointed security function or adviser; not evidenced.'),
     ("nis2", 'Art.20.4', 'Governance arrangements are reviewed and minuted on a defined cadence', 'governance', None, 'medium', 'Requires review minutes; no governance review record exists.'),
-    ("nis2", 'Art.21.1', 'An all-hazards framework covers confidentiality, integrity and availability', 'governance', None, 'high', 'Requires a documented framework; technical controls exist but no risk framework document does.'),
-    ("nis2", 'Art.21.1.b', 'Risk analysis is performed and a risk register is maintained', 'governance', None, 'high', 'Requires a risk register; none is held in this platform.'),
-    ("nis2", 'Art.21.1.c', 'Measures are proportionate and their selection is documented', 'governance', None, 'medium', 'Requires documented proportionality decisions; not evidenced.'),
+    ("nis2", 'Art.21.1', 'An all-hazards framework covers confidentiality, integrity and availability', 'governance', 'risk_framework', 'high', 'docs/security/risk-management-framework.md states an all-hazards scope covering confidentiality, integrity and availability, the likelihood and impact rules, the appetite bands, the four recognised treatments, the roles and the review cadence, and the collector also requires the register it governs to hold open risks, so a framework with nothing behind it fails.'),
+    ("nis2", 'Art.21.1.b', 'Risk analysis is performed and a risk register is maintained', 'governance', 'risk_register', 'high', 'risk_register is derived daily from the live estate by scripts/ops/build_risk_register.py, and each row carries the KEV, EPSS and CVSS evidence behind its likelihood and the severity evidence behind its impact. The collector fails when an open risk has no owner or no rationale, when a review date has passed, when the register has not been re-scored in 72 hours, or when the finding count it carries does not reconcile with the open findings.'),
+    ("nis2", 'Art.21.1.c', 'Measures are proportionate and their selection is documented', 'governance', 'risk_register', 'medium', 'Proportionality is documented per risk rather than asserted: every register row states why it scored the likelihood and impact it did, names the findings it was derived from, and records the review window its score band earns. Stated limitation: the treatment decision is left to the owner, so the register documents the selection of what to look at rather than what was chosen to be done.'),
     ("nis2", 'Art.21.1.d', 'The framework and its measures are reviewed periodically', 'governance', 'review_cadence', 'medium', 'The compliance register is re-assessed daily by a scheduled job and every run appends a history row, so the review cadence is evidenced by retained history and a recent run rather than by an assertion.'),
     ("nis2", 'Art.21.2.a.1', 'A documented information security policy is approved by the management body', 'policy', None, 'high', 'Requires an approved policy document; not held here.'),
     ("nis2", 'Art.21.2.a.2', 'A defined risk analysis methodology is used', 'policy', 'risk_methodology', 'high', 'The methodology is documented and versioned in docs/security/risk-analysis-methodology.md, describing the scoring, exploitation weighting, aggregation and expiring risk acceptance the platform actually performs, including the limits of what it can see.'),
@@ -2314,8 +2393,8 @@ CATALOG = [
     # DORA
     ("dora","Art.5","ICT risk management governance","governance",None,"high",
      "Not evidenced: needs a governing-body ICT risk mandate. No such record exists."),
-    ("dora","Art.6","ICT risk management framework","governance",None,"high",
-     "Not evidenced: needs a documented ICT risk framework."),
+    ("dora","Art.6","ICT risk management framework","governance",'risk_framework',"high",
+     "The ICT risk framework is documented at docs/security/risk-management-framework.md with a method that derives likelihood from exploitation evidence rather than from severity, and it is bound to a live register the collector also measures, so the framework cannot exist only on paper."),
     ("dora","Art.8","Identification of ICT assets and dependencies","inventory",'asset_inventory',"high",
      "cloud_assets is the identified asset register per provider, current within 30 days. Dependency mapping "
      "beyond that register is not evidenced."),
