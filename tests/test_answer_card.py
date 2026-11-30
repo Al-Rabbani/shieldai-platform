@@ -1,5 +1,10 @@
 """Item 39: the Co-Pilot answer card must not claim what it did not do.
 
+# Repo root resolved from this file, never the host path: tests must run in CI and after a
+# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
+from pathlib import Path as _Path
+_ROOT = str(_Path(__file__).resolve().parents[1])
+
 Three claims had nothing behind them: a typed "GDS Agent OS v2.0" in the footer of every answer, "Saved!" from a write
 to an entity this platform does not serve (inside .catch(() => {})), and "Shared!" when the share sheet did not exist,
 was never opened, or was dismissed.
@@ -7,7 +12,7 @@ was never opened, or was dismissed.
 import pathlib
 import re
 
-WEB = pathlib.Path("/opt/gds-os/apps/web/src")
+WEB = pathlib.Path(_ROOT + "/apps/web/src")
 CARD = WEB / "components" / "copilot" / "ChatMessage.jsx"
 PAGE = WEB / "pages" / "gds" / "GDSCoPilotPage.jsx"
 

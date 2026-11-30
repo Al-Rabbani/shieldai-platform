@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Phase C staging validation — real operations against gds_staging_isolation
+# Repo root resolved from this file, never the host path: tests must run in CI and after a
+# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
+from pathlib import Path as _Path
+_ROOT = str(_Path(__file__).resolve().parents[1])
+
 as the gds_runtime_stg runtime role, with forced RLS.
 
 All test records are labelled STG-VALIDATION-* and cleaned up at the end.
@@ -10,7 +15,7 @@ import os
 import sys
 import uuid
 
-sys.path.insert(0, "/opt/gds-os/apps/api")
+sys.path.insert(0, _ROOT + "/apps/api")
 
 passed, failed = [], []
 

@@ -1,5 +1,10 @@
 """The escalation panel writes. These pin the routes it calls and the two ways an update can go wrong.
 
+# Repo root resolved from this file, never the host path: tests must run in CI and after a
+# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
+from pathlib import Path as _Path
+_ROOT = str(_Path(__file__).resolve().parents[1])
+
 Why this file exists: EscalationSettingsPage edits a rule, pauses it and deletes it. Until now only GET and POST
 existed on /siem/correlation/rules, so every one of those actions was a 405 the user could not act on, and the
 panel's ten real rows were read-only in the product.
@@ -25,7 +30,7 @@ from pathlib import Path
 
 import pytest
 
-ROUTES_SOURCE = Path("/opt/gds-os/apps/api/gds_api/siem/routes.py")
+ROUTES_SOURCE = Path(_ROOT + "/apps/api/gds_api/siem/routes.py")
 
 
 def published_paths() -> dict:
@@ -36,7 +41,7 @@ def published_paths() -> dict:
     """
     import sys
 
-    sys.path.insert(0, "/opt/gds-os/apps/api")
+    sys.path.insert(0, _ROOT + "/apps/api")
     from gds_api.main import app  # noqa: PLC0415 - deliberate: keeps the 10s import out of collection
 
     return app.openapi()["paths"]

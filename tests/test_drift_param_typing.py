@@ -1,5 +1,10 @@
 """A route that answers 500 the first time it is called was never exercised.
 
+# Repo root resolved from this file, never the host path: tests must run in CI and after a
+# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
+from pathlib import Path as _Path
+_ROOT = str(_Path(__file__).resolve().parents[1])
+
 GET /drift/findings raised asyncpg AmbiguousParameterError because :status appeared only inside a null test, and
 PUT /drift/config failed on COALESCE(:types, '{}') with a list bound to text[]. The suite never runs these statements
 against Postgres, so it stayed green. This pins the shape that made them fail.
@@ -7,7 +12,7 @@ against Postgres, so it stayed green. This pins the shape that made them fail.
 import pathlib
 import re
 
-RAW = pathlib.Path("/opt/gds-os/apps/api/gds_api/drift.py").read_text()
+RAW = pathlib.Path(_ROOT + "/apps/api/gds_api/drift.py").read_text()
 # Assertions run against code, never against prose: the first version of this test failed because the module's own
 # comment quotes the pattern it forbids.
 SOURCE = "\n".join(line for line in RAW.splitlines() if not line.strip().startswith("#"))
