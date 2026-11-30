@@ -1,4 +1,4 @@
-"""Invariants for the NIST AI RMF catalogue and the four AI-governance collectors.
+"""Invariants for the NIST AI RMF catalogue and its AI-governance collectors.
 
 The framework was catalogued with no collector at all, so it read 0 of 72 and a reader could not tell "not
 applicable to us" from "nobody looked". Four controls are now evidenced from what this platform's own agents
@@ -19,11 +19,16 @@ assess = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(assess)
 
 AI_RMF = [c for c in assess.CATALOG if c[0] == "nist_ai_rmf"]
+# Six, not four. The two supplier collectors were added because third-party AI risk IS AI risk: GOVERN-6.1 measures
+# the terms the platform's model provider is governed by, and MANAGE-3.1 measures that provider being monitored over
+# time. Neither is a generic host check, which is what this set exists to keep out.
 AI_COLLECTORS = {
     "ai_tool_governance",
     "ai_post_deployment_monitoring",
     "ai_risk_response_decisions",
     "ai_action_accountability",
+    "ai_supplier_terms",
+    "ai_supplier_monitoring",
 }
 
 
@@ -44,7 +49,7 @@ def test_every_control_is_evidenced_or_explains_why_not():
             assert basis and len(basis) > 30, f"{ref} ({title}) is neither evidenced nor explained"
 
 
-def test_only_the_four_ai_collectors_are_attached():
+def test_only_the_deliberate_ai_collectors_are_attached():
     attached = {c[4] for c in AI_RMF if c[4]}
     assert attached == AI_COLLECTORS, f"unexpected collector set: {sorted(attached)}"
 

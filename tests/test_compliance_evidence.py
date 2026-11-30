@@ -55,6 +55,10 @@ def test_ai_rmf_is_evidenced_only_by_ai_specific_collectors(assessor):
         "ai_post_deployment_monitoring",
         "ai_risk_response_decisions",
         "ai_action_accountability",
+        # Third-party AI risk is AI risk: the terms the model provider is governed by, and whether that provider is
+        # monitored over time. Both are written to measure AI operations, not the host in general.
+        "ai_supplier_terms",
+        "ai_supplier_monitoring",
     }
     mapped = [(c[1], c[4], c[6]) for c in assessor.CATALOG if c[0] == "nist_ai_rmf" and c[4]]
     assert mapped, "no AI RMF control is evidenced at all; the framework reads 0% again"

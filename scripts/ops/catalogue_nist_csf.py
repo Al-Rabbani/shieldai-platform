@@ -86,8 +86,7 @@ _ID_RA = [
     ("ID.RA-09", "The authenticity and integrity of hardware and software are assessed prior to acquisition and use",
      "supplychain", None, "high",
      "Not evidenced: images are not signature-verified before use."),
-    ("ID.RA-10", "Critical suppliers are assessed prior to acquisition", "supplychain", None, "high",
-     "Not evidenced: no supplier assessment is recorded for any dependency, including the cloud provider."),
+    ('ID.RA-10', 'Critical suppliers are assessed prior to acquisition', 'supplychain', 'supplier_pre_assessment', 'high', 'A critical supplier must have been assessed before it was relied on, and the assessment is the classification: a risk tier with the date it was decided, a rationale for why it is critical, a security-terms reference, and a concentration assessment saying what happens if it is lost. A critical supplier missing any of those was adopted rather than assessed. Measured 30 Nov 2026: 5 critical suppliers, all five complete.'),
 ]
 
 _PR_AA = [
@@ -187,9 +186,7 @@ _DE_CM = [
     ("DE.CM-03", "Personnel activity and technology usage are monitored to find potentially adverse events",
      "monitoring", 'audit_log', "medium",
      "Platform activity is recorded continuously in an append-only audit trail, with hundreds of new events a day, and the collector fails when the newest event is more than 30 days old, so monitoring is evidenced by a live trail rather than by a tool merely being installed."),
-    ("DE.CM-06", "External service provider activities and services are monitored to find potentially adverse events",
-     "monitoring", None, "medium",
-     "Not evidenced: no third-party service monitoring exists."),
+    ('DE.CM-06', 'External service provider activities and services are monitored to find potentially adverse events', 'monitoring', 'supplier_monitoring', 'medium', "Every critical and high supplier must have answered a probe in the last 26 hours and none may have failed one, measured from the probe history written daily by scripts/ops/supplier_health.py. Measured 30 Nov 2026: 9 suppliers probed, 0 down, latency recorded per provider. Stated limitation, and it is a real one: this measures reachability of one endpoint per provider, not the provider's full service health, so a status page can be green while a specific API is degraded; and a probe proves the provider answered, not what it did."),
     ("DE.CM-09", "Computing hardware and software, runtime environments, and their data are monitored to find "
      "potentially adverse events", "monitoring", "container_health", "high",
      "Every running container reporting healthy, or covered by the host watchdog, evidences runtime monitoring."),

@@ -24,6 +24,26 @@ locked and retired, and fails a retired account that still holds a real hash.
 
 Register moved from 217 pass / 69 not tested to **219 pass / 1 fail / 66 not tested**.
 
+## Supplier and AI cluster (built the same day)
+
+| Control | State | What evidences it |
+|---|---|---|
+| nist_ai_rmf GOVERN-6.1 third-party AI terms | **pass** | the AI supplier carries a security-terms reference, an agreed requirement, a verification inside the year and a recorded basis (click-through acceptance of the provider's DPA, recorded as such rather than described as a negotiated agreement) |
+| nist_ai_rmf MANAGE-3.1 third-party AI risk monitored | **pass** | risk tier, a review inside the year, and a probe answered within 26 hours |
+| nist_csf DE.CM-06 external provider activity monitored | **pass** | 8 critical and high suppliers each answered a probe within 26 hours, 9 probes recorded, 0 down |
+| nist_csf ID.RA-10 critical suppliers assessed before acquisition | **pass** | all 5 critical suppliers carry a risk tier with a classification date, a rationale, a security-terms reference and a concentration assessment |
+
+The measurement behind the last two is new: nothing recorded whether a supplier was reachable. m116 adds
+`health_check_url` to the register and a `supplier_health_probes` history, and `scripts/ops/supplier_health.py` calls
+each provider's own endpoint daily at 05:48. A 401 or 404 counts as an ANSWER - it proves the service is there - and
+only no response or a 5xx counts as down. That distinction is a guard, because a platform that treated its own
+unauthenticated request being refused as an outage would alarm every day.
+
+Stated limitation, recorded in the control itself: this measures reachability of one endpoint per provider, not the
+provider's full service health, and a status page can be green while a specific API is degraded.
+
+Register moved from 219 pass / 1 fail / 66 not tested to **223 pass / 1 fail / 62 not tested**.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls

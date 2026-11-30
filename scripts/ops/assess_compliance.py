@@ -2642,6 +2642,144 @@ def chk_joiner_mover_leaver(row=None):
 
 
 
+def chk_ai_supplier_terms(row=None):
+    """AI RMF GOVERN-6.1: a third-party AI provider is governed by terms that were read, agreed and recorded.
+
+    Four separate gaps are counted separately, because "terms exist" is not the same as "we agreed to them" and neither
+    is the same as "somebody verified them this year".
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE security_terms_ref IS NULL OR btrim(security_terms_ref) = '') || '|' ||
+                   count(*) FILTER (WHERE security_requirements_in_agreement IS NOT TRUE) || '|' ||
+                   count(*) FILTER (WHERE terms_verified_at IS NULL
+                                      OR terms_verified_at < now() - interval '365 days') || '|' ||
+                   count(*) FILTER (WHERE terms_acceptance_basis IS NULL OR btrim(terms_acceptance_basis) = '')
+              FROM suppliers WHERE category = 'ai'""", "0|0|0|0|0")
+    ai, no_ref, not_agreed, stale, no_basis = (int(x) for x in row.split("|"))
+    obs = {"ai_suppliers": ai, "without_a_terms_reference": no_ref, "requirements_not_in_the_agreement": not_agreed,
+           "verification_older_than_a_year": stale, "without_a_recorded_basis": no_basis}
+    if ai == 0:
+        return unknown("no supplier is registered as an AI provider, so third-party AI terms cannot be evidenced")
+    if no_ref:
+        return bad(obs, f"{no_ref} AI supplier(s) carry no security-terms reference")
+    if not_agreed:
+        return bad(obs, f"{not_agreed} AI supplier(s) have no recorded agreement that security requirements apply")
+    if stale:
+        return bad(obs, f"{stale} AI supplier(s) have not had their terms verified in the last year")
+    if no_basis:
+        return bad(obs, f"{no_basis} AI supplier(s) record no basis for the acceptance, so nobody can say what was agreed")
+    return ok(obs, f"all {ai} AI supplier(s) carry a security-terms reference, an agreed requirement, a verification "
+                   f"inside the last year and a recorded basis for the acceptance")
+
+
+def chk_ai_supplier_monitoring(row=None):
+    """AI RMF MANAGE-3.1: third-party AI risk is monitored over time, not assessed once.
+
+    Monitoring means a probe that answered recently AND a review inside the year. A provider nobody has probed is not
+    being monitored however carefully it was once assessed.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE risk_tier IS NULL OR btrim(risk_tier) = '') || '|' ||
+                   count(*) FILTER (WHERE greatest(coalesce(terms_verified_at, to_timestamp(0)),
+                                                  coalesce(access_reviewed_at, to_timestamp(0)))
+                                      < now() - interval '365 days') || '|' ||
+                   count(*) FILTER (WHERE NOT EXISTS (
+                        SELECT 1 FROM supplier_health_probes p
+                         WHERE p.supplier_id = suppliers.id
+                           AND p.checked_at > now() - interval '26 hours' AND p.reachable))
+              FROM suppliers WHERE category = 'ai'""", "0|0|0|0")
+    ai, no_tier, stale, unprobed = (int(x) for x in row.split("|"))
+    obs = {"ai_suppliers": ai, "without_a_risk_tier": no_tier, "review_older_than_a_year": stale,
+           "not_probed_in_26_hours": unprobed}
+    if ai == 0:
+        return unknown("no supplier is registered as an AI provider, so third-party AI risk cannot be monitored")
+    if no_tier:
+        return bad(obs, f"{no_tier} AI supplier(s) carry no risk tier, so their risk cannot be tracked")
+    if stale:
+        return bad(obs, f"{stale} AI supplier(s) have had no review in the last year")
+    if unprobed:
+        return bad(obs, f"{unprobed} AI supplier(s) have not answered a probe in 26 hours, so their availability is "
+                        f"unknown rather than monitored")
+    return ok(obs, f"all {ai} AI supplier(s) carry a risk tier, a review inside the last year, and answered a probe in "
+                   f"the last 26 hours")
+
+
+def chk_supplier_monitoring(row=None):
+    """NIST CSF DE.CM-06: external provider activity is monitored, and the monitoring is real.
+
+    Every critical and high supplier must have answered a probe in the last 26 hours, and none may have failed one. The
+    limitation is stated rather than hidden: this measures reachability of one endpoint per provider, not the provider's
+    whole service, and a status page can be green while a specific API is degraded.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) FILTER (WHERE criticality IN ('critical', 'high')) || '|' ||
+                   count(*) FILTER (WHERE criticality IN ('critical', 'high') AND NOT EXISTS (
+                        SELECT 1 FROM supplier_health_probes p
+                         WHERE p.supplier_id = suppliers.id
+                           AND p.checked_at > now() - interval '26 hours')) || '|' ||
+                   count(*) FILTER (WHERE criticality IN ('critical', 'high') AND EXISTS (
+                        SELECT 1 FROM supplier_health_probes p
+                         WHERE p.supplier_id = suppliers.id
+                           AND p.checked_at > now() - interval '26 hours' AND NOT p.reachable)) || '|' ||
+                   (SELECT count(*) FROM supplier_health_probes WHERE checked_at > now() - interval '26 hours')
+              FROM suppliers""", "0|0|0|0")
+    critical, unprobed, unreachable, probes = (int(x) for x in row.split("|"))
+    obs = {"critical_or_high_suppliers": critical, "not_probed_in_26_hours": unprobed,
+           "probed_and_unreachable": unreachable, "probes_in_26_hours": probes,
+           "stated_limitation": "reachability of one endpoint per provider, not full service health"}
+    if critical == 0:
+        return unknown("no critical or high supplier is registered, so provider activity cannot be monitored")
+    if unprobed:
+        return bad(obs, f"{unprobed} critical or high supplier(s) have not been probed in 26 hours, so an outage would "
+                        f"be discovered by a user rather than by the platform")
+    if unreachable:
+        return bad(obs, f"{unreachable} critical or high supplier(s) failed their most recent probe")
+    return ok(obs, f"all {critical} critical and high supplier(s) answered a probe within 26 hours "
+                   f"({probes} probe(s) recorded); this measures reachability of one endpoint per provider, not full "
+                   f"service health")
+
+
+def chk_supplier_pre_assessment(row=None):
+    """NIST CSF ID.RA-10: a critical supplier is assessed BEFORE it is relied on.
+
+    The assessment is the classification: why it is critical, what terms apply, what happens if it is lost, and who
+    decided the tier. A critical supplier missing any of those was adopted, not assessed.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE classification_rationale IS NULL
+                                      OR btrim(classification_rationale) = '') || '|' ||
+                   count(*) FILTER (WHERE security_terms_ref IS NULL OR btrim(security_terms_ref) = '') || '|' ||
+                   count(*) FILTER (WHERE concentration_assessed_at IS NULL) || '|' ||
+                   count(*) FILTER (WHERE risk_tier IS NULL OR classified_at IS NULL)
+              FROM suppliers WHERE criticality = 'critical'""", "0|0|0|0|0")
+    critical, no_rationale, no_terms, no_concentration, unclassified = (int(x) for x in row.split("|"))
+    obs = {"critical_suppliers": critical, "without_a_classification_rationale": no_rationale,
+           "without_a_terms_reference": no_terms, "without_a_concentration_assessment": no_concentration,
+           "without_a_tier_or_classification_date": unclassified}
+    if critical == 0:
+        return unknown("no supplier is classified critical, so pre-acquisition assessment cannot be evidenced")
+    if unclassified:
+        return bad(obs, f"{unclassified} critical supplier(s) carry no risk tier or no classification date, so nobody "
+                        f"recorded the decision")
+    if no_rationale:
+        return bad(obs, f"{no_rationale} critical supplier(s) carry no rationale for being critical")
+    if no_terms:
+        return bad(obs, f"{no_terms} critical supplier(s) carry no security-terms reference")
+    if no_concentration:
+        return bad(obs, f"{no_concentration} critical supplier(s) have no concentration assessment, so what happens if "
+                        f"they are lost has not been considered")
+    return ok(obs, f"all {critical} critical supplier(s) carry a risk tier with a classification date, a rationale, a "
+                   f"security-terms reference and a concentration assessment")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -2665,6 +2803,10 @@ COLLECTORS = {
     "privileged_utilities": chk_privileged_utilities,
     "source_code_access": chk_source_code_access,
     "joiner_mover_leaver": chk_joiner_mover_leaver,
+    "ai_supplier_terms": chk_ai_supplier_terms,
+    "ai_supplier_monitoring": chk_ai_supplier_monitoring,
+    "supplier_monitoring": chk_supplier_monitoring,
+    "supplier_pre_assessment": chk_supplier_pre_assessment,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
@@ -3144,8 +3286,7 @@ CATALOG = [
      "for this platform's own agents, not an organisational risk culture."),
     ("nist_ai_rmf","GOVERN-5.1","Engagement with stakeholders","govern",None,"medium",
      "Not evidenced: needs a record of stakeholder engagement. None exists."),
-    ("nist_ai_rmf","GOVERN-6.1","Third-party AI risk policies","govern",None,"high",
-     "Not evidenced: needs supplier AI risk terms. No model or agent supplier assessment is recorded."),
+    ('nist_ai_rmf', 'GOVERN-6.1', 'Third-party AI risk policies', 'govern', 'ai_supplier_terms', 'high', "Counts four separate gaps across every supplier registered as an AI provider: no security-terms reference, no recorded agreement that security requirements apply, no verification inside the last year, and no recorded basis for the acceptance. Four counts, not one flag, because 'terms exist' is not 'we agreed to them' and neither is 'somebody checked this year'. Measured 30 Nov 2026: 1 AI supplier, all four satisfied - the OpenAI account is governed by a click-through acceptance of its data-processing addendum, which is recorded as the basis rather than described as a negotiated agreement. Stated limitation: a click-through acceptance is a contract of adhesion, so the terms are the provider's, not agreed between equals. Scoped to this platform's own AI provider, not a customer's estate."),
     ("nist_ai_rmf","MAP-1.1","Context and intended purpose established","map",None,"high",
      "Not evidenced: needs a documented intended-purpose statement per AI system."),
     ("nist_ai_rmf","MAP-2.1","Interdisciplinary roles defined","map",None,"medium",
@@ -3169,8 +3310,7 @@ CATALOG = [
      "cannot pass."),
     ("nist_ai_rmf","MANAGE-2.1","Resources allocated to risk treatment","manage",None,"medium",
      "Not evidenced: needs a resourcing record for AI risk treatment."),
-    ("nist_ai_rmf","MANAGE-3.1","Third-party risks monitored","manage",None,"high",
-     "Not evidenced: ongoing monitoring of AI suppliers. The supplier register records access decisions for providers holding system access, but nothing monitors AI supplier behaviour, model changes or upstream incidents, so this is left unevidenced rather than borrowed from a general supplier control."),
+    ('nist_ai_rmf', 'MANAGE-3.1', 'Third-party risks monitored', 'manage', 'ai_supplier_monitoring', 'high', "Monitors third-party AI risk over time rather than assessing it once: every AI supplier must carry a risk tier, a review inside the last year, and must have ANSWERED A PROBE within 26 hours. The probe history is written by scripts/ops/supplier_health.py, which calls each provider's own endpoint daily; a supplier nobody has probed is not being monitored however carefully it was once assessed. Measured 30 Nov 2026: 1 AI supplier, tier high, reviewed and reachable. Scoped to this platform's own AI provider, not a customer's estate."),
     ("nist_ai_rmf","MANAGE-4.1","Post-deployment monitoring","manage",'ai_post_deployment_monitoring',"high",
      "Completed missions and stored tool-call results from this platform's own agents are counted over 7 days, so "
      "the collector measures observed outcomes rather than a running process."),
