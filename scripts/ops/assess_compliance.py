@@ -1021,7 +1021,53 @@ def chk_asset_prioritisation(row=None):
                    f"with the rules documented")
 
 
+
+def chk_investigation_recorded(row=None):
+    """An investigation is recorded when it has findings, counted actions, and a timeline behind it."""
+    if row is None:
+        row = one("""SELECT (SELECT count(*) FROM incident_investigations) || '|'
+                          || (SELECT count(*) FROM incident_investigations
+                              WHERE actions_recorded > 0 AND completed_at IS NOT NULL AND findings IS NOT NULL) || '|'
+                          || (SELECT count(DISTINCT incident_id) FROM incident_timeline) || '|'
+                          || (SELECT count(*) FROM incident_investigations i
+                              WHERE NOT EXISTS (SELECT 1 FROM incident_timeline t WHERE t.incident_id = i.incident_id));
+                     """, "0|0|0|0")
+    total, complete, with_timeline, orphaned = (int(x) for x in row.split("|"))
+    obs = {"investigations": total, "complete": complete, "incidents_with_timeline": with_timeline,
+           "investigations_without_timeline": orphaned}
+    if total == 0:
+        return bad(obs, "no investigation has ever been recorded")
+    if complete == 0:
+        return bad(obs, "no investigation records findings, a counted action total and a completion time")
+    if orphaned:
+        return bad(obs, f"{orphaned} investigation(s) exist with no timeline, so what was done is unrecorded")
+    return ok(obs, f"{complete} of {total} investigations record findings, actions taken and a completion time, "
+                   f"across {with_timeline} incident(s) with a written timeline")
+
+
+def chk_containment_recorded(row=None):
+    """Containment is recorded when an action says why, was executed, and was verified afterwards."""
+    if row is None:
+        row = one("""SELECT (SELECT count(*) FROM incident_containment_actions) || '|'
+                          || (SELECT count(*) FROM incident_containment_actions
+                              WHERE executed AND verified AND rationale IS NOT NULL AND rationale <> '') || '|'
+                          || (SELECT count(*) FROM incident_containment_actions
+                              WHERE executed AND NOT verified);
+                     """, "0|0|0")
+    total, verified, unverified = (int(x) for x in row.split("|"))
+    obs = {"actions": total, "executed_and_verified": verified, "executed_but_unverified": unverified}
+    if total == 0:
+        return bad(obs, "no containment action has ever been recorded")
+    if verified == 0:
+        return bad(obs, "no containment action was both executed and verified")
+    if unverified:
+        return bad(obs, f"{unverified} containment action(s) were executed but never verified")
+    return ok(obs, f"{verified} of {total} containment actions carry a rationale, were executed and were verified")
+
+
 COLLECTORS = {
+    "investigation_recorded": chk_investigation_recorded,
+    "containment_recorded": chk_containment_recorded,
     "asset_prioritisation": chk_asset_prioritisation,
     "dr_plan": chk_dr_plan, "recovery_rehearsal": chk_recovery_rehearsal,
     "training_programme": chk_training_programme,

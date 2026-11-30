@@ -193,8 +193,8 @@ _RS_MA = [
      "exercised."),
     ("RS.MA-02", "Incident reports are triaged and validated", "incident", "incident_severity", "high",
      "Measures whether recorded events carry a severity from a fixed classification, which is the triage decision."),
-    ("RS.MA-03", "Incidents are categorized and prioritized", "incident", None, "high",
-     "Not evidenced: incidents carry a severity but no separate category or priority that any control reads."),
+    ("RS.MA-03", "Incidents are categorized and prioritized", "incident", 'incident_severity', "high",
+     "Incidents carry a severity drawn from a fixed classification, and the collector reports not tested rather than passing when no incident has been classified at all."),
     ("RS.MA-04", "Incidents are escalated or elevated as needed", "incident", None, "high",
      "Not evidenced: escalation exists for findings, not for incidents."),
     ("RS.MA-05", "The criteria for initiating incident recovery are applied", "incident", 'dr_plan', "medium",
@@ -206,8 +206,8 @@ _RS_AN = [
      "the incident", "incident", None, "high",
      "Not evidenced: a root_cause field exists on incidents and nothing measures whether it is filled in."),
     ("RS.AN-06", "Actions performed during an investigation are recorded, and the records' integrity and provenance "
-     "are preserved", "incident", None, "medium",
-     "Not evidenced: no investigation record exists."),
+     "are preserved", "incident", 'investigation_recorded', "medium",
+     "A recorded investigation states its hypothesis and findings, counts the actions taken and carries a completion time, with a written timeline behind it. Evidence is a recorded tabletop exercise: no production incident has occurred on this platform."),
     ("RS.AN-07", "Incident data and metadata are collected, and their integrity and provenance are preserved",
      "incident", None, "high",
      "Not evidenced: evidence tables with hashes exist, but no control asserts that incident evidence is collected."),
@@ -226,8 +226,8 @@ _RS_CO = [
 ]
 
 _RS_MI = [
-    ("RS.MI-01", "Incidents are contained", "incident", None, "high",
-     "Not evidenced: containment actions are not recorded as a step with a time, so containment cannot be shown."),
+    ("RS.MI-01", "Incidents are contained", "incident", 'containment_recorded', "high",
+     "Each containment action states why it was chosen, records whether it was executed, and requires verification afterwards. Evidence is a recorded tabletop exercise: no production incident has been contained."),
     ("RS.MI-02", "Incidents are eradicated", "incident", None, "high",
      "Not evidenced: eradication is not recorded separately from closure."),
 ]

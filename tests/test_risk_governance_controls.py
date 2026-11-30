@@ -239,3 +239,53 @@ def test_full_coverage_across_tiers_passes():
     r = mod.chk_asset_prioritisation("145|145|3")
     assert r["verdict"] == "pass"
     assert r["observed"]["scored"] == 145
+
+
+def test_investigation_with_no_record_fails():
+    mod = load()
+    assert mod.chk_investigation_recorded("0|0|0|0")["verdict"] == "fail"
+
+
+def test_investigation_without_findings_or_completion_fails():
+    mod = load()
+    r = mod.chk_investigation_recorded("2|0|2|0")
+    assert r["verdict"] == "fail"
+    assert "findings" in r["detail"]
+
+
+def test_investigation_without_a_timeline_fails():
+    """An investigation with no timeline means nobody can say what was done, which is the point of the control."""
+    mod = load()
+    r = mod.chk_investigation_recorded("2|2|2|1")
+    assert r["verdict"] == "fail"
+    assert "no timeline" in r["detail"]
+
+
+def test_complete_investigation_passes():
+    mod = load()
+    r = mod.chk_investigation_recorded("1|1|1|0")
+    assert r["verdict"] == "pass"
+
+
+def test_no_containment_action_fails():
+    mod = load()
+    assert mod.chk_containment_recorded("0|0|0")["verdict"] == "fail"
+
+
+def test_containment_never_verified_fails():
+    mod = load()
+    r = mod.chk_containment_recorded("2|0|0")
+    assert r["verdict"] == "fail"
+    assert "executed and verified" in r["detail"]
+
+
+def test_containment_executed_but_unverified_fails():
+    mod = load()
+    r = mod.chk_containment_recorded("2|1|1")
+    assert r["verdict"] == "fail"
+    assert "never verified" in r["detail"]
+
+
+def test_verified_containment_passes():
+    mod = load()
+    assert mod.chk_containment_recorded("2|2|0")["verdict"] == "pass"
