@@ -81,9 +81,7 @@ _TECHNOLOGICAL = [
     ("8.9", "Configuration management", "config", None, "high",
      "Not evidenced: no configuration baseline is recorded, so drift cannot be detected. Deploys are gated, which "
      "is a different control (8.32)."),
-    ("8.10", "Information deletion", "data", None, "medium",
-     "Not evidenced: retention rules exist as table definitions but no control evidences that data is actually "
-     "deleted on schedule."),
+    ('8.10', 'Information deletion', 'data', 'information_deletion', 'medium', "Deletion is declared, enforced and measured rather than promised. Seven retention rules cover the data classes the platform actually holds - expired sessions, closed notifications, provider probe history, advisory snapshots, assessment history, cloud finding status history and the audit trail - each with a window, a data class and the reason it is that number. scripts/ops/enforce_retention.py enforces them nightly at 04:20 and records every run in retention_runs, so the register reads counts rather than intent. First real run: 40 of 113 session rows were past their 30-day window and were deleted; 64 remain because they expired inside the grace period, which is the rule working rather than a miss. The audit trail is the LAST data that may be deleted, so its window is three years and nothing has reached it - declared rather than exempted, because an exempt table is an unmeasured promise. This control fails if a rule is unauthorised, if enforcement has not run in 26 hours, if a run errored, or if a run left rows overdue that it did not remove. Stated limitation: the windows are the platform's own default schedule and approval_status records that the management body has not signed it; the control measures deletion, not the wisdom of the chosen windows."),
     ("8.11", "Data masking", "data", None, "medium",
      "Not evidenced: capability inputs are redacted in the broker, but no control measures masking of stored data."),
     ("8.12", "Data leakage prevention", "data", None, "high",

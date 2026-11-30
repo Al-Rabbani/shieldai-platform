@@ -3172,6 +3172,70 @@ def chk_audit_impact(row=None):
 
 
 
+def chk_information_deletion(row=None):
+    """ISO 27001 8.10: information is deleted when it is no longer required, and the deletion is measured.
+
+    A retention rule that nothing enforces is a policy, not a control. scripts/ops/enforce_retention.py reads the
+    approved, active rules nightly and deletes only rows past their window, recording each run. This fails when a rule
+    is declared but unauthorised, when the enforcement has not run in 26 hours, when a run left rows overdue that it
+    did not remove, or when a run errored.
+
+    Stated limitation: the windows are the platform's own default schedule. approval_status records that honestly -
+    the management body has not signed the schedule - and the control does not pretend otherwise.
+    """
+    import json as _json
+
+    if row is None:
+        row = one(f"""
+            SELECT (SELECT count(*) FROM retention_rules WHERE tenant_id = {q(TENANT)}) || '|' ||
+                   (SELECT count(*) FROM retention_rules WHERE tenant_id = {q(TENANT)}
+                     AND coalesce(authorised_by, '') <> '') || '|' ||
+                   (SELECT count(*) FROM retention_rules WHERE tenant_id = {q(TENANT)}
+                     AND approval_status = 'management_approved') || '|' ||
+                   coalesce((SELECT overdue_before || '|' || rows_deleted || '|' ||
+                                    jsonb_array_length(errors) || '|' || status || '|' ||
+                                    (extract(epoch FROM (now() - ran_at)) / 3600)::int
+                               FROM retention_runs WHERE tenant_id = {q(TENANT)}
+                              ORDER BY ran_at DESC LIMIT 1), '-1|-1|-1|none|-1') || '|' ||
+                   (SELECT coalesce(sum(rows_deleted), 0) FROM retention_runs
+                     WHERE tenant_id = {q(TENANT)} AND ran_at > now() - interval '30 days')
+            """, "0|0|0|-1|-1|-1|-1|none|-1")
+    parts = (row.split("|") + ["0"] * 9)[:9]
+    rules = int(float(parts[0]))
+    authorised = int(float(parts[1]))
+    management = int(float(parts[2]))
+    overdue, deleted, errors = (int(float(parts[3])), int(float(parts[4])), int(float(parts[5])))
+    status = parts[6] if parts[6] not in ("", "0") else "none"
+    last_run_hours = float(parts[7])
+    deleted_30d = int(float(parts[8]))
+    obs = {"retention_rules_declared": rules, "rules_with_an_authorising_basis": authorised,
+           "rules_approved_by_management": management, "last_run_hours_ago": last_run_hours,
+           "overdue_at_last_run": overdue, "deleted_at_last_run": deleted, "errors_at_last_run": errors,
+           "last_run_status": status, "rows_deleted_last_30_days": deleted_30d,
+           "stated_limitation": "the retention windows are the platform's own default schedule; approval_status "
+                                "records that the management body has not signed the schedule"}
+    if rules == 0:
+        return unknown("no retention rule is declared, so nothing states when information should be deleted")
+    if authorised < rules:
+        return bad(obs, f"{rules - authorised} of {rules} retention rule(s) carry no authorising basis, so they "
+                        f"describe a window nobody stands behind")
+    if last_run_hours < 0:
+        return bad(obs, "the retention rules have never been enforced, so they are a statement of intent rather "
+                        "than a control")
+    if last_run_hours > 26:
+        return bad(obs, f"retention enforcement last ran {last_run_hours:.1f} hours ago")
+    if status != "ok":
+        return bad(obs, f"the last retention run finished {status}")
+    if errors:
+        return bad(obs, f"the last retention run recorded {errors} error(s), so at least one rule did not run")
+    if overdue > deleted:
+        return bad(obs, f"{overdue - deleted} row(s) were past their retention window and were not removed")
+    return ok(obs, f"{rules} retention rule(s) are enforced nightly: the last run removed {deleted} row(s) of "
+                   f"{overdue} overdue, {deleted_30d} in thirty days, and left nothing overdue. Windows are platform "
+                   f"defaults ({management} of {rules} management-approved)")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -3206,6 +3270,7 @@ COLLECTORS = {
     "environment_separation": chk_environment_separation,
     "test_information": chk_test_information,
     "audit_impact": chk_audit_impact,
+    "information_deletion": chk_information_deletion,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,

@@ -127,6 +127,37 @@ request fails, or if the assessment writes outside its own register. Measured wr
 
 Register moved from 228 pass / 0 fail / 58 not tested to **230 pass / 1 fail / 55 not tested**.
 
+## Retention and deletion (30 Nov 2026)
+
+ISO 8.10 asked for information deletion. The platform held **no retention rule anywhere** and nothing measured deletion,
+so any claim that expired data was being removed was unevidenced. It is now declared, enforced and measured.
+
+**Declared.** Seven rules in `retention_rules`, each with a window, a data class and the reason it is that number:
+expired sessions (30 days past expiry), operator notifications (365), provider probe history (180), advisory snapshots
+(365), assessment history (400), cloud finding transition logs (730), and the audit trail (1095). The audit trail is the
+last data that may be deleted, so it is **declared rather than exempted** - an exempt table is an unmeasured promise.
+
+**Enforced.** `scripts/ops/enforce_retention.py` runs nightly at 04:20. It deletes only rows past a declared window,
+only for a table named by an active rule that carries an authorising basis, and it validates every table and column
+against `information_schema` before building a statement, because the names come from a database row and a row is data,
+never a licence to build SQL. Every run is recorded in `retention_runs` with per-rule overdue counts, deletions,
+remaining overdue rows and errors.
+
+**Measured.** First real run: **40 of 113 session rows were past their 30-day window and were deleted.** Sixty-four
+remain because they expired inside the grace period, which is the rule working rather than a miss. The control fails if
+a rule is unauthorised, if enforcement has not run in 26 hours, if a run errored, or if a run left rows overdue.
+
+**Honest status.** The windows are the **platform's own default schedule**. Every rule's `approval_status` reads
+`platform_default`, which records plainly that the management body has not signed the schedule, and
+`docs/security/data-retention-policy.md` says the same in its own words. The control measures deletion, not the wisdom of
+the chosen windows.
+
+**One trap, hit twice.** `|| is_active` renders a boolean as `"true"`/`"false"`, never `"t"`, so the first version read
+every rule as inactive and enforced nothing. The rules are now read as JSON, and a guard forbids comparing a boolean
+text to `"t"` anywhere in the job.
+
+Register moved from 230 pass / 1 fail / 55 not tested to **231 pass / 1 fail / 54 not tested**.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls
@@ -193,7 +224,7 @@ the artefact.
 |---|---|---|---|
 | 5.27 | Learning from information security incidents | **BUILD** | Incidents carry no lessons-learned field at all (the register's own reason text was wrong about this). Add the fields, require a review before closure, and review the tabletop exercise IR-EX-001 that already exists. |
 | 8.1 | User endpoint devices | **SIGN** | An endpoint standard for the two accounts that reach the console. There is no MDM and I will not claim one. |
-| 8.10 | Information deletion | **BUILD** | Retention rules exist as table definitions; nothing measures deletion. A job that deletes expired rows and records what it deleted closes this. |
+| 8.10 | Information deletion | **CLOSED 30 Nov 2026** | Seven declared retention rules enforced nightly by `enforce_retention.py`, every run recorded; first run deleted 40 expired session rows of 40 overdue. Windows are platform defaults, stated as such. |
 | 8.11 | Data masking | **GAP** | Capability inputs are redacted in the broker; stored data is not masked. Either mask it or accept the risk explicitly. |
 | 8.12 | Data leakage prevention | **GAP** | No DLP exists. Secret scanning is not DLP. |
 | 8.14 | Redundancy of processing facilities | **GAP** | One host. Real redundancy means a second node and a tested failover; a backup is not redundancy. |
