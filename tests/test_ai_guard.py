@@ -1,10 +1,5 @@
 """The prompt guard and the AI security routes.
 
-# Repo root resolved from this file, never the host path: tests must run in CI and after a
-# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
-from pathlib import Path as _Path
-_ROOT = str(_Path(__file__).resolve().parents[1])
-
 Before this, five /reasoning routes passed free text into an OpenAI loop with no inspection and no record. These tests pin
 the two things that matter: that a genuine injection attempt is refused and named, and that ordinary security work - which
 legitimately reasons about dangerous strings - is not refused by a guard that cannot tell the difference.
@@ -69,7 +64,7 @@ def test_the_verdict_states_every_rule_that_matched():
 
 
 def test_the_guard_is_wired_into_both_free_text_routes():
-    source = open(_ROOT + "/apps/api/gds_api/reasoning/routes.py", encoding="utf-8").read()
+    source = open(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/apps/api/gds_api/reasoning/routes.py", encoding="utf-8").read()
     code = "\n".join(line for line in source.splitlines() if not line.strip().startswith("#"))
     assert code.count("_guard_or_refuse(req") == 2, "both POST handlers must call the guard"
     assert "prompt_guard_refused" in code

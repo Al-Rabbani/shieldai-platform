@@ -1,10 +1,5 @@
 """Item 38: the Co-Pilot chrome must state only what it measures.
 
-# Repo root resolved from this file, never the host path: tests must run in CI and after a
-# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
-from pathlib import Path as _Path
-_ROOT = str(_Path(__file__).resolve().parents[1])
-
 Three assertions lived on the routed Co-Pilot page that nothing measured: a Math.random() progress percentage,
 "Reading 6 live data sources" with a "Zero Trust gate: CLEARED" verdict, and "GPT-4.1 parallel execution: IN PROGRESS";
 plus an invented "v2.0" version beside a sidebar reading v9.076.2, and a bell badge hardcoded to 8.
@@ -12,7 +7,7 @@ plus an invented "v2.0" version beside a sidebar reading v9.076.2, and a bell ba
 import pathlib
 import re
 
-ROOT = pathlib.Path(_ROOT + "")
+ROOT = pathlib.Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "")
 WEB = ROOT / "apps" / "web" / "src"
 
 PAGE = WEB / "pages" / "gds" / "GDSCoPilotPage.jsx"

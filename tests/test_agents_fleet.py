@@ -1,10 +1,5 @@
 """The agent fleet panel.
 
-# Repo root resolved from this file, never the host path: tests must run in CI and after a
-# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
-from pathlib import Path as _Path
-_ROOT = str(_Path(__file__).resolve().parents[1])
-
 Measured 22 Nov 2026: the panel showed "18 ACTIVE" over 26 hardcoded entries in components/copilot/agentFleetData.js,
 including jira_ticket_creator, because functions.invoke("gdsAgentOS") has no route here. The platform's real registry is
 gds_api/agents/registry.py, already served at GET /agents with GET /agents/fleet/status for heartbeats. These tests pin
@@ -12,7 +7,7 @@ that the frontend reads those and that the fabricated list cannot come back.
 """
 import pathlib
 
-SRC = pathlib.Path(_ROOT + "/apps/web/src")
+SRC = pathlib.Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/apps/web/src")
 
 
 def _code(rel: str) -> str:
@@ -57,13 +52,13 @@ def test_the_adapter_maps_the_agent_entity_to_the_existing_route():
 
 
 def test_the_duplicate_backend_module_is_gone():
-    assert not pathlib.Path(_ROOT + "/apps/api/gds_api/agents_api.py").exists()
-    main = pathlib.Path(_ROOT + "/apps/api/gds_api/main.py").read_text()
+    assert not pathlib.Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/apps/api/gds_api/agents_api.py").exists()
+    main = pathlib.Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/apps/api/gds_api/main.py").read_text()
     assert "agents_api" not in main
 
 
 def test_the_real_registry_declares_no_jira_tool():
-    registry = pathlib.Path(_ROOT + "/apps/api/gds_api/agents/registry.py").read_text().lower()
+    registry = pathlib.Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/apps/api/gds_api/agents/registry.py").read_text().lower()
     assert "jira" not in registry
 
 

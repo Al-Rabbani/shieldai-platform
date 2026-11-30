@@ -1,10 +1,5 @@
 """Configuration drift and runtime posture.
 
-# Repo root resolved from this file, never the host path: tests must run in CI and after a
-# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
-from pathlib import Path as _Path
-_ROOT = str(_Path(__file__).resolve().parents[1])
-
 Both panels were empty because neither store existed. These tests pin the two things that made them wrong: the response
 models must accept what a real row carries (uuid ids, real timestamps, a jsonb array), and the payload the page reads
 must be built from the measurement rather than guessed.
@@ -19,7 +14,7 @@ import pytest
 
 from gds_api.drift import DriftOut, RuntimePostureOut, _posture_payload
 
-OPS = Path(_ROOT + "/scripts/ops")
+OPS = Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/scripts/ops")
 
 
 def _load(name):

@@ -1,10 +1,5 @@
 """A migration that was never applied was reported as a deploy success (22 Nov 2026).
 
-# Repo root resolved from this file, never the host path: tests must run in CI and after a
-# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
-from pathlib import Path as _Path
-_ROOT = str(_Path(__file__).resolve().parents[1])
-
 The runner globs only migrations/security_isolation. A file dropped in migrations/ was never read; the deploy printed
 DEPLOY OK, schema_migrations gained nothing, and the column the API inserted into did not exist - the route answered
 500 while /health stayed 200. Separately, a migration is identified by its numeric prefix, so a file reusing a number
@@ -15,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-SPEC = Path(_ROOT + "/scripts/ops/migrate.py")
+SPEC = Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/scripts/ops/migrate.py")
 
 
 @pytest.fixture(scope="module")

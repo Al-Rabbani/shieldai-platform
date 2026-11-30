@@ -1,10 +1,5 @@
 """Per-department risk limits must not be offered over a dimension that does not exist.
 
-# Repo root resolved from this file, never the host path: tests must run in CI and after a
-# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
-from pathlib import Path as _Path
-_ROOT = str(_Path(__file__).resolve().parents[1])
-
 Measured 23 Nov 2026: DepartmentRiskThreshold was saved through create/update/delete at five sites with no threshold
 table, and security_findings carries no department, team or unit column (0), so no limit could ever be evaluated. The page
 must state that, and must show the thresholds that ARE in force by reading the engine rather than recomputing them.
@@ -12,7 +7,7 @@ must state that, and must show the thresholds that ARE in force by reading the e
 import pathlib
 import re
 
-PAGE = pathlib.Path(_ROOT + "/apps/web/src/pages/RiskThresholdsPage.jsx")
+PAGE = pathlib.Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/apps/web/src/pages/RiskThresholdsPage.jsx")
 
 
 def rendered() -> str:

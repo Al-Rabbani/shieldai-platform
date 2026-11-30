@@ -1,10 +1,5 @@
 """The two MSSP reads added for the command centre: /mssp/services and /mssp/revenue.
 
-# Repo root resolved from this file, never the host path: tests must run in CI and after a
-# recovery at a different location, and a hardcoded /opt/gds-os made 318 CI runs fail.
-from pathlib import Path as _Path
-_ROOT = str(_Path(__file__).resolve().parents[1])
-
 Why they exist rather than a mapping: the page had RevenueReport and ManagedService entity names with no resource.
 billing_subscriptions holds zero rows, so revenue is unmeasured rather than zero, and services_provisioned is real
 but was never flattened. Both routes are provider-admin only, and both state their basis rather than returning a
@@ -17,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, _ROOT + "/apps/api")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/apps/api")
 
-SOURCE = Path(_ROOT + "/apps/api/gds_api/mssp_api.py")
+SOURCE = Path(str(__import__("pathlib").Path(__file__).resolve().parents[1]) + "/apps/api/gds_api/mssp_api.py")
 
 
 def handler(method_path: str) -> str:
