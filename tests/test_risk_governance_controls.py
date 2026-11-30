@@ -114,3 +114,40 @@ def test_a_complete_current_audit_passes(monkeypatch):
     r = mod.chk_internal_audit(f"IA-2|{now}|120|240|80|90|Limited assurance")
     assert r["verdict"] == "pass"
     assert r["observed"]["audit_ref"] == "IA-2"
+
+
+def test_no_registered_module_means_no_programme():
+    mod = load()
+    assert mod.chk_training_programme("")["verdict"] == "fail"
+
+
+def test_a_module_covering_too_few_topics_is_refused(tmp_path):
+    """A one-topic document is a briefing, not an awareness programme."""
+    mod = load()
+    f = tmp_path / "m.md"; f.write_text("x" * 200)
+    r = mod.chk_training_programme(f"SA-9|1.0|{f}|deadbeef|1|10")
+    assert r["verdict"] == "fail"
+    assert "topic" in r["detail"].lower()
+
+
+def test_a_registered_module_with_missing_content_is_refused(tmp_path):
+    """The register must not be able to pass while the thing it points at does not exist."""
+    mod = load()
+    r = mod.chk_training_programme(f"SA-9|1.0|{tmp_path}/gone.md|deadbeef|4|15")
+    assert r["verdict"] == "fail"
+    assert "missing" in r["detail"].lower()
+
+
+def test_a_module_without_a_content_hash_is_refused(tmp_path):
+    mod = load()
+    f = tmp_path / "m.md"; f.write_text("x" * 200)
+    r = mod.chk_training_programme(f"SA-9|1.0|{f}||4|15")
+    assert r["verdict"] == "fail"
+
+
+def test_a_real_module_passes(tmp_path):
+    mod = load()
+    f = tmp_path / "m.md"; f.write_text("x" * 400)
+    r = mod.chk_training_programme(f"SA-9|2.0|{f}|cafebabe|5|15")
+    assert r["verdict"] == "pass"
+    assert r["observed"]["topics"] == 5

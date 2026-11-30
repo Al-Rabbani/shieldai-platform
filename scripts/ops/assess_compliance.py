@@ -912,7 +912,37 @@ def chk_internal_audit(row=None):
                    f"with method and stated limitations")
 
 
+
+def chk_training_programme(row=None):
+    """A programme is a module that exists, is versioned, states its topics, and whose content is really there."""
+    from pathlib import Path as _P
+    if row is None:
+        row = psql("SELECT module_ref || '|' || version || '|' || content_path || '|' || content_sha || '|' || "
+                   "coalesce(array_length(topics,1),0) || '|' || coalesce(duration_minutes,0) "
+                   "FROM training_modules WHERE is_active ORDER BY approved_at DESC NULLS LAST, created_at DESC LIMIT 1;").strip()
+    if not row:
+        return bad({"modules": 0}, "no security awareness module is registered, so no programme exists")
+    parts = row.split("|")
+    if len(parts) < 6:
+        return bad({"raw": row[:80]}, "the module record could not be read")
+    ref, ver, path, sha, topics, minutes = parts[0], parts[1], parts[2], parts[3], int(parts[4] or 0), int(parts[5] or 0)
+    obs = {"module_ref": ref, "version": ver, "content_path": path, "topics": topics, "duration_minutes": minutes}
+    if not sha:
+        return bad(obs, "the module carries no content hash, so its content cannot be shown unchanged")
+    if topics < 3:
+        return bad(obs, f"the module states only {topics} topic(s), which is not a programme")
+    if minutes <= 0:
+        return bad(obs, "the module records no duration")
+    f = _P(path)
+    if not f.exists():
+        return bad(obs, "the module is registered but its content file is missing")
+    obs["content_bytes"] = f.stat().st_size
+    return ok(obs, f"awareness module {ref} v{ver} covers {topics} topics over {minutes} minutes "
+                   f"({obs['content_bytes']} bytes of content present)")
+
+
 COLLECTORS = {
+    "training_programme": chk_training_programme,
     "internal_audit": chk_internal_audit,
     "risk_methodology": chk_risk_methodology, "review_cadence": chk_framework_review_cadence,
     "rls_forced": chk_rls_forced, "least_priv_db": chk_least_priv_db, "audit_log": chk_audit_log,
@@ -1176,7 +1206,7 @@ CATALOG = [
     ("cis_v8","13.6","Deploy network intrusion detection","monitoring",None,"high",
      "Not evidenced: no network IDS sensor is deployed. Host and application monitoring is measured under "
      "Art.21.2.b.2 and does not substitute for it."),
-    ("cis_v8","14.1","Establish security awareness training","people",None,"medium",
+    ("cis_v8","14.1","Establish security awareness training","people", 'training_programme',"medium",
      "Not evidenced: an organisational programme. No training records exist in the platform."),
     ("cis_v8","16.1","Establish secure application development process","appsec",'deploy_gated',"high","A deploy that refuses a dirty tree and gates on smoke tests evidences a controlled change process"),
     ("cis_v8","17.1","Designate personnel for incident handling","ir",'incident_response_staffing',"high",'Requires named incident personnel; no on-call rota exists, so this is measured as a failure.'),
