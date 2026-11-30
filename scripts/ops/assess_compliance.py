@@ -871,7 +871,49 @@ def chk_framework_review_cadence(cron_path=None):
                    f"{obs['history_rows']} history rows across {obs['history_days']} day(s)")
 
 
+
+def chk_internal_audit(row=None):
+    """An internal audit is evidenced by a record with a scope, a method and stated limits - not by a date."""
+    if row is None:
+        row = psql("SELECT audit_ref || '|' || performed_at::text || '|' || "
+                   "length(coalesce(scope,'')) || '|' || length(coalesce(method,'')) || '|' || "
+                   "length(coalesce(limitations,'')) || '|' || length(coalesce(opinion,'')) || '|' || "
+                   "left(coalesce(opinion,''), 70) "
+                   "FROM internal_audits ORDER BY performed_at DESC LIMIT 1;").strip()
+    if not row:
+        return bad({"audits": 0}, "no internal audit is recorded, so the review cannot be evidenced")
+    parts = row.split("|")
+    if len(parts) < 7:
+        return bad({"raw": row[:80]}, "the audit record could not be read")
+    ref, when = parts[0], parts[1]
+    scope_len, method_len, limit_len, opinion_len = (int(parts[i] or 0) for i in (2, 3, 4, 5))
+    obs = {"audit_ref": ref, "performed_at": when, "scope_chars": scope_len, "method_chars": method_len,
+           "limitations_chars": limit_len, "opinion_chars": opinion_len}
+    from datetime import datetime, timezone
+    try:
+        dt = datetime.fromisoformat(when.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        age_days = (datetime.now(timezone.utc) - dt).days
+    except Exception:
+        age_days = None
+    obs["age_days"] = age_days
+    if age_days is None:
+        return bad(obs, "the audit date could not be parsed, so its currency is unknown")
+    if age_days > 365:
+        return bad(obs, f"the last internal audit was {age_days} days ago, beyond the annual cycle")
+    if not scope_len or not method_len:
+        return bad(obs, "the audit records no scope or no method, so it cannot be repeated or tested")
+    if not limit_len:
+        return bad(obs, "the audit states no limitations, so it overstates its own independence")
+    if not opinion_len:
+        return bad(obs, "the audit records no opinion")
+    return ok(obs, f"internal audit {ref} performed {age_days} days ago over {scope_len} chars of scope, "
+                   f"with method and stated limitations")
+
+
 COLLECTORS = {
+    "internal_audit": chk_internal_audit,
     "risk_methodology": chk_risk_methodology, "review_cadence": chk_framework_review_cadence,
     "rls_forced": chk_rls_forced, "least_priv_db": chk_least_priv_db, "audit_log": chk_audit_log,
     "log_retention": chk_log_retention, "backup_offhost": chk_backup_offhost,
@@ -1062,7 +1104,7 @@ CATALOG = [
     ("nis2", 'Art.21.2.e.7', 'A software component inventory is maintained per release', 'development', None, 'medium', 'Requires an SBOM per release; none is generated.'),
     ("nis2", 'Art.21.2.e.8', 'Remediation deadlines are defined by severity', 'development', None, 'medium', 'Requires declared remediation SLAs; severity is recorded but no deadline is.'),
     ("nis2", 'Art.21.2.f.1', 'Control effectiveness is measured', 'assurance', None, 'high', 'This assessment records verdicts but no effectiveness metric, so effectiveness is unmeasured.'),
-    ("nis2", 'Art.21.2.f.2', 'An independent review or internal audit is performed', 'assurance', None, 'high', 'Requires an audit report; none exists.'),
+    ("nis2", 'Art.21.2.f.2', 'An independent review or internal audit is performed', 'assurance', 'internal_audit', 'high', 'Requires an audit report; none exists.'),
     ("nis2", 'Art.21.2.f.3', 'Penetration testing is performed', 'assurance', None, 'high', 'Requires a penetration test report; none is on record.'),
     ("nis2", 'Art.21.2.f.4', 'Security metrics are reviewed by management', 'assurance', 'monitoring', 'medium', None),
     ("nis2", 'Art.21.2.f.5', 'Corrective actions are tracked to closure', 'assurance', None, 'medium', 'Requires a corrective action register; not held.'),

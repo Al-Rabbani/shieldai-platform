@@ -82,3 +82,35 @@ def test_a_stale_review_fails_even_when_scheduled(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "psql", lambda *a, **k: "2026-11-20T04:39:00+00:00|40|9")
     r = mod.chk_framework_review_cadence(cron)
     assert r["verdict"] == "fail"
+
+
+def test_no_audit_record_means_the_control_fails(monkeypatch):
+    mod = load()
+    r = mod.chk_internal_audit("")
+    assert r["verdict"] == "fail"
+
+
+def test_an_audit_with_no_stated_limitations_is_refused(monkeypatch):
+    """An audit written by the operator that claims no limits overstates its own independence."""
+    mod = load()
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat()
+    r = mod.chk_internal_audit(f"IA-1|{now}|120|240|0|90|Limited assurance")
+    assert r["verdict"] == "fail"
+    assert "limitation" in r["detail"].lower()
+
+
+def test_an_audit_older_than_a_year_fails(monkeypatch):
+    mod = load()
+    r = mod.chk_internal_audit("IA-1|2024-01-01T00:00:00+00:00|120|240|80|90|Limited assurance")
+    assert r["verdict"] == "fail"
+    assert r["observed"]["age_days"] > 365
+
+
+def test_a_complete_current_audit_passes(monkeypatch):
+    mod = load()
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat()
+    r = mod.chk_internal_audit(f"IA-2|{now}|120|240|80|90|Limited assurance")
+    assert r["verdict"] == "pass"
+    assert r["observed"]["audit_ref"] == "IA-2"
