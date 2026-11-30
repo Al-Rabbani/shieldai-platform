@@ -44,6 +44,34 @@ provider's full service health, and a status page can be green while a specific 
 
 Register moved from 219 pass / 1 fail / 66 not tested to **223 pass / 1 fail / 62 not tested**.
 
+## ISO 8.4 source-code access (closed 30 Nov 2026)
+
+The last failing control. `main` was unprotected: it accepted force-pushes and deletion, so the history that evidences
+every release could be rewritten in place, and a second account (AI-Rabbani000) held write access nobody had
+attributed.
+
+Protection is now enabled with force-pushes and deletion blocked and **admins not enforced**, so the owner's own direct
+pushes still work. A one-person company does not need pull-request review on its own repository; it does need a history
+that cannot be rewritten silently.
+
+The measurement changed too, because the first version could have passed on weak protection. `source_code_access.py`
+now reads the protection DETAIL, not just the `protected` flag: the host's fine-grained token has no Administration
+permission and cannot read it (HTTP 403), so the detail is verified with an owner-scoped classic token supplied for the
+check and never stored on the host, and the record carries who verified it and when. The collector FAILS if
+force-pushes or deletion are allowed, if the detail was never verified, or if that verification is older than 90 days,
+so "protected once, years ago" cannot pass as protected.
+
+AI-Rabbani000 is attributed on evidence: its own personal access token is held in the owner's secrets vault and the
+platform pushes with it, so the credential is under the owner's control. The record states that basis verbatim rather
+than recording an approval nobody gave.
+
+Two limitations remain in the register's own words: the detail is verified periodically rather than continuously, so a
+change between verifications goes unnoticed until the next one; and the tightening step is a fine-grained token with
+Administration:read so the host can re-read the detail daily.
+
+Register moved from 223 pass / 1 fail / 62 not tested to **224 pass / 0 fail / 62 not tested**, with ISO 27001 at 100%
+of its assessed controls.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls

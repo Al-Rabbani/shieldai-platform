@@ -2566,11 +2566,14 @@ def chk_privileged_utilities(row=None):
 
 
 def chk_source_code_access(row=None):
-    """Access to source code is access to everything the platform will ever do. Three things are measured: whether main
-    can be force-pushed or deleted, who holds write access, and whether each of those people can be named.
+    """Access to source code is access to everything the platform will ever do.
 
-    An unapproved write collaborator is NOT removed by the platform - that may be the owner's own second identity - so
-    it is recorded and fails the control until he says who it is.
+    Four things are measured: whether main can be force-pushed or deleted, who holds write access, whether each of those
+    people is attributable, and how recently the protection DETAIL was verified. The last one matters because the host's
+    own token cannot read the detail, so "protected: true" alone would let a weak protection pass as a strong one.
+
+    An unattributed write account is NOT removed by the platform - it may be the owner's own second identity - so it is
+    recorded and fails the control until it is attributed.
     """
     record = None
     if row is None:
@@ -2581,31 +2584,66 @@ def chk_source_code_access(row=None):
         if not record.get("api_ok"):
             reason = record.get("branch_error") or record.get("collaborator_error") or "GitHub could not be asked"
             return unknown(f"GitHub could not be queried, so access to source cannot be measured: {reason}")
+        import datetime as _dt
+        protection = record.get("protection") or {}
+        fp = protection.get("allow_force_pushes")
+        dl = protection.get("allow_deletions")
+        verified_at = protection.get("verified_at")
+        if verified_at:
+            try:
+                stamp = _dt.datetime.fromisoformat(verified_at.replace("Z", "+00:00"))
+                protection_age_days = round((_dt.datetime.now(_dt.timezone.utc) - stamp).total_seconds() / 86400, 1)
+            except ValueError:
+                protection_age_days = -1
+        else:
+            protection_age_days = -1
         people = record.get("collaborators") or []
         row = "|".join(str(x) for x in (
             1 if record.get("main_protected") else 0, len(record.get("unapproved_write_access") or []),
             len(people), sum(1 for p in people if p.get("admin")), round(age or 0, 1), 1,
+            1 if fp else (0 if fp is False else -1),
+            1 if dl else (0 if dl is False else -1),
+            protection_age_days,
         ))
-    protected, unapproved, collaborators, admins, age_hours, api_ok = (row.split("|") + ["0"] * 6)[:6]
-    obs = {"main_protected": bool(int(protected)), "write_access_not_attributed": int(unapproved),
-           "collaborators": int(collaborators), "admins": int(admins), "age_hours": float(age_hours),
-           "token_type": (record or {}).get("token_type")}
+    parts = (row.split("|") + ["0"] * 9)[:9]
+    protected, unattributed, collaborators, admins, age_hours, api_ok = (int(float(x)) for x in parts[:6])
+    force_push, deletions = int(float(parts[6])), int(float(parts[7]))
+    protection_age = float(parts[8])
+    obs = {"main_protected": bool(protected), "write_access_not_attributed": unattributed,
+           "collaborators": collaborators, "admins": admins, "age_hours": float(age_hours),
+           "allow_force_pushes": None if force_push < 0 else bool(force_push),
+           "allow_deletions": None if deletions < 0 else bool(deletions),
+           "protection_verified_days_ago": None if protection_age < 0 else protection_age}
     if record is not None:
-        obs["unapproved_logins"] = record.get("unapproved_write_access")
+        obs["unattributed_logins"] = record.get("unapproved_write_access")
         obs["collaborator_logins"] = [p.get("login") for p in (record.get("collaborators") or [])]
-    if not int(api_ok):
+        obs["protection_verified_by"] = (record.get("protection") or {}).get("verified_by")
+        obs["token_type"] = record.get("token_type")
+    if not api_ok:
         return unknown("GitHub could not be queried, so access to source cannot be measured")
-    if obs["age_hours"] > 26:
-        return bad(obs, f"the source-access record is {obs['age_hours']:.1f} hours old, so a collaborator added since "
+    if float(age_hours) > 26:
+        return bad(obs, f"the source-access record is {float(age_hours):.1f} hours old, so a collaborator added since "
                         f"then would be invisible")
-    if not obs["main_protected"]:
+    if not protected:
         return bad(obs, "the main branch is NOT protected: it accepts force-pushes and deletion, so the history that "
                         "evidences every release can be rewritten or removed")
-    if obs["write_access_not_attributed"]:
-        return bad(obs, f"{obs['write_access_not_attributed']} account(s) hold write access that is not attributed to a "
-                        f"known person: {', '.join(obs.get('unapproved_logins') or [])}")
-    return ok(obs, f"main is protected; {obs['collaborators']} collaborator(s) hold direct access, "
-                   f"{obs['admins']} with admin, and every write account is attributed to a known person")
+    if force_push == 1:
+        return bad(obs, "main is protected but still ALLOWS FORCE-PUSHES, so the history that evidences every release "
+                        "can be rewritten in place")
+    if deletions == 1:
+        return bad(obs, "main is protected but still ALLOWS DELETION")
+    if force_push < 0 or deletions < 0 or protection_age < 0:
+        return bad(obs, "main reports as protected but the protection DETAIL has never been verified, so whether it "
+                        "blocks force-pushes and deletion is unknown")
+    if protection_age > 90:
+        return bad(obs, f"the protection detail was last verified {protection_age:.0f} days ago; the host token cannot "
+                        f"re-read it, so a change to it since then would go unnoticed")
+    if unattributed:
+        return bad(obs, f"{unattributed} account(s) hold write access that is not attributed to a known person: "
+                        f"{', '.join(obs.get('unattributed_logins') or [])}")
+    return ok(obs, f"main is protected with force-push and deletion blocked (detail verified {protection_age:.0f} day(s) "
+                   f"ago by {obs.get('protection_verified_by')}); {collaborators} collaborator(s) hold direct access, "
+                   f"{admins} with admin, and every write account is attributed to a known person")
 
 
 def chk_joiner_mover_leaver(row=None):

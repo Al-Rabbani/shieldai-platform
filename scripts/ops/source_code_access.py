@@ -54,7 +54,9 @@ def api(path: str) -> tuple[int, dict | list | None, dict]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--approve", action="append", default=[], metavar="LOGIN",
-                    help="record that this login's write access has been confirmed")
+                    help="attribute this login's write access to a known person")
+    ap.add_argument("--basis", default="confirmed by the owner",
+                    help="the evidence the attribution rests on, recorded verbatim")
     args = ap.parse_args()
 
     approvals = {"approved": [], "updated_at": None}
@@ -67,7 +69,11 @@ def main() -> int:
         known = {a["login"] if isinstance(a, dict) else a for a in approvals.get("approved", [])}
         for login in args.approve:
             if login not in known:
-                approvals.setdefault("approved", []).append({"login": login, "at": "recorded"})
+                approvals.setdefault("approved", []).append({
+                    "login": login,
+                    "basis": args.basis,
+                    "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                })
         approvals["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         APPROVED.write_text(json.dumps(approvals, indent=2) + "\n")
 
@@ -98,6 +104,33 @@ def main() -> int:
     token_type = "fine-grained" if "x-oauth-scopes" not in headers else "classic"
     scopes = headers.get("x-oauth-scopes")
 
+    # The detail needs Administration permission, which the host's fine-grained token deliberately does not have. When
+    # it is readable the record is refreshed; when it is not, the last verification is carried forward WITH ITS DATE,
+    # so the collector can fail on an old one instead of reading a stale "protected" as a current guarantee.
+    dstatus, detail, dheaders = api(f"/repos/{REPO}/branches/main/protection")
+    previous = {}
+    if RECORD.exists():
+        try:
+            previous = (json.loads(RECORD.read_text()).get("protection") or {})
+        except ValueError:
+            previous = {}
+    if dstatus == 200 and isinstance(detail, dict):
+        protection = {
+            "readable": True,
+            "allow_force_pushes": bool((detail.get("allow_force_pushes") or {}).get("enabled")),
+            "allow_deletions": bool((detail.get("allow_deletions") or {}).get("enabled")),
+            "enforce_admins": bool((detail.get("enforce_admins") or {}).get("enabled")),
+            "required_reviews": bool((detail.get("required_pull_request_reviews") or {}).get("required_approving_review_count")),
+            "verified_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "verified_by": f"a {token_type} GitHub token with Administration permission (supplied for the check, not stored on the host)",
+        }
+    else:
+        protection = dict(previous)
+        protection["readable"] = False
+        protection["unreadable_reason"] = dheaders.get("error")
+        if not protection.get("verified_at"):
+            protection["verified_at"] = None
+
     record = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "repo": REPO,
@@ -110,6 +143,7 @@ def main() -> int:
         "approved_logins": sorted(approved_logins),
         "token_type": token_type,
         "token_scopes": scopes,
+        "protection": protection,
     }
     RECORD.write_text(json.dumps(record, indent=2) + "\n")
 
@@ -117,6 +151,14 @@ def main() -> int:
     print(f"collaborators with direct access: {len(people)} "
           f"({sum(1 for p in people if p['admin'])} admin, {sum(1 for p in people if p['push'])} write)")
     print(f"token: {token_type}")
+    if protection.get("readable"):
+        print(f"protection detail: force-push {protection['allow_force_pushes']}, "
+              f"deletion {protection['allow_deletions']}, admins enforced {protection['enforce_admins']}")
+    elif protection.get("verified_at"):
+        print(f"protection detail: not readable with this token ({protection.get('unreadable_reason')}); "
+              f"last verified {protection['verified_at']} by {protection.get('verified_by')}")
+    else:
+        print("protection detail: never verified, so what 'protected' means here is unknown")
     for login in unapproved:
         print(f"  ! write access not attributed to a known person: {login}")
     return 0

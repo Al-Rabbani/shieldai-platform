@@ -56,31 +56,59 @@ def test_privileged_passes_when_the_surface_matches_the_baseline():
 
 # ---------------------------------------------------------------- source code access
 def test_source_access_fails_when_main_is_unprotected():
-    result = assess.chk_source_code_access("0|0|2|1|2.0|1")
+    result = assess.chk_source_code_access("0|0|2|1|2.0|1|0|0|1")
     assert result["verdict"] == "fail"
     assert "NOT protected" in result["detail"]
 
 
+def test_source_access_fails_when_protection_still_allows_force_pushes():
+    """Protected is not enough: a branch that keeps its protection flag but allows a rewrite is not protected."""
+    result = assess.chk_source_code_access("1|0|2|1|2.0|1|1|0|1")
+    assert result["verdict"] == "fail"
+    assert "ALLOWS FORCE-PUSHES" in result["detail"]
+
+
+def test_source_access_fails_when_protection_still_allows_deletion():
+    result = assess.chk_source_code_access("1|0|2|1|2.0|1|0|1|1")
+    assert result["verdict"] == "fail"
+    assert "ALLOWS DELETION" in result["detail"]
+
+
+def test_source_access_fails_when_the_detail_was_never_verified():
+    """The host token cannot read the detail, so 'protected: true' alone must not pass as strong protection."""
+    result = assess.chk_source_code_access("1|0|2|1|2.0|1|-1|-1|-1")
+    assert result["verdict"] == "fail"
+    assert "never been verified" in result["detail"]
+
+
+def test_source_access_fails_when_the_detail_verification_is_stale():
+    result = assess.chk_source_code_access("1|0|2|1|2.0|1|0|0|120")
+    assert result["verdict"] == "fail"
+    assert "120 days ago" in result["detail"]
+
+
 def test_source_access_fails_on_an_unattributed_write_account():
-    result = assess.chk_source_code_access("1|1|2|1|2.0|1")
+    result = assess.chk_source_code_access("1|1|2|1|2.0|1|0|0|1")
     assert result["verdict"] == "fail"
     assert "not attributed to a known person" in result["detail"]
 
 
 def test_source_access_fails_when_the_record_is_stale():
-    result = assess.chk_source_code_access("1|0|2|1|40.0|1")
+    result = assess.chk_source_code_access("1|0|2|1|40.0|1|0|0|1")
     assert result["verdict"] == "fail"
 
 
 def test_source_access_is_unknown_when_github_could_not_be_asked():
     """A 403 from GitHub is not evidence of good access control."""
-    result = assess.chk_source_code_access("0|0|0|0|0.0|0")
+    result = assess.chk_source_code_access("0|0|0|0|0.0|0|0|0|1")
     assert result["verdict"] == "not_tested"
 
 
-def test_source_access_passes_when_measured_and_clean():
-    result = assess.chk_source_code_access("1|0|2|1|2.0|1")
+def test_source_access_passes_when_protected_verified_and_attributed():
+    result = assess.chk_source_code_access("1|0|2|1|2.0|1|0|0|1")
     assert result["verdict"] == "pass"
+    assert result["observed"]["allow_force_pushes"] is False
+    assert result["observed"]["allow_deletions"] is False
 
 
 def test_the_platform_never_removes_a_collaborator():
