@@ -8,7 +8,9 @@ from pathlib import Path
 
 SCRIPT = (Path(__file__).resolve().parents[1] / "scripts" / "ops" / "docker_services.sh").read_text(encoding="utf-8")
 
-IMAGES = ("nats", "qdrant/qdrant", "temporalio/auto-setup", "minio/minio")
+IMAGES = ("nats", "qdrant/qdrant", "temporalio/auto-setup")
+# minio/minio was removed: the image is withdrawn upstream (Docker Hub deleted it, quay 401, dl.min.io 410)
+# and the host runs SeaweedFS instead, so it is no longer a service this platform deploys.
 
 
 def test_every_service_image_is_digest_pinned():

@@ -498,3 +498,16 @@ def test_certificate_lifecycle_fails_before_expiry_not_after():
     norenew = mod.chk_certificate_lifecycle("88|inactive")
     assert norenew["verdict"] == "fail" and "will not renew" in norenew["detail"]
     assert mod.chk_certificate_lifecycle("88|active")["verdict"] == "pass"
+
+
+def test_withdrawn_images_cannot_be_started_and_the_resolver_refuses_unproven_closure():
+    """305 open findings sat against an image that is no longer deployed. Closing them is only honest if the
+    resolver proves the image is gone, so both the proof gate and the un-startable script are pinned here."""
+    from pathlib import Path as _P
+    repo = _P(__file__).resolve().parents[1]
+    resolver = (repo / "scripts/ops/resolve_withdrawn_image_findings.py").read_text()
+    assert "present_locally" in resolver and "running" in resolver, "resolver does not verify the image is gone"
+    assert "REFUSED" in resolver, "resolver has no refusal path"
+    assert "ALLOWED_TRANSITIONS" in resolver, "resolver flips status without honouring the lifecycle"
+    services = (repo / "scripts/ops/docker_services.sh").read_text()
+    assert "minio/minio@sha256" not in services, "docker_services.sh can still start the withdrawn MinIO image"

@@ -52,15 +52,13 @@ run_temporal() {
 }
 
 run_minio() {
-  docker rm -f minio >/dev/null 2>&1 || true
-  docker run -d --name minio --restart unless-stopped \
-    -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 \
-    -v /opt/minio/data:/data \
-    -e MINIO_ROOT_USER="$MINIO_ROOT_USER" -e MINIO_ROOT_PASSWORD="$MINIO_ROOT_PASSWORD" \
-    --health-cmd 'curl -f -s http://127.0.0.1:9000/minio/health/live' \
-    --health-interval 30s --health-timeout 5s --health-retries 3 --health-start-period 20s \
-    minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e server /data >/dev/null
+  # MinIO is WITHDRAWN UPSTREAM: the image was deleted from Docker Hub in Sept 2026, quay returns 401 and the
+  # download host returns 410 Gone, so this can never start and the host runs SeaweedFS instead. Left as an explicit
+  # refusal rather than a silent absence, so anyone reading this file learns why nothing answers on 9000.
+  echo "minio: WITHDRAWN UPSTREAM - replaced by SeaweedFS; refusing to start it" >&2
+  return 1
 }
+
 
 run_neo4j() {
   # neo4j was absent from this file and from the host, while memory.py and cloud/graph.py both depend on it.
@@ -92,6 +90,6 @@ case "${1:-all}" in
   temporal) run_temporal ;;
   minio) run_minio ;;
   neo4j) run_neo4j ;;
-  all) run_nats; run_qdrant; run_temporal; run_minio; run_neo4j ;;
+  all) run_nats; run_qdrant; run_temporal; run_neo4j ;;
   *) echo "usage: $0 [all|nats|qdrant|temporal|minio|neo4j]" >&2; exit 2 ;;
 esac
