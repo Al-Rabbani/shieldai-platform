@@ -1556,9 +1556,9 @@ def chk_remediation_deadlines(row=None):
         # one() takes no bind parameters, so the hour values are inlined as validated integers.
         counts = one(f"""SELECT count(*) FILTER (WHERE status='open')
                               || '|' || count(*) FILTER (WHERE status='open' AND severity='critical'
-                                    AND created_at < now() - make_interval(hours => {int(crit_h)}))
+                                    AND detected_at < now() - make_interval(hours => {int(crit_h)}))
                               || '|' || count(*) FILTER (WHERE status='open' AND severity='high'
-                                    AND created_at < now() - make_interval(hours => {int(high_h)}))
+                                    AND detected_at < now() - make_interval(hours => {int(high_h)}))
                            FROM security_findings;""", "0|0|0")
         row = policy + "|" + counts
     crit_h, high_h, med_h, open_n, crit_breach, high_breach = (int(x) for x in row.split("|"))

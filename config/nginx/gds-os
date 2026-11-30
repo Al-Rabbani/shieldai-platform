@@ -1,6 +1,10 @@
 # GDS OS — app.globaldigitalsecurity.io (main application)
 server {
     server_name app.globaldigitalsecurity.io;
+    location = /.well-known/security.txt {
+        default_type text/plain;
+        return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
+    }
 
     # Security headers. The API host has carried these since the header work; the APP host, which is
     # where people actually sign in, carried none, so five open findings on it were true positives
@@ -170,6 +174,10 @@ server {
     }
     listen 80;
     server_name api.globaldigitalsecurity.io;
+    location = /.well-known/security.txt {
+        default_type text/plain;
+        return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
+    }
     return 404;
 }
 
@@ -179,5 +187,9 @@ server {
     }
     listen 80;
     server_name www.globaldigitalsecurity.io globaldigitalsecurity.io;
+    location = /.well-known/security.txt {
+        default_type text/plain;
+        return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
+    }
     return 404;
 }
