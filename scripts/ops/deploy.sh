@@ -58,6 +58,16 @@ fi
 
 run_tests || { fail "test suite is red"; exit 1; }
 
+# Security gate: secrets in the release diff, static analysis over the files this release changed, dependency CVEs,
+# and a change record written to release_records. It runs BEFORE anything is installed or migrated, so a blocked
+# release never touches the host. The blocking rules are ratchets against the previous release - this tree already
+# carries one critical dependency advisory, and a gate that blocked on inherited debt would be switched off in a week.
+echo "  [gate] running the release security gate"
+if ! ./apps/api/venv/bin/python scripts/ops/release_gate.py; then
+  fail "security gate blocked this release - nothing was migrated or restarted"
+  exit 5
+fi
+
 echo "  installing node-exporter listen config..."
 if [ -f config/prometheus/node-exporter.default ]; then
   install -m 644 config/prometheus/node-exporter.default /etc/default/prometheus-node-exporter
@@ -400,7 +410,13 @@ smoke() {
 if [ "${GDS_DEPLOY_FORCE_FAIL:-0}" = "1" ]; then
   echo "  [self-test] forcing smoke failure to exercise rollback"
 else
-  if smoke; then echo "DEPLOY OK: $NEW"; exit 0; fi
+  if smoke; then
+    # Only now is the change a release: the gate's verdict is not a deploy, so the record is marked promoted after
+    # smoke passes, and the collector compares that record against the sha the running API reports.
+    ./apps/api/venv/bin/python scripts/ops/release_gate.py --promote \
+      || echo "  note: the release record could not be marked promoted"
+    echo "DEPLOY OK: $NEW"; exit 0
+  fi
 fi
 
 echo "  rolling back to $PREV"

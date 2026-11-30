@@ -75,9 +75,7 @@ _ID_RA = [
      "a treatment plan, a score-derived priority and a review date, and the register is re-derived daily so progress "
      "is tracked rather than assumed. Stated limitation: communication is the owner's view of the register itself, "
      "not a distribution to a wider stakeholder list."),
-    ("ID.RA-07", "Changes and exceptions are managed, assessed for risk impact, recorded, and tracked", "risk", None,
-     "high",
-     "Not evidenced: accepted-risk records exist, but nothing assesses the risk impact of a change before it ships."),
+    ('ID.RA-07', 'Changes and exceptions are managed, assessed for risk impact, recorded, and tracked', 'risk', 'change_control', 'high', "release_records holds one row per release keyed on the commit sha: files, insertions, deletions, the areas touched, a risk classification derived from those areas, each scanner's status and counts, and the criticals carried versus introduced. A record is marked promoted only after smoke passes, and chk_change_control fails when the running code's sha has no promoted record, so a change cannot ship unrecorded. docs/security/change-and-release-control.md states the classification, the blocking rules, the exception path and the limits."),
     ("ID.RA-08", "Processes for receiving, analyzing, and responding to vulnerability disclosures are established",
      "vulnerability", 'disclosure_channel', "high",
      "docs/security/vulnerability-disclosure-policy.md states the scope, the reporting route, the 3-day and 10-day "

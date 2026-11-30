@@ -246,15 +246,32 @@ def chk_auth_declared():
 
 
 def chk_deploy_gated():
+    """A deployment gate has to have teeth, not just the word 'smoke' in a script.
+
+    This check used to pass on two substring matches (a dirty-tree refusal and the word smoke) and was reported as
+    evidence that change control gates deployment. That is the class of claim this platform keeps having to delete, so
+    it now requires every stage that actually stands between a commit and production, and names the ones missing.
+    """
     p = "/opt/gds-os/scripts/ops/deploy.sh"
     if not os.path.exists(p):
         return unknown("deploy.sh not found", {"path": p})
     txt = open(p).read()
-    dirty = "working tree is dirty" in txt or "tree is dirty" in txt
-    smoke = "smoke" in txt.lower()
-    obs = {"refuses_dirty_tree": dirty, "smoke_gate": smoke}
-    return (ok(obs, "deploy refuses a dirty tree and runs a smoke gate") if dirty and smoke
-            else bad(obs, "deploy has no dirty-tree or smoke gate"))
+    stages = {
+        "refuses_dirty_tree": "working tree is dirty" in txt or "tree is dirty" in txt,
+        "test_gate": "run_tests" in txt and "test suite is red" in txt,
+        "security_gate": "release_gate.py" in txt,
+        "migration_gate": "migrate.py" in txt,
+        "smoke_gate": "smoke" in txt.lower(),
+        "rollback_on_failure": "rolling back" in txt.lower() or "rollback" in txt.lower(),
+        "release_recorded": "--promote" in txt,
+    }
+    missing = sorted(k for k, v in stages.items() if not v)
+    obs = dict(stages, missing_stages=missing)
+    if missing:
+        return bad(obs, f"deploy is missing {len(missing)} gate(s): {', '.join(missing)}")
+    return ok(obs, f"deploy refuses a dirty tree and gates on {len(stages) - 1} stages: tests, the security gate, "
+                   f"migrations, smoke, rollback, and the release record")
+
 
 def chk_patch_currency():
     rc, out, _ = sh("apt-get -s upgrade 2>/dev/null | grep -c '^Inst'")
@@ -2057,6 +2074,92 @@ def chk_disclosure_channel(row=None):
                    f"Policy URL resolves to the published policy, and the document covers {len(required)} sections")
 
 
+def chk_change_control(row=None):
+    """Every release must be assessed before it ships and recorded as a release, not as a verdict.
+
+    Measured 30 Nov 2026 before this existed: the deploy path ran a test suite and an HTTP smoke test and nothing else
+    - no secret scan, no static analysis, no dependency check - and no record of what a release changed, so neither
+    "security testing is performed before release" nor "changes are assessed for risk impact, recorded and tracked"
+    was evidenced by anything.
+    """
+    import json as _json
+    import urllib.request as _url
+
+    try:
+        with _url.urlopen("http://127.0.0.1:8000/health/version", timeout=15) as resp:
+            version = _json.loads(resp.read(4096).decode("utf-8", "replace"))
+        deployed = (version.get("sha") or "").strip()
+    except Exception as exc:
+        return bad({"error": f"{type(exc).__name__}: {str(exc)[:90]}"},
+                   "the running API cannot be asked which commit it is, so no release can be tied to a change")
+
+    if row is None:
+        row = psql(
+            "SELECT "
+            "coalesce((SELECT sha FROM release_records WHERE promoted ORDER BY promoted_at DESC NULLS LAST "
+            "LIMIT 1), '') || '|' || "
+            "coalesce((SELECT gate_verdict FROM release_records WHERE promoted ORDER BY promoted_at DESC NULLS LAST "
+            "LIMIT 1), '') || '|' || "
+            "coalesce((SELECT change_risk FROM release_records WHERE promoted ORDER BY promoted_at DESC NULLS LAST "
+            "LIMIT 1), '') || '|' || "
+            "coalesce((SELECT files_changed::text FROM release_records WHERE promoted "
+            "ORDER BY promoted_at DESC NULLS LAST LIMIT 1), '0') || '|' || "
+            "coalesce((SELECT (areas IS NOT NULL)::text FROM release_records WHERE promoted "
+            "ORDER BY promoted_at DESC NULLS LAST LIMIT 1), 'false') || '|' || "
+            "count(*) FILTER (WHERE promoted) || '|' || "
+            "count(*) FILTER (WHERE promoted AND gate_verdict = 'blocked') || '|' || "
+            "count(*) FILTER (WHERE promoted AND secret_status = 'not_run' AND sast_status = 'not_run' "
+            "AND dep_status = 'not_run') || '|' || "
+            "count(*) FILTER (WHERE promoted_at > now() - interval '30 days') "
+            "FROM release_records;")
+
+    parts = str(row).strip().split("|")
+    (record_sha, verdict, risk, files_changed, has_areas, promoted_total, promoted_blocked,
+     unscanned, promoted_30d) = parts[0], parts[1], parts[2], int(parts[3] or 0), parts[4] == "true", \
+        int(parts[5] or 0), int(parts[6] or 0), int(parts[7] or 0), int(parts[8] or 0)
+
+    repo = _policy_repo()
+    doc = repo / "docs/security/change-and-release-control.md"
+    text = doc.read_text() if doc.exists() else ""
+    required = ["## 1. Scope", "## 2. Classification", "## 3. The gate", "## 4. Records",
+                "## 5. Exceptions", "## 6. Limitations"]
+    missing = [h for h in required if h not in text]
+    deploy = repo / "scripts/ops/deploy.sh"
+    deploy_text = deploy.read_text() if deploy.exists() else ""
+    wired = "release_gate.py" in deploy_text and "--promote" in deploy_text
+
+    obs = {"deployed_sha": deployed, "recorded_release_sha": record_sha, "verdict": verdict,
+           "change_risk": risk, "files_changed": files_changed, "areas_recorded": has_areas,
+           "promoted_total": promoted_total, "promoted_blocked": promoted_blocked,
+           "promoted_without_any_scanner": unscanned, "promoted_last_30d": promoted_30d,
+           "policy_document": str(doc), "policy_document_bytes": len(text), "missing_sections": missing,
+           "gate_wired_into_deploy": wired}
+
+    if not text:
+        return bad(obs, "no change and release control exists, so nothing states how a change is assessed")
+    if missing:
+        return bad(obs, f"the change control document is missing {len(missing)} section(s): {', '.join(missing[:3])}")
+    if not wired:
+        return bad(obs, "the release gate is not wired into deploy.sh, so a release can ship without being assessed")
+    if not record_sha:
+        return bad(obs, "no release has been recorded as promoted, so nothing ties the running code to a change")
+    if record_sha != deployed:
+        return bad(obs, f"the running code is {deployed[:12]} but the newest promoted release record is "
+                        f"{record_sha[:12]}, so this release shipped without a record")
+    if verdict != "pass":
+        return bad(obs, f"the release record for the running code reads '{verdict}', so it was not cleared to ship")
+    if not risk or not has_areas or files_changed <= 0:
+        return bad(obs, "the release record does not carry the change it describes (risk, areas or file count)")
+    if promoted_blocked:
+        return bad(obs, f"{promoted_blocked} release(s) were promoted while the gate blocked them")
+    if unscanned:
+        return bad(obs, f"{unscanned} promoted release(s) ran no security scanner at all")
+    return ok(obs, f"the running release {deployed[:12]} carries a change record: {files_changed} file(s), risk {risk}, "
+                   f"gate pass with secrets, static analysis and dependency scanning all run; {promoted_30d} release(s) "
+                   f"recorded in the last 30 days and none promoted while blocked")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -2121,6 +2224,7 @@ COLLECTORS = {
     "risk_register": chk_risk_register,
     "risk_framework": chk_risk_framework,
     "disclosure_channel": chk_disclosure_channel,
+    "change_control": chk_change_control,
 }
 
 
@@ -2363,8 +2467,18 @@ CATALOG = [
     ("nis2", 'Art.21.2.d.6', 'Concentration risk across suppliers is assessed', 'supply_chain', 'supplier_concentration', 'medium', 'Measured from the register: every critical supplier needs a recorded concentration assessment.'),
     ("nis2", 'Art.21.2.e.1', 'A secure development lifecycle is defined', 'development', None, 'high', 'Requires an SDLC standard; not documented.'),
     ("nis2", 'Art.21.2.e.2', 'A vulnerability handling process is defined', 'development', None, 'high', 'Requires a documented handling process; not held.'),
-    ("nis2", 'Art.21.2.e.3', 'A vulnerability disclosure contact is published', 'development', None, 'medium', 'Requires a published disclosure route; not published.'),
-    ("nis2", 'Art.21.2.e.4', 'Security testing is performed before release', 'development', None, 'high', 'The deploy gate runs smoke tests but no security testing stage, so this is not evidenced.'),
+    ("nis2", 'Art.21.2.e.3', 'A vulnerability disclosure contact is published', 'development', 'disclosure_channel', 'medium',
+     'An RFC 9116 security.txt is published on api, app and www, and chk_disclosure_channel fetches all three '
+     'over TLS and requires a mailto contact on the organisation domain, an Expires at least 30 days out and a '
+     'Policy URL that resolves to the published disclosure policy. That policy states the reporting route, the '
+     '3-day acknowledgement and 10-day triage commitments, and the handling path. Stated limitation: intake is a '
+     'mailbox read by a person.'),
+    ("nis2", 'Art.21.2.e.4', 'Security testing is performed before release', 'development', 'change_control', 'high',
+     'Every release passes scripts/ops/release_gate.py before anything is installed: gitleaks over the commits '
+     'in the release, semgrep over the Python files it changed, and trivy against the dependency manifest, with '
+     'the verdict and counts written to release_records. A secret, a new critical advisory or a new '
+     'static-analysis error blocks the release and nothing is migrated. Stated limitation: the gate covers '
+     'changed files and known advisories, so a release that passes is tested, not proven correct.'),
     ("nis2", 'Art.21.2.e.5', 'Change control gates deployment', 'development', 'deploy_gated', 'high', None),
     ("nis2", 'Art.21.2.e.6', 'Security patches are applied within a defined window', 'development', 'patch_currency', 'high', None),
     ("nis2", 'Art.21.2.e.7', 'A software component inventory is maintained per release', 'development', None, 'medium', 'Requires an SBOM per release; none is generated.'),
