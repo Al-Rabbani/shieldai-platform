@@ -236,3 +236,32 @@ def test_the_policy_documents_state_their_limitations():
         body = (ROOT / rel).read_text()
         assert re.search(r"## \d+\. Limitations", body), f"{rel} states no limitations"
         assert "Version:" in body and "Owner:" in body and "Review cadence:" in body, rel
+
+
+def test_every_approval_record_is_traceable_to_a_person_and_a_basis():
+    """An auditor cannot open a boolean. Recording an approval means naming who, when and on what words."""
+    from datetime import date
+    policies = json.loads(REGISTER.read_text())["policies"]
+    bad = []
+    for p in policies:
+        a = p.get("approval") or {}
+        if not a.get("approved_by"):
+            bad.append(f"{p['id']} has no approver")
+        if not a.get("approved_at"):
+            bad.append(f"{p['id']} has no approval date")
+        if len(str(a.get("basis") or "")) < 40:
+            bad.append(f"{p['id']} has no substantive approval basis")
+        try:
+            if date.fromisoformat(str(a.get("approved_at"))) > date.today():
+                bad.append(f"{p['id']} is approved in the future")
+        except Exception:
+            bad.append(f"{p['id']} approval date is not a date")
+    assert not bad, bad
+
+
+def test_the_approval_basis_does_not_claim_the_platform_approved_its_own_policy():
+    """The distinction that matters: the platform records a countersignature, it does not grant one."""
+    policies = json.loads(REGISTER.read_text())["policies"]
+    bad = [p["id"] for p in policies
+           if "recorded the approval, it did not grant it" not in str((p.get("approval") or {}).get("basis"))]
+    assert not bad, f"approval basis does not distinguish recording from granting: {bad}"

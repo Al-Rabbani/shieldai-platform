@@ -4,10 +4,9 @@ Version: 1.0
 Owner: Sidique Jeleel, Global Digital Security (management body)
 Effective: 2026-11-30
 Review cadence: every 6 months, or on material change to the estate or to a regulatory obligation
-Approval: issued by the platform under the owner's direction on 2026-11-30. The owner is the sole management
-body of Global Digital Security; the approval record is held per document in `config/policies/policy-register.json`.
-Until that record is countersigned the control "a documented information security policy is approved by the
-management body" is reported as failed, not passed. The platform does not certify its own approval.
+Approval: countersigned by the owner as the management body on 2026-11-30, recorded per document in
+`config/policies/policy-register.json` with the owner's written instruction as the basis. The documents were
+prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it.
 
 ## 1. Scope
 

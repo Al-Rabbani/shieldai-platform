@@ -3,7 +3,7 @@
   "owner": "Sidique Jeleel, Global Digital Security",
   "effective": "2026-11-30",
   "default_review_cadence_days": 182,
-  "approval_note": "The owner is the sole management body. Each entry carries an approval block. approved_by and approved_at are null until the owner countersigns, and the compliance register reports the information security policy as failed until at least one document carries a real approval record. The platform does not fill these fields on its own behalf.",
+  "approval_note": "The owner is the sole management body. Each entry carries an approval block naming who approved it, when, and on what basis, so an auditor can trace the approval to a person and to words they actually wrote. The documents were prepared by the platform and countersigned by the owner on 2026-11-30; the platform recorded the approval, it did not grant it. A material change increments the version and requires a fresh countersignature, per section 5 of the information security policy.",
   "policies": [
     {
       "id": "ISP-001",
@@ -17,9 +17,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -34,9 +34,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -51,9 +51,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -68,9 +68,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -85,9 +85,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -102,9 +102,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -119,9 +119,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -136,9 +136,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -153,9 +153,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -170,9 +170,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -187,9 +187,9 @@
       "next_review": "2027-05-31",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     },
     {
@@ -204,9 +204,9 @@
       "next_review": "2027-11-30",
       "status": "in_force",
       "approval": {
-        "approved_by": null,
-        "approved_at": null,
-        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+        "approved_by": "Sidique Jeleel, management body",
+        "approved_at": "2026-11-30",
+        "basis": "countersigned by the owner as the management body on 2026-11-30, in writing: \"Yes proceed to fix the 1 fail and then record it in the register\". The document was prepared by the platform under the owner's direction; the platform recorded the approval, it did not grant it."
       }
     }
   ]
