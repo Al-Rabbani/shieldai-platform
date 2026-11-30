@@ -30,8 +30,10 @@ _ID_AM = [
     ("ID.AM-03", "Representations of the organization's authorized network communication and internal and external "
      "network data flows are maintained", "network", None, "medium",
      "Not evidenced: no data-flow map exists. The firewall rule set shows what is allowed, not what communicates."),
-    ("ID.AM-04", "Inventories of services provided by suppliers are maintained", "inventory", None, "medium",
-     "Not evidenced: no supplier or third-party service register exists."),
+    ("ID.AM-04", "Inventories of services provided by suppliers are maintained", "inventory",
+     "supplier_inventory", "medium",
+     "The supplier register (m097) records every provider, the service it supplies and the data classes it "
+     "touches, so the inventory is the measured table rather than a claim about one."),
     ("ID.AM-05", "Assets are prioritized based on classification, criticality, resources, and impact on the mission",
      "inventory", None, "high",
      "Not evidenced: assets carry no classification or criticality score, so nothing can be prioritised by it."),

@@ -734,6 +734,88 @@ def chk_software_installation():
             else bad(obs, f"unattended={periodic or 'unset'} sources={total} verification_disabled={insecure}"))
 
 
+# --- supplier register (m097) ------------------------------------------------------------------------
+# Nine governance controls had no collector because the platform held no supplier record at all. The
+# register records what is TRUE per supplier, including the gaps; each collector below judges one question
+# the control actually asks. An empty register is a FAILURE, not a pass: an inventory of nothing is not an
+# inventory, and "not tested" would hide that the platform cannot name its own suppliers.
+def _supplier_rows() -> list[dict]:
+    out = psql("""SELECT name, criticality, coalesce(risk_tier,''), coalesce(services_supplied,''),
+        security_requirements_in_agreement, access_to_systems,
+        coalesce(to_char(access_reviewed_at,'YYYY-MM-DD'),''),
+        coalesce(to_char(concentration_assessed_at,'YYYY-MM-DD'),''),
+        coalesce(concentration_note,''), coalesce(classification_rationale,'')
+        FROM suppliers ORDER BY name;""")
+    rows = []
+    for line in out.splitlines():
+        parts = [x.strip() for x in line.split("|")]
+        if len(parts) < 10:
+            continue
+        rows.append({"name": parts[0], "criticality": parts[1], "risk_tier": parts[2], "services": parts[3],
+                     "sec_terms": parts[4] == "t", "access": parts[5] == "t", "reviewed": parts[6],
+                     "conc_at": parts[7], "conc": parts[8], "rationale": parts[9]})
+    return rows
+
+
+def chk_supplier_inventory():
+    rows = _supplier_rows()
+    missing = [r["name"] for r in rows if not r["services"]]
+    obs = {"suppliers": len(rows), "without_service_description": len(missing)}
+    if not rows:
+        return bad(obs, "the supplier register is empty, so no inventory is evidenced")
+    if missing:
+        return bad(obs, f"{len(missing)} supplier(s) do not say what they supply: {', '.join(missing[:4])}")
+    return ok(obs, f"{len(rows)} suppliers recorded, each with the service it provides")
+
+
+def chk_supplier_security_terms():
+    rows = _supplier_rows()
+    material = [r for r in rows if r["criticality"] in ("critical", "high")]
+    with_terms = [r for r in material if r["sec_terms"]]
+    obs = {"total": len(rows), "critical_or_high": len(material), "with_security_terms": len(with_terms)}
+    if not rows:
+        return bad(obs, "the supplier register is empty")
+    if len(with_terms) < len(material):
+        return bad(obs, f"{len(with_terms)} of {len(material)} critical/high suppliers carry a security-terms "
+                        "reference; the register holds no evidence that security requirements are in their agreements")
+    return ok(obs, f"all {len(material)} critical/high suppliers carry a security-terms reference")
+
+
+def chk_supplier_risk_classification():
+    rows = _supplier_rows()
+    unclassified = [r["name"] for r in rows if not r["risk_tier"] or not r["rationale"]]
+    obs = {"suppliers": len(rows), "unclassified": len(unclassified)}
+    if not rows:
+        return bad(obs, "the supplier register is empty, so nothing is classified")
+    if unclassified:
+        return bad(obs, f"{len(unclassified)} supplier(s) have no risk tier or no recorded rationale: "
+                        f"{', '.join(unclassified[:4])}")
+    return ok(obs, f"all {len(rows)} suppliers carry a risk tier with a recorded rationale")
+
+
+def chk_supplier_access_review():
+    rows = _supplier_rows()
+    with_access = [r for r in rows if r["access"]]
+    reviewed = [r for r in with_access if r["reviewed"]]
+    obs = {"with_access": len(with_access), "reviewed": len(reviewed)}
+    if not with_access:
+        return unknown("no supplier is recorded as having access to platform systems, so there is nothing to review")
+    if len(reviewed) < len(with_access):
+        return bad(obs, f"{len(reviewed)} of {len(with_access)} suppliers with system access have a recorded review")
+    return ok(obs, f"all {len(with_access)} suppliers with system access have a recorded access review")
+
+
+def chk_supplier_concentration():
+    rows = _supplier_rows()
+    critical = [r for r in rows if r["criticality"] == "critical"]
+    assessed = [r for r in critical if r["conc"] and r["conc_at"]]
+    obs = {"critical_suppliers": len(critical), "assessed": len(assessed)}
+    if not critical:
+        return bad(obs, "no critical supplier is recorded, so concentration risk cannot have been assessed")
+    if len(assessed) < len(critical):
+        return bad(obs, f"{len(assessed)} of {len(critical)} critical suppliers have a recorded concentration assessment")
+    return ok(obs, f"all {len(critical)} critical suppliers have a recorded concentration assessment")
+
 COLLECTORS = {
     "rls_forced": chk_rls_forced, "least_priv_db": chk_least_priv_db, "audit_log": chk_audit_log,
     "log_retention": chk_log_retention, "backup_offhost": chk_backup_offhost,
@@ -759,7 +841,13 @@ COLLECTORS = {
     "tpsp_management": chk_tpsp_management,
     "clock_synchronization": chk_clock_synchronization,
     "software_installation": chk_software_installation,
+    "supplier_inventory": chk_supplier_inventory,
+    "supplier_security_terms": chk_supplier_security_terms,
+    "supplier_risk_classification": chk_supplier_risk_classification,
+    "supplier_access_review": chk_supplier_access_review,
+    "supplier_concentration": chk_supplier_concentration,
 }
+
 
 def collect(check: str) -> dict:
     """Run one collector, degrading an unavailable dependency to not_tested instead of raising.
@@ -903,12 +991,12 @@ CATALOG = [
     ("nis2", 'Art.21.2.c.4', 'A disaster recovery plan is documented', 'continuity', None, 'high', 'Requires a DR plan document; not versioned here.'),
     ("nis2", 'Art.21.2.c.5', 'Recovery time and recovery point objectives are defined and tested', 'continuity', None, 'high', 'Requires declared RTO and RPO with a test record; not documented.'),
     ("nis2", 'Art.21.2.c.6', 'Crisis management roles are defined', 'continuity', None, 'medium', 'Requires crisis roles; not recorded.'),
-    ("nis2", 'Art.21.2.d.1', 'A supplier and service provider inventory is maintained', 'supply_chain', None, 'high', 'Requires a supplier register; not held here.'),
-    ("nis2", 'Art.21.2.d.2', 'Security requirements are included in supplier agreements', 'supply_chain', None, 'high', 'Requires contractual terms; not evidenced.'),
-    ("nis2", 'Art.21.2.d.3', 'Suppliers are classified by risk', 'supply_chain', None, 'medium', 'Requires a risk classification per supplier; not held.'),
+    ("nis2", 'Art.21.2.d.1', 'A supplier and service provider inventory is maintained', 'supply_chain', 'supplier_inventory', 'high', 'The supplier register (m097) lists every provider and what it supplies.'),
+    ("nis2", 'Art.21.2.d.2', 'Security requirements are included in supplier agreements', 'supply_chain', 'supplier_security_terms', 'high', 'Measured from the register: every critical/high supplier must carry a security-terms reference.'),
+    ("nis2", 'Art.21.2.d.3', 'Suppliers are classified by risk', 'supply_chain', 'supplier_risk_classification', 'medium', 'Measured from the register: every supplier needs a risk tier and a recorded rationale.'),
     ("nis2", 'Art.21.2.d.4', 'Vulnerabilities in supplied software components are tracked', 'supply_chain', None, 'high', 'Dependency advisories exist in scanner data, but no control ties them to a supplier obligation.'),
-    ("nis2", 'Art.21.2.d.5', 'Supplier access to systems is controlled and reviewed', 'supply_chain', None, 'high', 'Requires supplier access records; not held.'),
-    ("nis2", 'Art.21.2.d.6', 'Concentration risk across suppliers is assessed', 'supply_chain', None, 'medium', 'Requires a concentration assessment; not performed.'),
+    ("nis2", 'Art.21.2.d.5', 'Supplier access to systems is controlled and reviewed', 'supply_chain', 'supplier_access_review', 'high', 'Measured from the register: every supplier with system access needs a recorded review.'),
+    ("nis2", 'Art.21.2.d.6', 'Concentration risk across suppliers is assessed', 'supply_chain', 'supplier_concentration', 'medium', 'Measured from the register: every critical supplier needs a recorded concentration assessment.'),
     ("nis2", 'Art.21.2.e.1', 'A secure development lifecycle is defined', 'development', None, 'high', 'Requires an SDLC standard; not documented.'),
     ("nis2", 'Art.21.2.e.2', 'A vulnerability handling process is defined', 'development', None, 'high', 'Requires a documented handling process; not held.'),
     ("nis2", 'Art.21.2.e.3', 'A vulnerability disclosure contact is published', 'development', None, 'medium', 'Requires a published disclosure route; not published.'),
