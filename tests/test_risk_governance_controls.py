@@ -511,3 +511,42 @@ def test_withdrawn_images_cannot_be_started_and_the_resolver_refuses_unproven_cl
     assert "ALLOWED_TRANSITIONS" in resolver, "resolver flips status without honouring the lifecycle"
     services = (repo / "scripts/ops/docker_services.sh").read_text()
     assert "minio/minio@sha256" not in services, "docker_services.sh can still start the withdrawn MinIO image"
+
+
+def test_sdlc_must_be_backed_by_the_gates_it_claims():
+    mod = load()
+    assert mod.chk_sdlc_documented("0|0|0")["verdict"] == "fail"
+    thin = mod.chk_sdlc_documented("1|5|5")
+    assert thin["verdict"] == "fail" and "missing" in thin["detail"]
+    unenforced = mod.chk_sdlc_documented("1|7|4")
+    assert unenforced["verdict"] == "fail" and "describes more than is enforced" in unenforced["detail"]
+    assert mod.chk_sdlc_documented("1|7|5")["verdict"] == "pass"
+
+
+def test_a_disclosure_contact_swallowed_by_the_spa_is_not_a_contact():
+    """The app host answered 200 with index.html for security.txt, which looked like a published contact."""
+    mod = load()
+    html = mod.chk_disclosure_contact("200|text/html; charset=utf-8|1|1|1")
+    assert html["verdict"] == "fail" and "SPA catch-all" in html["detail"]
+    assert mod.chk_disclosure_contact("404|text/plain|1|1|0")["verdict"] == "fail"
+    assert mod.chk_disclosure_contact("200|application/json|1|1|0")["verdict"] == "fail"
+    assert mod.chk_disclosure_contact("200|text/plain|1|0|0")["verdict"] == "fail"
+    assert mod.chk_disclosure_contact("200|text/plain; charset=utf-8|1|1|0")["verdict"] == "pass"
+
+
+def test_a_stale_or_empty_sbom_fails():
+    mod = load()
+    assert mod.chk_sbom_inventory("0|0|0|abc")["verdict"] == "fail"
+    assert mod.chk_sbom_inventory("1|0|0|abc")["verdict"] == "fail"
+    stale = mod.chk_sbom_inventory("1|40|500|abc")
+    assert stale["verdict"] == "fail" and "superseded" in stale["detail"]
+    assert mod.chk_sbom_inventory("1|0|3142|abc1234")["verdict"] == "pass"
+
+
+def test_deadlines_need_a_policy_and_are_measured_against_it():
+    mod = load()
+    unset = mod.chk_remediation_deadlines("0|0|0|100|0|0")
+    assert unset["verdict"] == "fail" and "nobody can be measured" in unset["detail"]
+    assert mod.chk_remediation_deadlines("24|72|168|100|2|0")["verdict"] == "fail"
+    assert mod.chk_remediation_deadlines("24|72|168|100|0|3")["verdict"] == "fail"
+    assert mod.chk_remediation_deadlines("24|72|168|100|0|0")["verdict"] == "pass"

@@ -84,6 +84,13 @@ server {
 server {
     server_name api.globaldigitalsecurity.io;
 
+    # RFC 9116 vulnerability disclosure contact. Served as a literal so it cannot be swallowed by the
+    # SPA catch-all, which answered 200 with index.html for this path and looked like a published file.
+    location = /.well-known/security.txt {
+        default_type text/plain;
+        return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
+    }
+
     # Server-sent events for direct API clients (same reasoning as the app host above).
     location /stream/ {
         proxy_pass http://127.0.0.1:8000;
@@ -121,6 +128,13 @@ server {
 server {
     server_name www.globaldigitalsecurity.io globaldigitalsecurity.io;
 
+    # RFC 9116 vulnerability disclosure contact. Served as a literal so it cannot be swallowed by the
+    # SPA catch-all, which answered 200 with index.html for this path and looked like a published file.
+    location = /.well-known/security.txt {
+        default_type text/plain;
+        return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
+    }
+
     location / {
         return 200 "GDS OS — Global Digital Security. Full platform coming soon. Contact: president@globaldigitalstreams.com";
         add_header Content-Type text/plain;
@@ -140,6 +154,13 @@ server {
     }
     listen 80;
     server_name app.globaldigitalsecurity.io;
+
+    # RFC 9116 vulnerability disclosure contact. Served as a literal so it cannot be swallowed by the
+    # SPA catch-all, which answered 200 with index.html for this path and looked like a published file.
+    location = /.well-known/security.txt {
+        default_type text/plain;
+        return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
+    }
     return 404;
 }
 

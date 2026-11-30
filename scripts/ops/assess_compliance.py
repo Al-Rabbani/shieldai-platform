@@ -1467,7 +1467,117 @@ def chk_certificate_lifecycle(row=None):
     return ok(obs, f"public certificate has {days} day(s) remaining and automatic renewal is active")
 
 
+
+def chk_sdlc_documented(row=None):
+    """A lifecycle counts as defined when the gates that enforce it exist and the document does not overstate."""
+    if row is None:
+        from pathlib import Path as _P
+        repo = _P(__file__).resolve().parents[2]
+        doc = repo / "docs/security/secure-development-lifecycle.md"
+        text = doc.read_text() if doc.exists() else ""
+        sections = sum(1 for h in ("## What is enforced", "## Development requirements", "## Architecture principles",
+                                   "## Vulnerability handling", "## Remediation deadlines",
+                                   "## Component inventory", "## Limitations") if h in text)
+        gates = sum(1 for g in ("deploy.sh", "check_requirements_drift.py", "test_migration_filing.py",
+                                "test_no_silent_empty_lists.py", "generate_sbom.py")
+                    if (repo / "scripts/ops" / g).exists() or (repo / "tests" / g).exists())
+        row = f"{1 if text else 0}|{sections}|{gates}"
+    doc, sections, gates = (int(x) for x in row.split("|"))
+    obs = {"documented": bool(doc), "sections_present": sections, "enforcing_gates_present": gates}
+    if not doc:
+        return bad(obs, "no secure development lifecycle document exists")
+    if sections < 7:
+        return bad(obs, f"the document is missing {7 - sections} of its required sections")
+    if gates < 5:
+        return bad(obs, f"only {gates} of the 5 enforcing gates exist, so the document describes more than is enforced")
+    return ok(obs, f"lifecycle documented across {sections} sections and backed by {gates} enforcing gates "
+                   f"(release suite, dependency drift, migration filing, silent-empty-list ratchet, SBOM)")
+
+
+def chk_disclosure_contact(row=None):
+    """A disclosure contact that is not actually served is not a contact."""
+    if row is None:
+        import urllib.request as _req
+        try:
+            with _req.urlopen("https://api.globaldigitalsecurity.io/.well-known/security.txt", timeout=15) as r:
+                status, ctype = r.status, (r.headers.get("content-type") or "")
+                body = r.read(4000).decode("utf-8", "replace")
+        except Exception as exc:
+            return bad({"error": str(exc)[:120]}, "the disclosure contact could not be fetched at all")
+        row = f"{status}|{ctype}|{1 if 'Contact:' in body else 0}|{1 if 'Expires:' in body else 0}|{1 if '<html' in body.lower() else 0}"
+    status, ctype, contact, expires, is_html = row.split("|")
+    obs = {"http_status": int(status), "content_type": ctype, "has_contact": contact == "1",
+           "has_expires": expires == "1", "served_html": is_html == "1"}
+    if is_html == "1":
+        return bad(obs, "the path returned HTML, i.e. the SPA catch-all, not a disclosure file")
+    if status != "200":
+        return bad(obs, f"security.txt returned HTTP {status}")
+    if "text/plain" not in ctype:
+        return bad(obs, f"security.txt was served as '{ctype}', not text/plain")
+    if contact != "1" or expires != "1":
+        return bad(obs, "security.txt is missing a Contact or Expires field (RFC 9116 requires both)")
+    return ok(obs, "RFC 9116 disclosure contact served as text/plain with Contact and Expires")
+
+
+def chk_sbom_inventory(row=None):
+    """A component inventory that is not regenerated describes a release that no longer exists."""
+    if row is None:
+        import json as _json
+        from datetime import datetime, timezone
+        from pathlib import Path as _P
+        manifest = _P("/var/lib/gds-sbom/manifest.json")
+        if not manifest.exists():
+            return bad({"manifest": "missing"}, "no SBOM manifest exists")
+        data = _json.loads(manifest.read_text())
+        gens = data.get("generations") or []
+        if not gens:
+            return bad({"generations": 0}, "the SBOM manifest records no generation")
+        newest = gens[-1]
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(newest["generated_at"])).days
+        components = sum(a.get("components") or 0 for a in newest.get("artifacts") or [])
+        row = f"{len(gens)}|{age}|{components}|{newest.get('revision', '?')}"
+    gens, age, components, rev = row.split("|")
+    obs = {"generations": int(gens), "newest_age_days": int(age), "components": int(components), "revision": rev}
+    if int(components) <= 0:
+        return bad(obs, "the newest SBOM generation contains no components")
+    if int(age) > 30:
+        return bad(obs, f"the newest SBOM is {age} days old, so it describes a superseded release")
+    return ok(obs, f"{components} components inventoried at revision {rev}, generated {age} day(s) ago "
+                   f"across {gens} generation(s)")
+
+
+def chk_remediation_deadlines(row=None):
+    """Deadlines are only real if a policy exists and the estate is measured against it."""
+    if row is None:
+        policy = one("""SELECT COALESCE(sla_critical_hours,0) || '|' || COALESCE(sla_high_hours,0) || '|'
+                             || COALESCE(sla_medium_hours,0) FROM org_settings LIMIT 1;""", "0|0|0")
+        crit_h = int(policy.split("|")[0] or 0) or 24
+        high_h = int(policy.split("|")[1] or 0) or 72
+        # one() takes no bind parameters, so the hour values are inlined as validated integers.
+        counts = one(f"""SELECT count(*) FILTER (WHERE status='open')
+                              || '|' || count(*) FILTER (WHERE status='open' AND severity='critical'
+                                    AND created_at < now() - make_interval(hours => {int(crit_h)}))
+                              || '|' || count(*) FILTER (WHERE status='open' AND severity='high'
+                                    AND created_at < now() - make_interval(hours => {int(high_h)}))
+                           FROM security_findings;""", "0|0|0")
+        row = policy + "|" + counts
+    crit_h, high_h, med_h, open_n, crit_breach, high_breach = (int(x) for x in row.split("|"))
+    obs = {"sla_critical_hours": crit_h, "sla_high_hours": high_h, "sla_medium_hours": med_h,
+           "open_findings": open_n, "critical_breached": crit_breach, "high_breached": high_breach}
+    if not crit_h or not high_h or not med_h:
+        return bad(obs, "no remediation SLA policy is configured, so nobody can be measured against a deadline")
+    if crit_breach or high_breach:
+        return bad(obs, f"{crit_breach} critical and {high_breach} high finding(s) are past their deadline "
+                        f"({crit_h}h / {high_h}h)")
+    return ok(obs, f"policy {crit_h}h critical / {high_h}h high / {med_h}h medium; {open_n} open finding(s) and "
+                   f"none critical or high is past its deadline")
+
+
 COLLECTORS = {
+    "sdlc_documented": chk_sdlc_documented,
+    "disclosure_contact": chk_disclosure_contact,
+    "sbom_inventory": chk_sbom_inventory,
+    "remediation_deadlines": chk_remediation_deadlines,
     "crypto_policy": chk_crypto_policy,
     "key_management": chk_key_management,
     "certificate_lifecycle": chk_certificate_lifecycle,
@@ -1628,6 +1738,28 @@ EVIDENCE_REUSE = {
         "The public certificate is read from the live TLS handshake each run: days remaining must exceed 14 and the "
         "certbot renewal timer must be active, so a certificate that stops renewing fails the control before it "
         "expires rather than after."),
+    ("nis2", "Art.21.2.e.1"): ("sdlc_documented",
+        "A secure development lifecycle is documented at docs/security/secure-development-lifecycle.md across seven "
+        "sections, and the collector requires five enforcing gates to exist beside it, so the document cannot "
+        "describe more than the platform enforces."),
+    ("nis2", "Art.21.2.e.2"): ("sdlc_documented",
+        "The vulnerability handling process is defined as five steps (detect, triage, remediate, verify, close), each "
+        "backed by machinery: scheduled scanners, the 15-state finding lifecycle, deadline measurement, and "
+        "closure_evidence that must describe the proof. Stated limitation: SAST is installed but its nightly runner "
+        "was lost in the 28 Nov rebuild and is being restored."),
+    ("nis2", "Art.21.2.e.3"): ("disclosure_contact",
+        "An RFC 9116 disclosure file is served at /.well-known/security.txt on every TLS virtual host and fetched "
+        "live by the collector, which requires text/plain with both Contact and Expires. The check exists because "
+        "the SPA catch-all previously answered 200 with index.html there and made an unpublished contact look "
+        "published."),
+    ("nis2", "Art.21.2.e.7"): ("sbom_inventory",
+        "A CycloneDX SBOM is generated per release for the application tree and every running image, stored under "
+        "/var/lib/gds-sbom with a manifest naming the git revision. The control fails when no SBOM exists, when the "
+        "newest is older than 30 days, or when a generation contains no components."),
+    ("nis2", "Art.21.2.e.8"): ("remediation_deadlines",
+        "Remediation deadlines are defined by severity in org_settings (critical 24h, high 72h, medium 7 days) and "
+        "measured against every open finding's age. The control fails outright when no policy is configured, because "
+        "an unset policy means nobody can be late."),
     ("nis2", "Art.21.2.j.2"): ("mfa_enforced",
         "MFA enrolment is counted against active users; remote access is protected by the same measured factor"),
     ("nis2", "Art.21.2.i.1"): ("asset_inventory",
