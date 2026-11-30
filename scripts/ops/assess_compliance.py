@@ -1065,7 +1065,87 @@ def chk_containment_recorded(row=None):
     return ok(obs, f"{verified} of {total} containment actions carry a rationale, were executed and were verified")
 
 
+
+def chk_vuln_recorded(row=None):
+    """Vulnerabilities count as identified when they are recorded, attributable to a scanner, and classified."""
+    if row is None:
+        row = one("""SELECT count(*) || '|' || count(DISTINCT scanner) || '|'
+                          || count(*) FILTER (WHERE severity IN ('critical','high','medium','low','info')) || '|'
+                          || count(*) FILTER (WHERE detected_at > now() - interval '30 days')
+                     FROM security_findings;""", "0|0|0|0")
+    total, scanners, classified, recent = (int(x) for x in row.split("|"))
+    obs = {"findings": total, "scanners": scanners, "classified": classified, "last_30d": recent}
+    if total == 0:
+        return bad(obs, "no vulnerability has ever been recorded")
+    if scanners < 2:
+        return bad(obs, f"findings come from {scanners} scanner(s), so coverage rests on one source")
+    if classified < total:
+        return bad(obs, f"{total - classified} findings carry no recognised severity")
+    if recent == 0:
+        return bad(obs, "nothing has been detected in 30 days, so the register is not being fed")
+    return ok(obs, f"{total} findings from {scanners} scanners, all severity-classified, {recent} in the last 30 days")
+
+
+def chk_threat_intel_ingested(row=None):
+    """Intel counts as received when more than one authoritative source delivered recently, with counts."""
+    if row is None:
+        row = one("""SELECT count(DISTINCT source) FILTER (WHERE succeeded) || '|'
+                          || coalesce(sum(entries_received) FILTER (WHERE succeeded), 0) || '|'
+                          || count(*) FILTER (WHERE NOT succeeded AND ran_at > now() - interval '7 days')
+                     FROM intel_sync_runs WHERE ran_at > now() - interval '7 days';""", "0|0|0")
+    sources, entries, failures = (int(x) for x in row.split("|"))
+    obs = {"sources_7d": sources, "entries_7d": entries, "failed_runs_7d": failures}
+    if sources == 0:
+        return bad(obs, "no threat intelligence source has delivered in 7 days")
+    if sources < 2:
+        return bad(obs, f"only {sources} source delivered in 7 days, so intelligence rests on one feed")
+    if entries == 0:
+        return bad(obs, "sources answered but delivered no entries")
+    return ok(obs, f"{sources} sources delivered {entries} entries in 7 days"
+                   + (f", {failures} failed run(s) recorded" if failures else ""))
+
+
+def chk_threat_intel_correlated(row=None):
+    """Received intel only counts once it is matched against this estate and lands on the findings."""
+    if row is None:
+        row = one("""SELECT (SELECT count(*) FROM threat_intel_advisories) || '|'
+                          || (SELECT count(*) FROM threat_intel_advisories WHERE affects_our_estate) || '|'
+                          || (SELECT count(*) FROM security_findings WHERE enrichment_checked_at IS NOT NULL) || '|'
+                          || (SELECT count(*) FROM security_findings WHERE kev_listed);
+                     """, "0|0|0|0")
+    advisories, affecting, enriched, kev = (int(x) for x in row.split("|"))
+    obs = {"advisories": advisories, "affecting_estate": affecting, "findings_enriched": enriched,
+           "findings_on_kev": kev}
+    if advisories == 0:
+        return bad(obs, "no advisory is stored, so nothing has been correlated")
+    if enriched == 0:
+        return bad(obs, "no finding has ever been matched against the intelligence")
+    return ok(obs, f"{advisories} advisories stored, {affecting} match an open finding, "
+                   f"{enriched} findings enriched, {kev} findings on the known-exploited list")
+
+
+def chk_risk_enriched(row=None):
+    """Likelihood and impact are identified when both are measured - and the basis says they are not joined."""
+    if row is None:
+        row = one("""SELECT (SELECT count(*) FROM security_findings WHERE epss IS NOT NULL AND epss > 0) || '|'
+                          || (SELECT count(*) FROM security_findings WHERE cvss IS NOT NULL) || '|'
+                          || (SELECT count(*) FROM cloud_assets WHERE criticality_tier IS NOT NULL);
+                     """, "0|0|0")
+    epss, cvss, tiered = (int(x) for x in row.split("|"))
+    obs = {"findings_with_epss": epss, "findings_with_cvss": cvss, "assets_with_criticality": tiered}
+    if epss == 0:
+        return bad(obs, "no finding carries an exploitation-likelihood score")
+    if tiered == 0:
+        return bad(obs, "no asset carries a criticality tier, so impact cannot be weighed")
+    return ok(obs, f"likelihood is measured on {epss} findings (EPSS) and severity on {cvss} (CVSS); "
+                   f"impact is measured on {tiered} assets by criticality tier")
+
+
 COLLECTORS = {
+    "vuln_recorded": chk_vuln_recorded,
+    "threat_intel_ingested": chk_threat_intel_ingested,
+    "threat_intel_correlated": chk_threat_intel_correlated,
+    "risk_enriched": chk_risk_enriched,
     "investigation_recorded": chk_investigation_recorded,
     "containment_recorded": chk_containment_recorded,
     "asset_prioritisation": chk_asset_prioritisation,

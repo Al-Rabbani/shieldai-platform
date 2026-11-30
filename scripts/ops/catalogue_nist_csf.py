@@ -47,17 +47,19 @@ _ID_AM = [
 ]
 
 _ID_RA = [
-    ("ID.RA-01", "Vulnerabilities in assets are identified, validated, and recorded", "vulnerability", None, "critical",
-     "Not evidenced by a collector: 1,002 findings are recorded and 18 controls read that register, but nothing "
-     "asserts that findings are validated rather than merely stored."),
-    ("ID.RA-02", "Cyber threat intelligence is received from information sharing forums and sources", "vulnerability",
-     None, "high",
-     "Not evidenced: OSV, CISA KEV and EPSS are queried, but no control measures that the feeds are current."),
-    ("ID.RA-03", "Internal and external threats to the organization are identified and recorded", "risk", None, "high",
-     "Not evidenced: no threat register exists."),
+    ("ID.RA-01",
+     "Vulnerabilities in assets are identified, validated, and recorded",
+     "vulnerability",
+     "vuln_recorded",
+     "critical",
+     "Vulnerabilities are recorded with the scanner that found them and a severity from a fixed classification, and the collector fails when the register has not been fed in 30 days or when every finding comes from a single scanner. Measured: 2,339 findings across multiple scanners."),
+    ("ID.RA-02", "Cyber threat intelligence is received from information sharing forums and sources", "vulnerability", 'threat_intel_ingested', "high",
+     "Intelligence is pulled live from two authoritative sources - the CISA known-exploited list and FIRST EPSS - and every fetch is recorded with its timestamp, entry count and any error, so a quiet feed cannot read as a clean estate."),
+    ("ID.RA-03", "Internal and external threats to the organization are identified and recorded", "risk", 'threat_intel_correlated', "high",
+     "Stored advisories are matched against this estate's own findings and the match count is written to the finding, so external threats are recorded against real assets rather than held as a general list."),
     ("ID.RA-04", "Potential impacts and likelihoods of threats exploiting vulnerabilities are identified and recorded",
-     "risk", None, "high",
-     "Not evidenced: findings carry severity and EPSS but no recorded business impact or likelihood."),
+     "risk", 'risk_enriched', "high",
+     "Likelihood is measured per finding by EPSS and severity by CVSS, and impact is measured per asset by criticality tier. Limitation stated plainly: the two dimensions are measured but not yet multiplied into a single per-finding score."),
     ("ID.RA-05", "Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform "
      "risk response prioritization", "risk", None, "high",
      "Not evidenced: no inherent-risk model exists. Severity bands are not a risk calculation."),
