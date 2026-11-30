@@ -3195,10 +3195,11 @@ def chk_information_deletion(row=None):
                    coalesce((SELECT overdue_before || '|' || rows_deleted || '|' ||
                                     jsonb_array_length(errors) || '|' || status || '|' ||
                                     (extract(epoch FROM (now() - ran_at)) / 3600)::int
-                               FROM retention_runs WHERE tenant_id = {q(TENANT)}
+                               FROM retention_runs WHERE tenant_id = {q(TENANT)} AND NOT dry_run
                               ORDER BY ran_at DESC LIMIT 1), '-1|-1|-1|none|-1') || '|' ||
                    (SELECT coalesce(sum(rows_deleted), 0) FROM retention_runs
-                     WHERE tenant_id = {q(TENANT)} AND ran_at > now() - interval '30 days')
+                     WHERE tenant_id = {q(TENANT)} AND NOT dry_run
+                       AND ran_at > now() - interval '30 days')
             """, "0|0|0|-1|-1|-1|-1|none|-1")
     parts = (row.split("|") + ["0"] * 9)[:9]
     rules = int(float(parts[0]))

@@ -83,3 +83,11 @@ def test_the_audit_trail_is_declared_rather_than_exempted():
     audit = re.search(r"'audit_events',\s*'created_at',\s*(\d+)", seed)
     assert audit, "audit_events has no declared window"
     assert int(audit.group(1)) >= 365, "an evidence window shorter than a year cannot cover an audit cycle"
+
+def test_a_dry_run_cannot_overwrite_the_evidence_of_enforcement():
+    """A manual --dry-run counts rows and deletes none, so if the collector read it the control would fail with a
+    misleading reason (or, worse, pass on numbers nothing enforced). Only real runs count as evidence."""
+    src = (ROOT / "scripts/ops/assess_compliance.py").read_text()
+    start = src.index("def chk_information_deletion")
+    body = src[start:start + 4000]
+    assert body.count("AND NOT dry_run") == 2, "the collector must exclude dry runs from both the last run and the total"
