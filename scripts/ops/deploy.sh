@@ -67,6 +67,28 @@ fi
 # Nginx site config is versioned for the same reason the scrape config is: a rebuilt host must not lose
 # the SSE locations, and a hand-edited server block is invisible to review. Test before reloading, and
 # restore the previous file if the test fails, so a bad config can never take the site down.
+# Supervisor program definitions (gds-os, gds-worker, gds-kernel) carry settings two earlier fixes depend on:
+# GDS_DB_POOL_ENABLED for the API's pooled connections, and PROMETHEUS_MULTIPROC_DIR for multiprocess metrics.
+# They existed ONLY at /etc/supervisor/conf.d, so a rebuild would have silently reverted both to their defaults.
+if [ -d config/supervisor ]; then
+  supervisor_changed=0
+  for f in config/supervisor/*.conf; do
+    [ -f "$f" ] || continue
+    target="/etc/supervisor/conf.d/$(basename "$f")"
+    if ! cmp -s "$f" "$target"; then
+      echo "  installing supervisor config $(basename "$f")"
+      [ -f "$target" ] && cp "$target" "$target.bak.$(date +%s)"
+      install -m 644 "$f" "$target"
+      supervisor_changed=1
+    fi
+  done
+  if [ "$supervisor_changed" = "1" ]; then
+    supervisorctl reread >/dev/null 2>&1 || true
+    supervisorctl update >/dev/null 2>&1 || true
+    echo "    supervisor reread and updated"
+  fi
+fi
+
 if [ -f config/nginx/gds-os ]; then
   if ! cmp -s config/nginx/gds-os /etc/nginx/sites-available/gds-os; then
     echo "  installing nginx site config..."

@@ -369,3 +369,53 @@ def test_protected_assertions_pass():
     r = mod.chk_identity_assertions("1|112|0|112|52")
     assert r["verdict"] == "pass"
     assert r["observed"]["cookie_secure"] is True
+
+
+def test_capacity_fails_when_load_exceeds_cores():
+    mod = load()
+    r = mod.chk_capacity_headroom("4|8.5|50|40|30|100")
+    assert r["verdict"] == "fail"
+    assert "queueing" in r["detail"]
+
+
+def test_capacity_fails_on_low_memory_disk_or_connections():
+    mod = load()
+    assert mod.chk_capacity_headroom("4|0.5|5|40|30|100")["verdict"] == "fail"
+    assert mod.chk_capacity_headroom("4|0.5|50|10|30|100")["verdict"] == "fail"
+    assert mod.chk_capacity_headroom("4|0.5|50|40|90|100")["verdict"] == "fail"
+
+
+def test_capacity_passes_with_headroom():
+    mod = load()
+    r = mod.chk_capacity_headroom("4|0.5|50|40|30|100")
+    assert r["verdict"] == "pass"
+
+
+def test_config_management_requires_versioning_install_and_drift_gate():
+    mod = load()
+    assert mod.chk_config_managed("0|0|0")["verdict"] == "fail"
+    assert mod.chk_config_managed("20|2|0")["verdict"] == "fail"
+    assert mod.chk_config_managed("20|3|0")["verdict"] == "fail"
+    assert mod.chk_config_managed("20|3|1")["verdict"] == "pass"
+
+
+def test_tests_that_the_release_never_runs_do_not_count():
+    """A test suite the deploy does not execute cannot block a bad release."""
+    mod = load()
+    assert mod.chk_release_testing("0|1")["verdict"] == "fail"
+    r = mod.chk_release_testing("500|0")
+    assert r["verdict"] == "fail"
+    assert "does not run them" in r["detail"]
+    assert mod.chk_release_testing("500|1")["verdict"] == "pass"
+
+
+def test_supervisor_definitions_are_versioned_and_installed():
+    """They carried the pooling and multiprocess-metrics settings and existed only on one disk."""
+    from pathlib import Path as _P
+    repo = _P(__file__).resolve().parents[1]
+    confs = sorted((repo / "config/supervisor").glob("*.conf"))
+    names = {c.name for c in confs}
+    assert {"gds-os.conf", "gds-worker.conf", "gds-kernel.conf"} <= names, f"missing supervisor configs: {names}"
+    deploy = (repo / "scripts/ops/deploy.sh").read_text()
+    assert "config/supervisor" in deploy, "the release no longer installs supervisor config from the repository"
+    assert "supervisorctl reread" in deploy, "installing supervisor config without a reread changes nothing"

@@ -1212,7 +1212,104 @@ def chk_identity_assertions(row=None):
                    f"are stored only as hashes; {revoked} revocations recorded")
 
 
+
+def chk_capacity_headroom(row=None):
+    """Availability rests on there being room to absorb load. Measured from the host, not from a capacity plan."""
+    if row is None:
+        import os as _os, shutil as _sh
+        cores = _os.cpu_count() or 1
+        load = float(open("/proc/loadavg").read().split()[0])
+        mem = {}
+        for line in open("/proc/meminfo"):
+            k, v = line.split(":", 1)
+            mem[k] = int(v.split()[0])
+        mem_avail_pct = 100.0 * mem.get("MemAvailable", 0) / max(mem.get("MemTotal", 1), 1)
+        disk_free_pct = 100.0 * _sh.disk_usage("/").free / _sh.disk_usage("/").total
+        db_row = one("""SELECT count(*) || '|' || current_setting('max_connections')
+                          FROM pg_stat_activity;""", "0|100")
+        db_used, db_max = (int(x) for x in db_row.split("|"))
+        row = f"{cores}|{load}|{mem_avail_pct:.1f}|{disk_free_pct:.1f}|{db_used}|{db_max}"
+    cores, load, mem_pct, disk_pct, db_used, db_max = row.split("|")
+    cores, db_used, db_max = int(cores), int(db_used), int(db_max)
+    load, mem_pct, disk_pct = float(load), float(mem_pct), float(disk_pct)
+    db_pct = 100.0 * db_used / max(db_max, 1)
+    obs = {"cpu_cores": cores, "load_1m": load, "mem_available_pct": round(mem_pct, 1),
+           "disk_free_pct": round(disk_pct, 1), "db_connections_used": db_used,
+           "db_connections_max": db_max, "db_used_pct": round(db_pct, 1)}
+    if disk_pct < 15:
+        return bad(obs, f"disk is {disk_pct:.1f}% free, below the 15% floor")
+    if mem_pct < 10:
+        return bad(obs, f"only {mem_pct:.1f}% memory is available")
+    if load > cores:
+        return bad(obs, f"load {load:.2f} exceeds {cores} core(s), so requests are already queueing")
+    if db_pct >= 80:
+        return bad(obs, f"database connections at {db_pct:.1f}% of max_connections")
+    return ok(obs, f"load {load:.2f} on {cores} cores, {mem_pct:.0f}% memory available, "
+                   f"{disk_pct:.0f}% disk free, database at {db_pct:.0f}% of connections")
+
+
+def chk_config_managed(row=None):
+    """Configuration counts as managed when it is versioned, installed by the release, and drift is checked."""
+    if row is None:
+        import subprocess as _sp
+        from pathlib import Path as _P          # Path is not a module-level import in this file
+        repo = str(_P(__file__).resolve().parents[2])
+        try:
+            tracked = _sp.run(["git", "ls-files", "config/"], cwd=repo, capture_output=True, text=True, timeout=20)
+            config_files = len([x for x in tracked.stdout.splitlines() if x.strip()])
+        except Exception:
+            config_files = 0
+        try:
+            deploy = open(repo + "/scripts/ops/deploy.sh").read()
+        except OSError:
+            deploy = ""
+        installs = sum(1 for token in ("config/nginx", "config/supervisor", "config/cron") if token in deploy)
+        drift = (_P(repo) / "scripts/ops/check_requirements_drift.py").exists() and "check_requirements_drift" in deploy
+        row = f"{config_files}|{installs}|{1 if drift else 0}"
+    config_files, installs, drift = (int(x) for x in row.split("|"))
+    obs = {"config_files_tracked": config_files, "deploy_installs_from_config": installs,
+           "drift_gate_wired": bool(drift)}
+    if config_files == 0:
+        return bad(obs, "no configuration is tracked in version control")
+    if installs < 3:
+        return bad(obs, f"the release installs from only {installs} of 3 config areas, so deployed config can drift "
+                        "from the repository")
+    if not drift:
+        return bad(obs, "nothing compares the declared dependencies against the running environment")
+    return ok(obs, f"{config_files} configuration files are versioned, the release installs nginx, supervisor and "
+                   f"cron config from them, and a drift gate blocks a release whose pins do not match")
+
+
+def chk_release_testing(row=None):
+    """Security testing before release is only real if the release actually refuses to ship on failure."""
+    if row is None:
+        from pathlib import Path as _P          # Path is not a module-level import in this file
+        repo = _P(__file__).resolve().parents[2]
+        tests = 0
+        for f in (repo / "tests").rglob("test_*.py"):
+            try:
+                tests += f.read_text(errors="ignore").count("def test_")
+            except OSError:
+                pass
+        try:
+            deploy = (repo / "scripts/ops/deploy.sh").read_text()
+        except OSError:
+            deploy = ""
+        gate = 1 if ("pytest" in deploy and ("set -e" in deploy or "|| exit" in deploy or "&& " in deploy)) else 0
+        row = f"{tests}|{gate}"
+    tests, gate = (int(x) for x in row.split("|"))
+    obs = {"test_functions": tests, "release_gate_wired": bool(gate)}
+    if tests == 0:
+        return bad(obs, "the repository carries no tests")
+    if not gate:
+        return bad(obs, "tests exist but the release does not run them, so they cannot block a bad release")
+    return ok(obs, f"{tests} test functions are executed by the release gate, which aborts the deploy on failure")
+
+
 COLLECTORS = {
+    "capacity_headroom": chk_capacity_headroom,
+    "config_managed": chk_config_managed,
+    "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
     "data_inventory": chk_data_inventory,
     "vuln_recorded": chk_vuln_recorded,

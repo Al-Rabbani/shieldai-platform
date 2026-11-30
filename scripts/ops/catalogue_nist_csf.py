@@ -128,9 +128,12 @@ _PR_DS = [
 ]
 
 _PR_PS = [
-    ("PR.PS-01", "Configuration management practices are established and applied", "config", None, "high",
-     "Not evidenced: no configuration baseline is recorded, so drift cannot be detected. Deploys are gated, which is "
-     "a change control, not a configuration baseline."),
+    ("PR.PS-01",
+     "Configuration management practices are established and applied",
+     "config",
+     "config_managed",
+     "high",
+     "Configuration management is practised, not documented: nginx, supervisor and cron configuration are versioned in the repository and installed from it by every release, and a dependency drift gate blocks a release whose pinned packages do not match the running environment."),
     ("PR.PS-02", "Software is maintained, replaced, and removed commensurate with risk", "vulnerability",
      "patch_currency", "critical",
      "Measures pending package updates from the host's own package state, including how many are security updates."),
@@ -157,8 +160,12 @@ _PR_IR = [
      "continuity", "backup_offhost", "high",
      "A recent encrypted copy held at a second provider is an isolated copy, so recovery does not depend on the host "
      "surviving."),
-    ("PR.IR-04", "Adequate resource capacity to ensure availability is maintained", "operations", None, "medium",
-     "Not evidenced: capacity is watched by hand and by Prometheus, but no control asserts a threshold or a response."),
+    ("PR.IR-04",
+     "Adequate resource capacity to ensure availability is maintained",
+     "operations",
+     "capacity_headroom",
+     "medium",
+     "Headroom is measured on the host each run: load average against core count, available memory, free disk and database connections against max_connections. The collector fails when disk drops below 15% free, memory below 10% available, load exceeds the core count, or connections pass 80% of the limit."),
 ]
 
 _DE_CM = [
