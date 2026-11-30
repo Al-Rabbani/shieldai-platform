@@ -2193,18 +2193,22 @@ def chk_configuration_standard(row=None):
     import json as _json
     from pathlib import Path as _P          # Path is not a module-level import in this file
 
+    # ALL FOUR values arrive in one row, so a caller that injects a row never touches the database. This collector
+    # used to read settings and drift with separate queries AFTER the row was supplied, so on a host with no
+    # PostgreSQL (the offline CI suite) it raised RuntimeError instead of reporting a verdict - which is why the merge
+    # gate was red on two consecutive commits while the host suite was green. tests/test_collectors_run_offline.py
+    # now forbids the whole class.
     counts = row if row is not None else one(
-        "SELECT count(*) FILTER (WHERE is_approved) || '|' || count(*) FROM config_baselines", "0|0")
-    approved, total = (int(x) for x in counts.split("|"))
-    # The no-baseline verdict is returned BEFORE any further query. This collector used to read settings and drift
-    # first, so on a host with no PostgreSQL (the offline CI suite) it raised RuntimeError instead of reporting "no
-    # baseline approved" - which is why the merge gate was red on two consecutive commits while the host was green.
+        "SELECT count(*) FILTER (WHERE is_approved) || '|' || count(*) || '|' || "
+        "coalesce((SELECT count(*) FROM jsonb_object_keys("
+        "(SELECT settings FROM config_baselines WHERE is_approved LIMIT 1))), 0) || '|' || "
+        "(SELECT count(*) FROM configuration_drift WHERE status = 'detected') "
+        "FROM config_baselines", "0|0|0|0")
+    parts = (counts.split("|") + ["0"] * 4)[:4]
+    approved, total, settings, open_drift = (int(x) for x in parts)
     if approved == 0:
         return bad({"baselines_total": total, "baselines_approved": 0},
                    "no configuration baseline has been approved, so there is no standard to hold the host to")
-    settings = int(one("SELECT count(*) FROM jsonb_object_keys("
-                       "(SELECT settings FROM config_baselines WHERE is_approved LIMIT 1))", "0") or 0)
-    open_drift = int(one("SELECT count(*) FROM configuration_drift WHERE status = 'detected'", "0") or 0)
 
     beat, hours = {}, None
     path = _P("/var/lib/gds-drift-last.json")
@@ -2285,11 +2289,15 @@ def chk_supplier_component_vulns(row=None):
                    coalesce(max(dep_vulns), 0) || '|' ||
                    coalesce(max(dep_critical), 0) || '|' ||
                    coalesce(max(extract(epoch FROM (now() - created_at)) / 86400)::int::text, '-1')
-              FROM release_records""", "0|0|0|0|0|-1")
-    releases, scanned, tracked, vulns, criticals, age_d = (int(x) for x in row.split("|"))
-    supplier_row = one("SELECT count(*) || '|' || count(*) FILTER (WHERE security_terms_ref IS NOT NULL) "
-                       "FROM suppliers", "0|0")
-    suppliers, with_terms = (int(x) for x in supplier_row.split("|"))
+              FROM release_records""", "0|0|0|0|0|-1") + "|" + one(
+            "SELECT count(*) || '|' || count(*) FILTER (WHERE security_terms_ref IS NOT NULL) FROM suppliers",
+            "0|0")
+    # The supplier counts come from the SAME row, not from a second query. Querying here made the collector
+    # impossible to run without PostgreSQL, so the offline suite failed on a runner with no database - the third
+    # collector to make that mistake, which is why tests/test_collectors_run_offline.py now forbids the whole class.
+    parts = (row.split("|") + ["0"] * 8)[:8]
+    releases, scanned, tracked, vulns, criticals, age_d = (int(x) for x in parts[:6])
+    suppliers, with_terms = (int(x) for x in parts[6:8])
     obs = {"releases_recorded": releases, "releases_dependency_scanned": scanned,
            "releases_tracking_criticals": tracked, "advisories_latest_release": vulns,
            "criticals_latest_release": criticals, "days_since_latest_release": age_d,

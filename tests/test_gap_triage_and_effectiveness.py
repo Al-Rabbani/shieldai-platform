@@ -44,39 +44,37 @@ def test_control_effectiveness_passes_on_a_healthy_register():
 
 
 def test_configuration_standard_fails_without_an_approved_baseline():
-    result = assess.chk_configuration_standard("0|1")
+    # approved, total, settings_declared, open_drift
+    result = assess.chk_configuration_standard("0|1|0|0")
     assert result["verdict"] == "fail"
     assert "no configuration baseline has been approved" in result["detail"]
 
 
-def test_configuration_standard_cannot_pass_on_a_token_set_of_settings(monkeypatch):
-    """The declared settings come from the database, not from the injected counts, so a baseline that declares only
-    three settings fails even though one is approved. A sample is not a standard."""
-    real = assess.one
-    assess.one = lambda sql, default=None: "3" if "jsonb_object_keys" in sql else "0"
-    try:
-        result = assess.chk_configuration_standard("1|1")
-    finally:
-        assess.one = real
+def test_configuration_standard_cannot_pass_on_a_token_set_of_settings():
+    """A baseline that declares only three settings fails even though one is approved. A sample is not a standard.
+
+    This used to monkeypatch the database helper to return "3"; the settings count is now part of the row, so the test
+    needs no database at all and still proves the rule."""
+    result = assess.chk_configuration_standard("1|1|3|0")
     assert result["verdict"] == "fail"
     assert "not a standard" in result["detail"]
 
 
 def test_supplier_component_vulns_fails_when_a_release_was_not_scanned():
     # releases, scanned, tracked, vulns, criticals, age_days
-    result = assess.chk_supplier_component_vulns("4|3|4|26|1|1")
+    result = assess.chk_supplier_component_vulns("4|3|4|26|1|1|9|9")
     assert result["verdict"] == "fail"
     assert "no dependency scan" in result["detail"]
 
 
 def test_supplier_component_vulns_fails_when_criticals_are_counted_not_named():
-    result = assess.chk_supplier_component_vulns("3|3|0|26|1|1")
+    result = assess.chk_supplier_component_vulns("3|3|0|26|1|1|9|9")
     assert result["verdict"] == "fail"
     assert "rather than a list" in result["detail"]
 
 
 def test_supplier_component_vulns_fails_with_no_release_at_all():
-    result = assess.chk_supplier_component_vulns("0|0|0|0|0|-1")
+    result = assess.chk_supplier_component_vulns("0|0|0|0|0|-1|9|9")
     assert result["verdict"] == "fail"
     assert "not tracked at all" in result["detail"]
 
