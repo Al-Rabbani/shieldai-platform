@@ -151,3 +151,63 @@ def test_a_real_module_passes(tmp_path):
     r = mod.chk_training_programme(f"SA-9|2.0|{f}|cafebabe|5|15")
     assert r["verdict"] == "pass"
     assert r["observed"]["topics"] == 5
+
+
+def test_no_recovery_plan_fails(tmp_path):
+    mod = load()
+    assert mod.chk_dr_plan(tmp_path / "absent.md")["verdict"] == "fail"
+
+
+def test_a_plan_missing_sections_is_refused(tmp_path):
+    """A plan without restore order and completion criteria is a wish, not a plan."""
+    mod = load()
+    f = tmp_path / "dr.md"
+    f.write_text("# DR\nVersion: 1\nOwner: me\nRTO 4h RPO 24h\n")
+    r = mod.chk_dr_plan(f)
+    assert r["verdict"] == "fail"
+    assert r["observed"]["missing"]
+
+
+def test_a_complete_plan_passes(tmp_path):
+    mod = load()
+    f = tmp_path / "dr.md"
+    f.write_text("Version: 1\nOwner: me\nRTO 4h RPO 24h\n" + "\n".join(mod.DR_PLAN_SECTIONS) + "\n")
+    assert mod.chk_dr_plan(f)["verdict"] == "pass"
+
+
+def test_a_missing_rehearsal_record_fails(tmp_path):
+    mod = load()
+    plan = tmp_path / "dr.md"; plan.write_text("x")
+    assert mod.chk_recovery_rehearsal(tmp_path / "none.json", plan)["verdict"] == "fail"
+
+
+def test_a_failed_hash_verification_fails(tmp_path):
+    """A restore whose hash did not match is not a rehearsal, whatever its result field says."""
+    mod = load()
+    rec = tmp_path / "r.json"; plan = tmp_path / "dr.md"; plan.write_text("x")
+    rec.write_text('{"drilled_at":"2026-11-29T04:45:12Z","result":"pass","sha256_match":false,"table_data_entries":107}')
+    r = mod.chk_recovery_rehearsal(rec, plan)
+    assert r["verdict"] == "fail"
+
+
+def test_a_rehearsal_restoring_too_little_fails(tmp_path):
+    mod = load()
+    rec = tmp_path / "r.json"; plan = tmp_path / "dr.md"; plan.write_text("x")
+    rec.write_text('{"drilled_at":"2026-11-29T04:45:12Z","result":"pass","sha256_match":true,"table_data_entries":3}')
+    assert mod.chk_recovery_rehearsal(rec, plan)["verdict"] == "fail"
+
+
+def test_a_rehearsal_with_no_plan_behind_it_fails(tmp_path):
+    mod = load()
+    rec = tmp_path / "r.json"
+    rec.write_text('{"drilled_at":"2026-11-29T04:45:12Z","result":"pass","sha256_match":true,"table_data_entries":107}')
+    assert mod.chk_recovery_rehearsal(rec, tmp_path / "gone.md")["verdict"] == "fail"
+
+
+def test_a_real_rehearsal_passes(tmp_path):
+    mod = load()
+    rec = tmp_path / "r.json"; plan = tmp_path / "dr.md"; plan.write_text("x")
+    rec.write_text('{"drilled_at":"2026-11-29T04:45:12Z","result":"pass","sha256_match":true,"table_data_entries":107}')
+    r = mod.chk_recovery_rehearsal(rec, plan)
+    assert r["verdict"] == "pass"
+    assert r["observed"]["tables"] == 107

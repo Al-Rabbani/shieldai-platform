@@ -196,7 +196,7 @@ _RS_MA = [
      "Not evidenced: incidents carry a severity but no separate category or priority that any control reads."),
     ("RS.MA-04", "Incidents are escalated or elevated as needed", "incident", None, "high",
      "Not evidenced: escalation exists for findings, not for incidents."),
-    ("RS.MA-05", "The criteria for initiating incident recovery are applied", "incident", None, "medium",
+    ("RS.MA-05", "The criteria for initiating incident recovery are applied", "incident", 'dr_plan', "medium",
      "Not evidenced: no recovery-initiation criteria are documented."),
 ]
 
@@ -233,9 +233,9 @@ _RS_MI = [
 
 _RC_RP = [
     ("RC.RP-01", "The recovery portion of the incident response plan is executed once initiated from the incident "
-     "response process", "continuity", None, "high",
+     "response process", "continuity", 'recovery_rehearsal', "high",
      "Not evidenced: recovery has never been executed against a real incident, only rehearsed."),
-    ("RC.RP-02", "Recovery actions are selected, scoped, prioritized, and performed", "continuity", None, "medium",
+    ("RC.RP-02", "Recovery actions are selected, scoped, prioritized, and performed", "continuity", 'dr_plan', "medium",
      "Not evidenced: no recovery action log exists."),
     ("RC.RP-03", "The integrity of backups and other restoration assets is verified before using them for restoration",
      "continuity", "backup_restore_tested", "critical",
@@ -245,10 +245,10 @@ _RC_RP = [
      "post-incident operational norms", "continuity", None, "medium",
      "Not evidenced: no post-incident baseline exists."),
     ("RC.RP-05", "The integrity of restored assets is verified, systems and services are restored, and normal "
-     "operating status is confirmed", "continuity", None, "high",
+     "operating status is confirmed", "continuity", 'recovery_rehearsal', "high",
      "Not evidenced: the drill restores to a scratch instance; restoration of production has never been exercised."),
     ("RC.RP-06", "The end of incident recovery is declared based on criteria, and incident-related documentation is "
-     "completed", "continuity", None, "medium",
+     "completed", "continuity", 'dr_plan', "medium",
      "Not evidenced: no recovery completion criteria or declaration record exists."),
 ]
 

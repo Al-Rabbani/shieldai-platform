@@ -941,7 +941,64 @@ def chk_training_programme(row=None):
                    f"({obs['content_bytes']} bytes of content present)")
 
 
+
+DR_PLAN_SECTIONS = ["## 1. Scope and authority", "## 2. Recovery targets", "## 3. Backup chain",
+                    "## 4. Restore order", "## 5. Integrity verification",
+                    "## 6. Declaring recovery complete", "## 7. Limitations"]
+
+
+def chk_dr_plan(doc_path=None):
+    """A recovery plan has to say what it recovers to, in what order, and when it is done."""
+    from pathlib import Path as _P
+    p = _P(doc_path) if doc_path else _P(__file__).resolve().parents[2] / "docs/ops/disaster-recovery-plan.md"
+    if not p.exists():
+        return bad({"path": str(p)}, "no disaster recovery plan is documented")
+    body = p.read_text()
+    missing = [x for x in DR_PLAN_SECTIONS if x not in body]
+    obs = {"path": str(p), "bytes": len(body), "missing": missing}
+    if missing:
+        return bad(obs, f"the recovery plan is incomplete, missing {len(missing)} section(s): {missing[0]}")
+    if "RTO" not in body or "RPO" not in body:
+        return bad(obs, "the plan states no recovery time or recovery point target")
+    obs["sections"] = len(DR_PLAN_SECTIONS)
+    return ok(obs, f"recovery plan states scope, RTO/RPO, backup chain, restore order, integrity checks, "
+                   f"completion criteria and its own limitations ({len(DR_PLAN_SECTIONS)} sections)")
+
+
+def chk_recovery_rehearsal(record_path=None, plan_path=None):
+    """A rehearsal counts only if it ran, the hash matched, and the plan it tests still exists."""
+    from pathlib import Path as _P
+    rec = _P(record_path) if record_path else _P("/var/lib/gds-restore-drill.json")
+    plan = _P(plan_path) if plan_path else _P(__file__).resolve().parents[2] / "docs/ops/disaster-recovery-plan.md"
+    if not rec.exists():
+        return bad({"record": str(rec)}, "no restore rehearsal record exists, so recovery has never been proven")
+    try:
+        r = json.loads(rec.read_text())
+    except Exception as e:
+        return bad({"record": str(rec)}, f"the rehearsal record could not be read: {type(e).__name__}")
+    obs = {"drilled_at": r.get("drilled_at"), "result": r.get("result"), "sha256_match": r.get("sha256_match"),
+           "tables": r.get("table_data_entries"), "dump": r.get("dump")}
+    try:
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(str(r["drilled_at"]).replace("Z", "+00:00"))).days
+    except Exception:
+        return bad(obs, "the rehearsal date could not be parsed")
+    obs["age_days"] = age
+    if r.get("result") != "pass":
+        return bad(obs, f"the last rehearsal did not pass (result={r.get('result')})")
+    if r.get("sha256_match") is not True:
+        return bad(obs, "the restored dump hash did not match the uploaded dump")
+    if int(r.get("table_data_entries") or 0) < 100:
+        return bad(obs, f"only {r.get('table_data_entries')} table data entries restored, which is not a full restore")
+    if age > 365:
+        return bad(obs, f"the last rehearsal was {age} days ago, beyond the annual cycle")
+    if not plan.exists():
+        return bad(obs, "a rehearsal is recorded but no recovery plan exists for it to test")
+    return ok(obs, f"recovery rehearsed {age}d ago against {r.get('dump')}: hash matched over "
+                   f"{r.get('table_data_entries')} table data entries")
+
+
 COLLECTORS = {
+    "dr_plan": chk_dr_plan, "recovery_rehearsal": chk_recovery_rehearsal,
     "training_programme": chk_training_programme,
     "internal_audit": chk_internal_audit,
     "risk_methodology": chk_risk_methodology, "review_cadence": chk_framework_review_cadence,
@@ -1116,7 +1173,7 @@ CATALOG = [
     ("nis2", 'Art.21.2.c.1', 'The backup process is automated and current', 'continuity', 'backup_automated', 'high', None),
     ("nis2", 'Art.21.2.c.2', 'A backup copy is held isolated from the primary system', 'continuity', 'backup_offhost', 'high', None),
     ("nis2", 'Art.21.2.c.3', 'Restore is rehearsed and integrity is verified', 'continuity', 'backup_restore_tested', 'high', None),
-    ("nis2", 'Art.21.2.c.4', 'A disaster recovery plan is documented', 'continuity', None, 'high', 'Requires a DR plan document; not versioned here.'),
+    ("nis2", 'Art.21.2.c.4', 'A disaster recovery plan is documented', 'continuity', 'dr_plan', 'high', 'Requires a DR plan document; not versioned here.'),
     ("nis2", 'Art.21.2.c.5', 'Recovery time and recovery point objectives are defined and tested', 'continuity', None, 'high', 'Requires declared RTO and RPO with a test record; not documented.'),
     ("nis2", 'Art.21.2.c.6', 'Crisis management roles are defined', 'continuity', None, 'medium', 'Requires crisis roles; not recorded.'),
     ("nis2", 'Art.21.2.d.1', 'A supplier and service provider inventory is maintained', 'supply_chain', 'supplier_inventory', 'high', 'The supplier register (m097) lists every provider and what it supplies.'),
