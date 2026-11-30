@@ -64,12 +64,24 @@ def test_the_collector_fails_on_an_unhashed_account():
     """The failure path must exist: a non-hash must fail the control, not be filtered out of the observation."""
     source = SCRIPT.read_text()
     body = source.split("def chk_password_hashing", 1)[1].split("\ndef ", 1)[0]
-    assert "unhashed" in body, "the collector no longer counts accounts with no hash"
+    assert "active_without_a_hash" in body, "the collector no longer counts an active account with no hash"
     assert "unsupported or plaintext hashing" in body, "the collector no longer fails on an unrecognised value"
-    assert "is_active" not in body, (
-        "the collector now conditions on account state, which would let a plaintext password pass on a disabled "
-        "account"
-    )
+    assert "retired_holding_a_hash" in body, "the collector no longer fails a retired account holding a real hash"
+
+
+def test_the_locked_exemption_is_a_closed_set_not_account_state():
+    """The one thing that must never happen: 'the account is disabled' becoming a reason to accept any value."""
+    assert mod.LOCKED_PASSWORD_MARKERS == {"", "!", "!!", "*", "!*"}
+    for marker in mod.LOCKED_PASSWORD_MARKERS:
+        assert mod.classify_password_hash(marker) in {"empty", "unknown"}
+    # a plaintext value is not a lock marker, so it fails on an active OR a retired account
+    assert "hunter2" not in mod.LOCKED_PASSWORD_MARKERS
+    assert "disabled-ed5a30d2096a47f3814c6520fdf0b5c6" not in mod.LOCKED_PASSWORD_MARKERS
+    source = SCRIPT.read_text()
+    body = source.split("def chk_password_hashing", 1)[1].split("\ndef ", 1)[0]
+    # the exemption is consulted against the value, never against is_active
+    assert "if digest in LOCKED_PASSWORD_MARKERS:" in body
+    assert "if not active:" in body, "the retired-account branch must fail a real hash rather than skip it"
 
 
 # ------------------------------------------------------------------ live invariant
@@ -108,17 +120,30 @@ def _rows(query: str):
 
 
 @pytestmark_db
-def test_every_account_holds_a_recognised_hash():
-    rows = _rows("SELECT coalesce(password_hash, '') AS digest, count(*) FROM users GROUP BY 1")
+def test_every_active_account_holds_a_recognised_hash():
+    """An ACTIVE account must hold a modern hash. A locked account holds a lock marker, which is not a hash at all."""
+    rows = _rows("SELECT coalesce(password_hash, '') AS digest, is_active, count(*) FROM users GROUP BY 1, 2")
     assert rows, "no accounts found, so this invariant was never exercised"
-    bad = [(d[:12], n) for d, n in rows if mod.classify_password_hash(d) not in {"bcrypt", "argon2", "scrypt", "pbkdf2"}]
-    assert not bad, f"accounts hold a value that is not a password hash: {bad}"
+    bad = [(d[:12], n) for d, active, n in rows
+           if active and mod.classify_password_hash(d) not in {"bcrypt", "argon2", "scrypt", "pbkdf2"}]
+    assert not bad, f"active accounts hold a value that is not a password hash: {bad}"
 
 
 @pytestmark_db
-def test_no_two_accounts_share_a_password():
+def test_no_two_active_accounts_share_a_password():
+    """Locked accounts share the lock marker by definition; that is not a shared password."""
     rows = _rows(
-        "SELECT count(*) AS n FROM (SELECT password_hash FROM users WHERE password_hash IS NOT NULL "
-        "GROUP BY 1 HAVING count(*) > 1) dupes"
+        "SELECT count(*) AS n FROM (SELECT password_hash FROM users WHERE is_active "
+        "AND password_hash IS NOT NULL GROUP BY 1 HAVING count(*) > 1) dupes"
     )
-    assert rows[0][0] == 0, "two accounts share a password hash, so their passwords are identical"
+    assert rows[0][0] == 0, "two active accounts share a password hash, so their passwords are identical"
+
+
+@pytestmark_db
+def test_no_retired_account_holds_a_working_hash():
+    """A disabled row carrying a real hash is a credential in the database, one bug away from mattering."""
+    rows = _rows(
+        "SELECT count(*) AS n FROM users WHERE NOT is_active AND password_hash IS NOT NULL "
+        "AND password_hash NOT IN ('', '!')"
+    )
+    assert rows[0][0] == 0, "a retired account still holds a usable password hash"

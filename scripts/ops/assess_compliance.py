@@ -619,21 +619,42 @@ def classify_password_hash(digest: str) -> str:
 
 
 
+LOCKED_PASSWORD_MARKERS = {"", "!", "!!", "*", "!*"}
+
+
 def chk_password_hashing():
-    """CIS 5.2: passwords are unique per account and stored with a modern one-way function."""
-    rows = psql("""SELECT coalesce(password_hash, ''), count(*) FROM users GROUP BY 1;""").splitlines()
-    obs = {"accounts": 0, "hashed": 0, "unhashed": 0, "algorithms": [], "duplicate_hashes": 0}
+    """CIS 5.2 / ISO 27001 5.17: passwords are unique per account and stored with a modern one-way function.
+
+    Three states are measured separately, because conflating them is how a locked account gets reported as a shared
+    password: an ACTIVE account must hold a distinct modern hash, a LOCKED account holds no credential at all ('!' is
+    the shadow convention and is shared by definition), and a RETIRED account holding a real hash is a finding in its
+    own right, since a disabled row with a working hash is still a credential in the database.
+    """
+    rows = psql("SELECT is_active::text, coalesce(password_hash, ''), count(*) FROM users GROUP BY 1, 2;").splitlines()
+    obs = {"accounts": 0, "active": 0, "retired": 0, "active_hashed": 0, "locked": 0, "active_without_a_hash": 0,
+           "retired_holding_a_hash": 0, "algorithms": [], "duplicate_hashes": 0}
     seen: dict[str, int] = {}
     for line in rows:
-        if "|" not in line:
+        parts = line.split("|")
+        if len(parts) < 3:
             continue
-        digest, count = line.rsplit("|", 1)
-        count = int(count)
+        active_flag, digest, count = parts[0], "|".join(parts[1:-1]), parts[-1]
+        try:
+            count = int(count)
+        except ValueError:
+            continue
+        active = active_flag.strip().lower() in ("t", "true")
         obs["accounts"] += count
-        if not digest:
-            obs["unhashed"] += count
+        obs["active" if active else "retired"] += count
+        if digest in LOCKED_PASSWORD_MARKERS:
+            obs["locked"] += count
+            if active:
+                obs["active_without_a_hash"] += count
             continue
-        obs["hashed"] += count
+        if not active:
+            obs["retired_holding_a_hash"] += count
+            continue
+        obs["active_hashed"] += count
         seen[digest] = seen.get(digest, 0) + count
         algo = classify_password_hash(digest)
         if algo not in obs["algorithms"]:
@@ -641,14 +662,16 @@ def chk_password_hashing():
     obs["duplicate_hashes"] = sum(n for n in seen.values() if n > 1)
     if obs["accounts"] == 0:
         return bad(obs, "no accounts exist, so password handling cannot be evidenced")
-    if obs["unhashed"]:
-        return bad(obs, f"{obs['unhashed']} account(s) hold no password hash")
+    if obs["active_without_a_hash"]:
+        return bad(obs, f"{obs['active_without_a_hash']} active account(s) hold no usable password hash")
+    if obs["retired_holding_a_hash"]:
+        return bad(obs, f"{obs['retired_holding_a_hash']} retired account(s) still hold a working password hash")
     if obs["duplicate_hashes"]:
         return bad(obs, f"{obs['duplicate_hashes']} account(s) share a password hash, so passwords are not unique")
     if set(obs["algorithms"]) - {"argon2", "bcrypt", "scrypt", "pbkdf2"}:
         return bad(obs, f"unsupported or plaintext hashing in use: {obs['algorithms']}")
-    return ok(obs, f"all {obs['hashed']} accounts hold a distinct {', '.join(obs['algorithms'])} hash")
-
+    return ok(obs, f"{obs['active_hashed']} active account(s) hold a distinct {', '.join(obs['algorithms']) or 'modern'} "
+                   f"hash, and {obs['locked']} account(s) are locked with no credential")
 
 
 def chk_tpsp_management():
@@ -2480,6 +2503,145 @@ def chk_incident_notification(row=None):
 
 
 
+def _fresh(path, hours=26):
+    """Read a JSON record and how old it is. Written by a cron job, so a stale record is a finding, not a shrug."""
+    import json as _json
+    import os as _os
+    import time as _time
+    if not _os.path.exists(path):
+        return None, None
+    try:
+        with open(path) as handle:
+            record = _json.load(handle)
+    except (ValueError, OSError):
+        return None, None
+    try:
+        age = (_time.time() - _os.path.getmtime(path)) / 3600.0
+    except OSError:
+        age = None
+    return record, age
+
+
+def chk_privileged_utilities(row=None):
+    """A setuid binary is a privilege boundary written into the filesystem. Forty-two of them is normal; a forty-third
+    appearing unnoticed is how a host is kept after an intrusion. Measured against an accepted baseline, with the sudo
+    surface counted at the same time.
+    """
+    record = None
+    if row is None:
+        record, age = _fresh("/var/lib/gds-privileged-utilities.json")
+        if record is None:
+            return unknown("no privileged-utility inventory exists, so the setuid and sudo surface has never been "
+                           "measured on this host")
+        row = "|".join(str(x) for x in (
+            record.get("setuid_count", 0), len(record.get("added") or []), len(record.get("removed") or []),
+            len(record.get("sudo_nopasswd") or []), round(age or 0, 1),
+            1 if record.get("baseline_digest") else 0,
+        ))
+    count, added, removed, nopasswd, age_hours, baseline = (row.split("|") + ["0"] * 6)[:6]
+    obs = {"setuid_binaries": int(count), "added_since_baseline": int(added), "removed_since_baseline": int(removed),
+           "sudo_nopasswd_entries": int(nopasswd), "age_hours": float(age_hours),
+           "baseline_established": bool(int(baseline))}
+    if record is not None:
+        obs["setgid_binaries"] = record.get("setgid_count")
+        obs["sudoers_entries"] = record.get("sudo_entries")
+        obs["sudo_group_members"] = record.get("sudo_group_members")
+        obs["added"] = (record.get("added") or [])[:20]
+    if not obs["baseline_established"]:
+        return bad(obs, "no accepted baseline of privileged utilities exists, so a change to the setuid surface could "
+                        "not be detected")
+    if obs["age_hours"] > 26:
+        return bad(obs, f"the privileged-utility inventory is {obs['age_hours']:.1f} hours old, so anything added "
+                        f"since then is invisible")
+    if obs["added_since_baseline"]:
+        return bad(obs, f"{obs['added_since_baseline']} setuid binary/binaries appeared that the accepted baseline does "
+                        f"not contain: {', '.join((obs.get('added') or [])[:5]) or 'not named in the record'}")
+    if obs["sudo_nopasswd_entries"]:
+        return bad(obs, f"{obs['sudo_nopasswd_entries']} sudoers entr(y/ies) grant NOPASSWD, so privilege is available "
+                        f"without authentication")
+    return ok(obs, f"{obs['setuid_binaries']} setuid binaries all match the accepted baseline of "
+                   f"{record.get('baseline_established_at', 'recorded') if record else 'record'}; "
+                   f"{obs.get('setgid_binaries', 'n/a')} setgid, {obs.get('sudoers_entries', 'n/a')} sudoers entries and "
+                   f"no NOPASSWD grant")
+
+
+def chk_source_code_access(row=None):
+    """Access to source code is access to everything the platform will ever do. Three things are measured: whether main
+    can be force-pushed or deleted, who holds write access, and whether each of those people can be named.
+
+    An unapproved write collaborator is NOT removed by the platform - that may be the owner's own second identity - so
+    it is recorded and fails the control until he says who it is.
+    """
+    record = None
+    if row is None:
+        record, age = _fresh("/var/lib/gds-source-access.json")
+        if record is None:
+            return unknown("no source-code access record exists, so who can change this platform's source has never "
+                           "been measured")
+        if not record.get("api_ok"):
+            reason = record.get("branch_error") or record.get("collaborator_error") or "GitHub could not be asked"
+            return unknown(f"GitHub could not be queried, so access to source cannot be measured: {reason}")
+        people = record.get("collaborators") or []
+        row = "|".join(str(x) for x in (
+            1 if record.get("main_protected") else 0, len(record.get("unapproved_write_access") or []),
+            len(people), sum(1 for p in people if p.get("admin")), round(age or 0, 1), 1,
+        ))
+    protected, unapproved, collaborators, admins, age_hours, api_ok = (row.split("|") + ["0"] * 6)[:6]
+    obs = {"main_protected": bool(int(protected)), "write_access_not_attributed": int(unapproved),
+           "collaborators": int(collaborators), "admins": int(admins), "age_hours": float(age_hours),
+           "token_type": (record or {}).get("token_type")}
+    if record is not None:
+        obs["unapproved_logins"] = record.get("unapproved_write_access")
+        obs["collaborator_logins"] = [p.get("login") for p in (record.get("collaborators") or [])]
+    if not int(api_ok):
+        return unknown("GitHub could not be queried, so access to source cannot be measured")
+    if obs["age_hours"] > 26:
+        return bad(obs, f"the source-access record is {obs['age_hours']:.1f} hours old, so a collaborator added since "
+                        f"then would be invisible")
+    if not obs["main_protected"]:
+        return bad(obs, "the main branch is NOT protected: it accepts force-pushes and deletion, so the history that "
+                        "evidences every release can be rewritten or removed")
+    if obs["write_access_not_attributed"]:
+        return bad(obs, f"{obs['write_access_not_attributed']} account(s) hold write access that is not attributed to a "
+                        f"known person: {', '.join(obs.get('unapproved_logins') or [])}")
+    return ok(obs, f"main is protected; {obs['collaborators']} collaborator(s) hold direct access, "
+                   f"{obs['admins']} with admin, and every write account is attributed to a known person")
+
+
+def chk_joiner_mover_leaver(row=None):
+    """A disabled account holding a working password hash is still a credential in a database, and a retirement nobody
+    recorded is indistinguishable from an account that was never reviewed.
+
+    Three separate failures are counted separately so the reason names the real gap.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) FILTER (WHERE is_active) || '|' ||
+                   count(*) FILTER (WHERE is_active AND created_at IS NULL) || '|' ||
+                   count(*) FILTER (WHERE NOT is_active) || '|' ||
+                   count(*) FILTER (WHERE NOT is_active AND password_hash IS NOT NULL
+                                      AND password_hash NOT IN ('', '!')) || '|' ||
+                   count(*) FILTER (WHERE NOT is_active AND NOT EXISTS (
+                        SELECT 1 FROM audit_events e
+                         WHERE e.action = 'user.credential.revoked' AND e.detail->>'email' = users.email))
+              FROM users""", "0|0|0|0|0")
+    active, no_created, retired, retired_with_credential, retired_unrecorded = (int(x) for x in row.split("|"))
+    obs = {"active_accounts": active, "active_without_creation_record": no_created,
+           "retired_accounts": retired, "retired_holding_a_credential": retired_with_credential,
+           "retirements_without_a_record": retired_unrecorded}
+    if active + retired == 0:
+        return unknown("no account exists, so joiner and leaver handling cannot be evidenced")
+    if no_created:
+        return bad(obs, f"{no_created} active account(s) carry no creation record, so when they joined is unknown")
+    if retired_with_credential:
+        return bad(obs, f"{retired_with_credential} retired account(s) still hold a usable credential")
+    if retired_unrecorded:
+        return bad(obs, f"{retired_unrecorded} retired account(s) have no record of why or when they were retired")
+    return ok(obs, f"{active} active account(s) all carry a creation record, and all {retired} retired account(s) hold "
+                   f"no credential and have a recorded revocation")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -2500,6 +2662,9 @@ COLLECTORS = {
     "incident_eradication": chk_incident_eradication,
     "post_incident_baseline": chk_post_incident_baseline,
     "incident_notification": chk_incident_notification,
+    "privileged_utilities": chk_privileged_utilities,
+    "source_code_access": chk_source_code_access,
+    "joiner_mover_leaver": chk_joiner_mover_leaver,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
@@ -2834,7 +2999,7 @@ CATALOG = [
     ("nis2", 'Art.21.2.i.1', 'An asset inventory is maintained', 'access', None, 'high', 'Findings exist but no asset register does, so the inventory cannot be evidenced.'),
     ("nis2", 'Art.21.2.i.2', 'Least privilege is enforced for system access', 'access', 'least_priv_db', 'high', None),
     ("nis2", 'Art.21.2.i.3', 'Access rights are reviewed periodically', 'access', 'access_review', 'high', None),
-    ("nis2", 'Art.21.2.i.4', 'Joiner, mover and leaver processes are operated', 'access', None, 'high', 'Requires provisioning and revocation records; not evidenced.'),
+    ('nis2', 'Art.21.2.i.4', 'Joiner, mover and leaver processes are operated', 'access', 'joiner_mover_leaver', 'high', 'Measures the three transitions directly from the account table: an active account must carry a creation record, a retired account must hold no usable credential at all, and a retirement must have a recorded reason. Twenty retired accounts were holding working bcrypt digests on 30 Nov 2026 and were revoked, each with an audit row naming it, because login already refused them but a disabled row holding a hash is still a credential in the database. Stated limitation: mover transitions (role changes) are recorded in audit events but are not yet measured as a join-to-role history.'),
     ("nis2", 'Art.21.2.i.5', 'Tenant and data separation is enforced', 'access', 'tenant_isolation', 'high', None),
     ("nis2", 'Art.21.2.i.6', 'Administrative interfaces require authentication', 'access', 'auth_declared', 'high', None),
     ("nis2", 'Art.21.2.j.1', 'Multi-factor authentication protects privileged access', 'access', 'mfa_enforced', 'high', None),

@@ -4,6 +4,26 @@
 **Written:** 30 November 2026
 **Register state when written:** 211 pass, 0 fail, 75 not tested, 11 not applicable (297 controls across 8 frameworks)
 
+## Access and lifecycle cluster (built the same day)
+
+| Control | State | What evidences it |
+|---|---|---|
+| iso27001 8.18 privileged utilities | **pass** | 30 setuid and 12 setgid binaries against an accepted baseline, 8 sudoers entries, 0 NOPASSWD, 0 sudo-group members, measured daily; a new setuid binary or a stale inventory fails it |
+| nis2 Art.21.2.i.4 joiner/mover/leaver | **pass** | every active account carries a creation record; all 20 retired accounts hold no credential and each retirement has a recorded revocation |
+| iso27001 8.4 source-code access | **fail** | main accepts force-pushes and deletion, and a second GitHub account holds write access that is not attributed to a known person |
+
+The 8.4 failure is real and cannot be fixed from here: the platform's GitHub token is fine-grained without
+Administration permission, so both reading the protection detail and setting it return HTTP 403. It needs either a
+token with Administration:write or the owner toggling branch protection in the repository settings.
+
+Two findings came out of building this cluster. Twenty retired accounts were holding working bcrypt digests - login
+already refused them, but a disabled row carrying a hash is still a credential in a database - so they were revoked,
+each with an audit row naming it. And revoking them exposed a defect in the password-hashing collector, which had been
+counting every account that shared the shadow "locked" marker '!' as sharing a password; it now distinguishes active,
+locked and retired, and fails a retired account that still holds a real hash.
+
+Register moved from 217 pass / 69 not tested to **219 pass / 1 fail / 66 not tested**.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls

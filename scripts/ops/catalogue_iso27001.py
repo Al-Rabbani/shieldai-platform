@@ -68,8 +68,7 @@ _TECHNOLOGICAL = [
     ("8.3", "Information access restriction", "access", "tenant_isolation", "critical",
      "An unbound tenant read returns zero rows across every tenant table, and a synthetic tenant that owns nothing "
      "sees nothing."),
-    ("8.4", "Access to source code", "appsec", None, "high",
-     "Not evidenced: repository access is not reviewed by any control here."),
+    ('8.4', 'Access to source code', 'appsec', 'source_code_access', 'high', "Queries GitHub for three facts: whether main accepts force-pushes or deletion, who holds direct write access, and whether the platform's own credential is fine-grained rather than a broad classic token. An account with write access that is not attributed to a known person fails the control and is NOT removed by the platform, because it may be the owner's own second identity. Stated limitation: the branch-protection DETAIL is unreadable with the current fine-grained token (HTTP 403), so the protected flag is taken from the branch object and required reviews and status checks cannot be evidenced."),
     ("8.5", "Secure authentication", "access", "mfa_enforced", "critical",
      "Measures MFA enforcement across accounts. It fails while accounts can authenticate without a second factor."),
     ('8.6', 'Capacity management', 'operations', 'capacity_headroom', 'medium', 'chk_capacity_headroom measures the headroom that capacity management depends on: load against core count, available memory, free disk and database connection use against max_connections, each with a floor that fails the control. Measured rather than planned. Stated limitation: headroom is compared with fixed thresholds and there is no demand forecast or automatic scaling, so this evidences capacity being watched, not capacity being planned.'),
@@ -101,8 +100,7 @@ _TECHNOLOGICAL = [
     ("8.17", "Clock synchronization", "operations", "clock_synchronization", "medium",
      "The collector reads the host's own time-sync state, so the ordering of every log entry rests on a measured "
      "fact rather than an assumption; a host whose clock has drifted fails it."),
-    ("8.18", "Use of privileged utility programs", "access", None, "medium",
-     "Not evidenced: privileged utilities are not inventoried or restricted by any control."),
+    ('8.18', 'Use of privileged utility programs', 'access', 'privileged_utilities', 'medium', 'Measures the setuid and setgid surface of the host against an accepted baseline, plus the sudoers surface: entries, NOPASSWD grants and sudo-group membership. A binary appearing that the baseline does not contain fails the control, and so does an inventory older than 26 hours, because a stale inventory cannot see a change. Measured 30 Nov 2026: 30 setuid and 12 setgid binaries, 8 sudoers entries, 0 NOPASSWD, 0 sudo-group members. Stated limitation: the baseline is the state at first measurement, so a binary that was already present when the baseline was taken is trusted; it records change, not the absence of an initial compromise.'),
     ("8.19", "Installation of software on operational systems", "config", "software_installation", "high",
      "What may be installed is governed by apt's signature enforcement plus unattended security updates. The "
      "collector measures both, so a source that has switched verification off, or updates that are not being "
