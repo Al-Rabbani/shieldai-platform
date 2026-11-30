@@ -236,9 +236,7 @@ _RS_CO = [
      "critical",
      "Measures whether a regulatory notification procedure exists and has been exercised, not whether one is "
      "intended."),
-    ("RS.CO-03", "Information is shared with designated internal and external stakeholders", "incident", None,
-     "medium",
-     "Not evidenced: no stakeholder notification log exists."),
+    ('RS.CO-03', 'Information is shared with designated internal and external stakeholders', 'incident', 'stakeholder_notification', 'medium', 'The threat-notification register IS the stakeholder sharing log: who was told, when, over what channel, and whether the provider accepted it. The control fails if the log has never been written to or if any recorded notification carries no delivery proof. Measured 30 Nov 2026: 2 notifications recorded, both with provider message ids and named recipients. Stated limitation: the log proves delivery to the provider and names the recipients; it does not prove they read it, and it covers users of this platform only - not regulators, customers of customers, or any external stakeholder the owner has not designated.'),
 ]
 
 _RS_MI = [

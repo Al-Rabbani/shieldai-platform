@@ -39,6 +39,12 @@
 # A supplier that has been unreachable for a week and one serving traffic look identical in a register nobody
 # measures, so every provider is probed daily and the history is what DE.CM-06 and MANAGE-3.1 read.
 48 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/supplier_health.py >> /var/log/gds-supplier-health.log 2>&1
+# A channel is secured when a handshake says so, so every configured channel is re-verified daily. TLS and
+# certificates drift without anyone touching the configuration.
+52 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/verify_comms.py >> /var/log/gds-comms.log 2>&1
+# The emergency channel is TESTED monthly, not assumed: the run sends a real message and stores the provider's id.
+# Monthly rather than daily because each test is a real email; the collector fails if none has run in 40 days.
+12 6 1 * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/verify_comms.py --emergency-test >> /var/log/gds-comms.log 2>&1
 45 3 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/collect_control_evidence.py >> /var/log/gds-compliance.log 2>&1
 0 5 * * 5 /usr/local/bin/gds-os-update.sh apply >> /var/log/gds-os-update.log 2>&1
 30 4 * * 0 cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/gds-container-cve-watch.py >> /var/log/gds-container-cve.log 2>&1

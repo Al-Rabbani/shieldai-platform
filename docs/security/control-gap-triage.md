@@ -72,6 +72,33 @@ Administration:read so the host can re-read the detail daily.
 Register moved from 223 pass / 1 fail / 62 not tested to **224 pass / 0 fail / 62 not tested**, with ISO 27001 at 100%
 of its assessed controls.
 
+## Communications and notifications (closed 30 Nov 2026)
+
+| Control | State | What evidences it |
+|---|---|---|
+| nis2 Art.21.2.j.3 secured communications | **pass** | 2 configured channels opened over real TLS: Resend email and the Slack webhook, both TLSv1.3, certificates valid 67 and 35 days, re-verified daily at 05:52 |
+| nis2 Art.21.2.j.4 secured emergency channel | **pass** | a real test message left the platform through Resend with provider id 01a22c21-4362-7e21-b62f-124c809c0580 and the Slack path answered 200; the test is re-run monthly and the control fails if none has run in 40 days |
+| nis2 Art.23.4 affected users informed | **pass** | all 3 open critical and high incidents carry a recorded decision with a reason; the 2 real criticals were notified to the active user with delivery proof, the tabletop exercise was recorded as not notified with its reason |
+| nist_csf RS.CO-03 stakeholder sharing log | **pass** | 2 notifications recorded with named recipients, channel and provider message ids |
+
+The rule this cluster follows: a channel is secured when a handshake says so, an emergency channel works when a message
+actually left it, and a user is informed when there is a delivery record naming them. So `verify_comms.py` opens real
+TLS connections and `threat_notify.py` sends real messages, and neither records an intention.
+
+Two honest scope statements are carried in the controls themselves. Voice and video are **out of scope**: this platform
+operates neither, and the owner's own conferencing is outside its control, so it is not claimed as secured. And a
+delivery record proves the provider accepted the message and names the recipients; it does not prove anyone read it. With
+two active accounts both belonging to the owner, this evidences the mechanism rather than an independent user
+population.
+
+One defect of my own, caught by running it: the first emergency test failed with "error code: 1010" because
+`api.resend.com` sits behind Cloudflare and refuses urllib's default user agent. That refusal was about the test harness,
+not the channel, so the send now uses httpx - the same client the platform's own alert path uses - which is both a true
+test and a closer match to production.
+
+Register moved from 224 pass / 0 fail / 62 not tested to **228 pass / 0 fail / 58 not tested**, with NIS2 at 100% of its
+applicable controls.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls

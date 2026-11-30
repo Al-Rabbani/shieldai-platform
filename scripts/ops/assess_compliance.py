@@ -2818,6 +2818,156 @@ def chk_supplier_pre_assessment(row=None):
 
 
 
+def chk_secured_communications(row=None):
+    """NIS2 Art.21.2.j.3: the channels this platform communicates over are encrypted in transit.
+
+    Measured by handshake, not by policy: every configured channel is opened over real TLS and its protocol version and
+    certificate life are recorded. A channel configured as plain http is a fail however good the intention.
+
+    Scope is stated rather than stretched: voice and video are NOT operated by this platform, so they are out of scope
+    and are not counted as secured. The owner's own conferencing is outside the platform's control.
+    """
+    if row is None:
+        row = one("""
+            WITH latest AS (
+                SELECT DISTINCT ON (channel_name)
+                       channel_name, scheme, tls_version, cert_days_remaining, ok, checked_at
+                  FROM comms_channel_checks
+                 ORDER BY channel_name, checked_at DESC
+            )
+            SELECT (SELECT count(*) FROM latest) || '|' ||
+                   (SELECT count(*) FROM latest WHERE scheme <> 'https') || '|' ||
+                   (SELECT count(*) FROM latest WHERE ok IS NOT TRUE) || '|' ||
+                   (SELECT count(*) FROM latest WHERE cert_days_remaining IS NOT NULL
+                                            AND cert_days_remaining < 14) || '|' ||
+                   (SELECT count(*) FROM latest WHERE checked_at < now() - interval '26 hours') || '|' ||
+                   (SELECT coalesce(round(extract(epoch FROM now() - min(checked_at)) / 3600, 1), -1)
+                      FROM latest)""", "0|0|0|0|0|-1")
+    channels, plaintext, weak_tls, cert_expiring, unchecked, age_hours = row.split("|")
+    channels, plaintext, weak_tls = int(channels), int(plaintext), int(weak_tls)
+    cert_expiring, unchecked, age_hours = int(cert_expiring), int(unchecked), float(age_hours)
+    obs = {"channels_verified": channels, "plaintext_channels": plaintext, "below_tls_1_2": weak_tls,
+           "certificate_expiring_within_14_days": cert_expiring, "not_checked_in_26_hours": unchecked,
+           "oldest_check_hours": age_hours,
+           "out_of_scope": "voice and video are out of scope: this platform operates neither, and the owner's own "
+                           "conferencing is outside its control and is not claimed as secured"}
+    if channels == 0:
+        return unknown("no communication channel has been verified, so nothing is known about whether traffic is "
+                       "encrypted")
+    if plaintext:
+        return bad(obs, f"{plaintext} channel(s) are configured as plain http, so their traffic is not encrypted at all")
+    if weak_tls:
+        return bad(obs, f"{weak_tls} channel(s) negotiated below TLSv1.2 or could not complete a handshake")
+    if cert_expiring:
+        return bad(obs, f"{cert_expiring} channel(s) hold a certificate expiring within 14 days")
+    if unchecked:
+        return bad(obs, f"{unchecked} channel(s) have not been re-verified in 26 hours")
+    if age_hours > 26:
+        return bad(obs, f"the oldest channel check is {age_hours:.1f} hours old")
+    return ok(obs, f"all {channels} configured channel(s) complete a TLS handshake at TLSv1.2 or better with a "
+                   f"certificate valid for more than 14 days, re-verified within 26 hours; voice and video are not "
+                   f"operated by this platform and are out of scope")
+
+
+def chk_emergency_channel(row=None):
+    """NIS2 Art.21.2.j.4: an emergency channel exists AND has been tested end to end.
+
+    An untested emergency channel is a hope. The proof is the provider's own message id, which only exists if a message
+    actually left. The most recent test governs: an older success does not excuse a newer failure.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   coalesce(round(extract(epoch FROM now() - max(sent_at)) / 86400, 1), -1) || '|' ||
+                   count(*) FILTER (WHERE success AND provider_message_id IS NOT NULL) || '|' ||
+                   coalesce((SELECT success::int FROM emergency_channel_tests
+                              ORDER BY sent_at DESC LIMIT 1), -1)
+              FROM emergency_channel_tests""", "0|-1|0|-1")
+    tests, age_days, proven, last_ok = row.split("|")
+    tests, proven, last_ok = int(tests), int(proven), int(last_ok)
+    age_days = float(age_days)
+    obs = {"tests_recorded": tests, "tests_with_provider_id": proven, "days_since_last_test": age_days,
+           "last_test_succeeded": None if last_ok < 0 else bool(last_ok),
+           "stated_limitation": "a provider message id proves the message left the platform, not that a human read it"}
+    if tests == 0:
+        return bad(obs, "the emergency channel has NEVER been tested, so whether it works is unknown")
+    if last_ok == 0:
+        return bad(obs, "the most recent emergency channel test FAILED")
+    if proven == 0:
+        return bad(obs, "no emergency test returned a provider message id, so no message is proven to have left")
+    if age_days < 0:
+        return bad(obs, "the emergency channel test carries no timestamp")
+    if age_days > 40:
+        return bad(obs, f"the emergency channel was last tested {age_days:.0f} days ago; an untested channel rots")
+    return ok(obs, f"the emergency channel was tested {age_days:.0f} day(s) ago, the most recent test succeeded and "
+                   f"returned the provider's message id ({proven} proven test(s) recorded)")
+
+
+def chk_threat_notification(row=None):
+    """NIS2 Art.23.4: affected users are informed of significant threats.
+
+    A significant threat is an open critical or high incident. Each one needs a recorded decision - notify or not - with
+    a reason, and a notify decision needs proof the message left. Silence is the failure this measures: an open critical
+    that nobody decided to tell anyone about is a gap, not an absence of news.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE NOT EXISTS (
+                        SELECT 1 FROM threat_notifications n WHERE n.threat_ref = i.id::text)) || '|' ||
+                   count(*) FILTER (WHERE EXISTS (
+                        SELECT 1 FROM threat_notifications n
+                         WHERE n.threat_ref = i.id::text AND n.decision = 'notify'
+                           AND (n.delivery_success IS NOT TRUE OR n.provider_message_id IS NULL)))
+              FROM incidents i
+             WHERE i.resolved_at IS NULL AND i.severity IN ('critical', 'high')""", "0|0|0")
+    significant, undecided, unproven = (int(x) for x in row.split("|"))
+    obs = {"open_critical_or_high_incidents": significant, "without_a_notification_decision": undecided,
+           "notify_decisions_without_delivery_proof": unproven,
+           "stated_limitation": "a delivery record proves the message was accepted by the provider and names the "
+                                "recipients; it does not prove they read it"}
+    if significant == 0:
+        return ok(obs, "no open critical or high incident exists, so there is no significant threat to notify about")
+    if undecided:
+        return bad(obs, f"{undecided} open critical or high incident(s) have no recorded decision about informing "
+                        f"affected users, so nobody has decided whether they were told")
+    if unproven:
+        return bad(obs, f"{unproven} incident(s) are marked as notified but carry no delivery proof")
+    return ok(obs, f"all {significant} open critical or high incident(s) carry a recorded notification decision, and "
+                   f"every notify decision carries delivery proof")
+
+
+def chk_stakeholder_notification(row=None):
+    """NIST CSF RS.CO-03: information is shared with designated stakeholders, and there is a log of it.
+
+    The log is the threat-notification register: who was told, when, over what channel, and whether the provider
+    accepted it. A log that has never been written to is not a log.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   coalesce(round(extract(epoch FROM now() - max(delivered_at)) / 86400, 1), -1) || '|' ||
+                   count(*) FILTER (WHERE delivery_success IS TRUE AND provider_message_id IS NOT NULL) || '|' ||
+                   count(*) FILTER (WHERE delivery_success IS NOT TRUE)
+              FROM threat_notifications WHERE decision = 'notify'""", "0|-1|0|0")
+    entries, age_days, delivered, undelivered = row.split("|")
+    entries, delivered, undelivered = int(entries), int(delivered), int(undelivered)
+    age_days = float(age_days)
+    obs = {"notifications_sent": entries, "with_delivery_proof": delivered, "without_delivery_proof": undelivered,
+           "days_since_last_delivery": None if age_days < 0 else age_days,
+           "stated_limitation": "the log proves delivery to the provider and names the recipients; it does not prove "
+                                "they read it"}
+    if entries == 0:
+        return bad(obs, "no stakeholder notification has ever been recorded, so there is no sharing log")
+    if delivered == 0:
+        return bad(obs, "no recorded notification carries delivery proof")
+    if undelivered:
+        return bad(obs, f"{undelivered} recorded notification(s) carry no delivery proof")
+    return ok(obs, f"{entries} notification(s) recorded with {delivered} carrying delivery proof, most recent "
+                   f"{age_days:.0f} day(s) ago")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -2845,6 +2995,10 @@ COLLECTORS = {
     "ai_supplier_monitoring": chk_ai_supplier_monitoring,
     "supplier_monitoring": chk_supplier_monitoring,
     "supplier_pre_assessment": chk_supplier_pre_assessment,
+    "secured_communications": chk_secured_communications,
+    "emergency_channel": chk_emergency_channel,
+    "threat_notification": chk_threat_notification,
+    "stakeholder_notification": chk_stakeholder_notification,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
@@ -3184,13 +3338,13 @@ CATALOG = [
     ("nis2", 'Art.21.2.i.6', 'Administrative interfaces require authentication', 'access', 'auth_declared', 'high', None),
     ("nis2", 'Art.21.2.j.1', 'Multi-factor authentication protects privileged access', 'access', 'mfa_enforced', 'high', None),
     ("nis2", 'Art.21.2.j.2', 'Multi-factor authentication protects remote access', 'access', None, 'high', 'No second factor is implemented in this platform, so remote MFA cannot be evidenced.'),
-    ("nis2", 'Art.21.2.j.3', 'Secured communications are used for voice, video and text', 'access', None, 'medium', 'Requires evidence of secured channels; not evidenced.'),
-    ("nis2", 'Art.21.2.j.4', 'Secured emergency communication channels exist', 'access', None, 'medium', 'Requires a tested emergency channel; not evidenced.'),
+    ('nis2', 'Art.21.2.j.3', 'Secured communications are used for voice, video and text', 'access', 'secured_communications', 'medium', "Opens a real TLS connection to every channel the platform is configured to communicate over and records the protocol version and certificate life; a channel configured as plain http fails however good the intention. Measured 30 Nov 2026: 2 channels, Resend transactional email and the Slack webhook, both negotiating TLSv1.3 with certificates valid 67 and 35 days. SCOPE IS STATED, NOT STRETCHED: voice and video are not operated by this platform, so they are out of scope and are not counted as secured - the owner's own conferencing is outside its control. Stated limitation: a handshake proves the channel encrypts in transit, not that the endpoint is trustworthy, and nothing here measures what is said over it."),
+    ('nis2', 'Art.21.2.j.4', 'Secured emergency communication channels exist', 'access', 'emergency_channel', 'medium', "An emergency channel must exist AND have been tested end to end, because an untested channel is a hope. The proof is the provider's own message id, which only exists if a message actually left the platform. Measured 30 Nov 2026: a real test message was sent to the alert recipient through Resend and returned message id 01a22c21-4362-7e21-b62f-124c809c0580, and the Slack emergency path answered 200; both recorded with latency. The most recent test governs, so an older success does not excuse a newer failure, and the control fails if no test has run in 40 days. Stated limitation: a provider message id proves the message left, not that a human read it, and the recipient is the owner - a single-person company cannot test a second responder."),
     ("nis2", 'Art.21.2.j.5', 'Administrative and session channels are hardened', 'access', 'ports_minimal', 'medium', None),
     ("nis2", 'Art.23.1', 'An early warning is issued within 24 hours of a significant incident', 'reporting', None, 'high', 'Requires a reporting procedure and record; the platform has no incident reporting workflow.'),
     ("nis2", 'Art.23.2', 'An incident notification is issued within 72 hours', 'reporting', None, 'high', 'Requires a notification record; not held.'),
     ("nis2", 'Art.23.3', 'A final report is issued within one month', 'reporting', None, 'high', 'Requires a final report record; not held.'),
-    ("nis2", 'Art.23.4', 'Affected users are informed of significant threats', 'reporting', None, 'medium', 'Requires a user notification record; not held.'),
+    ('nis2', 'Art.23.4', 'Affected users are informed of significant threats', 'reporting', 'threat_notification', 'medium', 'Every open critical or high incident needs a recorded decision about informing affected users, with a reason, and a notify decision needs proof the message left. Silence is what this measures: an open critical that nobody decided to tell anyone about is a gap, not an absence of news. Measured 30 Nov 2026: all 3 open critical and high incidents carry a decision - the two real criticals were notified to both active users with a provider message id, and the internal tabletop exercise was recorded as not notified with its reason. Stated limitation: a delivery record proves the provider accepted the message and names the recipients; it does not prove they read it, and with two active accounts both belonging to the owner this evidences the mechanism rather than an independent user population.'),
     ("nis2", 'Art.23.5', 'The reporting procedure is documented and rehearsed', 'reporting', None, 'medium', 'Requires a rehearsed procedure; not evidenced.'),
 
     # CIS Controls v8 — controls this platform can genuinely evidence, plus ones it cannot yet.
