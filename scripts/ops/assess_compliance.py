@@ -744,16 +744,17 @@ def _supplier_rows() -> list[dict]:
         security_requirements_in_agreement, access_to_systems,
         coalesce(to_char(access_reviewed_at,'YYYY-MM-DD'),''),
         coalesce(to_char(concentration_assessed_at,'YYYY-MM-DD'),''),
-        coalesce(concentration_note,''), coalesce(classification_rationale,'')
+        coalesce(concentration_note,''), coalesce(classification_rationale,''),
+        coalesce(access_review_decision,'')
         FROM suppliers ORDER BY name;""")
     rows = []
     for line in out.splitlines():
         parts = [x.strip() for x in line.split("|")]
-        if len(parts) < 10:
+        if len(parts) < 11:
             continue
         rows.append({"name": parts[0], "criticality": parts[1], "risk_tier": parts[2], "services": parts[3],
                      "sec_terms": parts[4] == "t", "access": parts[5] == "t", "reviewed": parts[6],
-                     "conc_at": parts[7], "conc": parts[8], "rationale": parts[9]})
+                     "conc_at": parts[7], "conc": parts[8], "rationale": parts[9], "decision": parts[10]})
     return rows
 
 
@@ -796,7 +797,8 @@ def chk_supplier_risk_classification():
 def chk_supplier_access_review():
     rows = _supplier_rows()
     with_access = [r for r in rows if r["access"]]
-    reviewed = [r for r in with_access if r["reviewed"]]
+    # a date says someone looked; a decision says what was concluded. Require both.
+    reviewed = [r for r in with_access if r["reviewed"] and r["decision"]]
     obs = {"with_access": len(with_access), "reviewed": len(reviewed)}
     if not with_access:
         return unknown("no supplier is recorded as having access to platform systems, so there is nothing to review")

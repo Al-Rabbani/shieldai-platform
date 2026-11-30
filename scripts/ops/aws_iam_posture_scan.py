@@ -128,7 +128,7 @@ def scan(client) -> list[dict]:
             age = days_since(k["CreateDate"])
             if age is not None and age > KEY_MAX_AGE_DAYS:
                 out.append(dict(
-                    title=f"Access key {kid[:12]} for {name} is past rotation",
+                    title=f"Access key {kid} for {name} is past rotation",
                     severity="medium",
                     details=f"The key is {age} days old, past the {KEY_MAX_AGE_DAYS}-day rotation "
                             f"point.",
@@ -139,14 +139,14 @@ def scan(client) -> list[dict]:
             idle = days_since(last.get("LastUsedDate"))
             if idle is None:
                 out.append(dict(
-                    title=f"Access key {kid[:12]} for {name} has never been used",
+                    title=f"Access key {kid} for {name} has never been used",
                     severity="medium",
                     details="The key exists but AWS records no use of it.",
                     remediation="Delete the key, or confirm why it was created before keeping it.",
                 ))
             elif idle > KEY_IDLE_DAYS:
                 out.append(dict(
-                    title=f"Access key {kid[:12]} for {name} is idle",
+                    title=f"Access key {kid} for {name} is idle",
                     severity="medium",
                     details=f"Last used {idle} days ago, past the {KEY_IDLE_DAYS}-day idle "
                             f"threshold.",

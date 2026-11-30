@@ -23,7 +23,7 @@ def _rows(*rows):
     return "\n".join("|".join(r) for r in rows)
 
 
-GOOD = ("Acme", "critical", "critical", "does a thing", "t", "t", "2026-11-01", "2026-11-01", "note", "why")
+GOOD = ("Acme", "critical", "critical", "does a thing", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "retain")
 
 
 def test_an_empty_register_is_a_failure_not_a_pass(monkeypatch):
@@ -37,7 +37,7 @@ def test_inventory_passes_only_when_every_supplier_says_what_it_supplies(monkeyp
     mod = load()
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(GOOD))
     assert mod.chk_supplier_inventory()["verdict"] == "pass"
-    blank = ("Acme", "critical", "critical", "", "t", "t", "2026-11-01", "2026-11-01", "note", "why")
+    blank = ("Acme", "critical", "critical", "", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "retain")
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(blank))
     assert mod.chk_supplier_inventory()["verdict"] == "fail"
 
@@ -46,7 +46,7 @@ def test_one_material_supplier_without_security_terms_fails_the_control(monkeypa
     mod = load()
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(GOOD))
     assert mod.chk_supplier_security_terms()["verdict"] == "pass"
-    missing = ("Beta", "high", "high", "does another thing", "f", "f", "", "2026-11-01", "note", "why")
+    missing = ("Beta", "high", "high", "does another thing", "f", "f", "", "2026-11-01", "note", "why", "retain")
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(GOOD, missing))
     r = mod.chk_supplier_security_terms()
     assert r["verdict"] == "fail"
@@ -55,7 +55,7 @@ def test_one_material_supplier_without_security_terms_fails_the_control(monkeypa
 
 def test_access_review_fails_when_a_supplier_with_access_was_never_reviewed(monkeypatch):
     mod = load()
-    unreviewed = ("Gamma", "critical", "critical", "runs the estate", "t", "t", "", "2026-11-01", "note", "why")
+    unreviewed = ("Gamma", "critical", "critical", "runs the estate", "t", "t", "", "2026-11-01", "note", "why", "retain")
     monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(unreviewed))
     r = mod.chk_supplier_access_review()
     assert r["verdict"] == "fail"
@@ -69,3 +69,18 @@ def test_the_mapped_controls_all_name_a_collector_that_exists():
         assert check in mod.COLLECTORS, f"{check} is mapped in the catalogue but has no collector"
     mapped = [c for c in mod.CATALOG if c[4] in set(mod.COLLECTORS) and str(c[4]).startswith("supplier")]
     assert len(mapped) >= 5, f"expected the supplier controls to be mapped, found {len(mapped)}"
+
+
+def test_a_timestamp_without_a_decision_does_not_count_as_reviewed(monkeypatch):
+    """A date proves someone looked; only a decision says what they concluded.
+
+    nis2 Art.21.2.d.5 asks whether supplier access is controlled AND reviewed, so a row carrying
+    access_reviewed_at but no decision must not satisfy it - that is the same unfalsifiable claim as a
+    control marked pass with nothing measured.
+    """
+    mod = load()
+    dated_only = ("Delta", "critical", "critical", "holds the keys", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "")
+    monkeypatch.setattr(mod, "psql", lambda *a, **k: _rows(dated_only))
+    r = mod.chk_supplier_access_review()
+    assert r["verdict"] == "fail"
+    assert r["observed"]["reviewed"] == 0 and r["observed"]["with_access"] == 1
