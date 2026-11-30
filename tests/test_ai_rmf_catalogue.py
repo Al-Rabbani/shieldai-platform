@@ -23,12 +23,20 @@ AI_RMF = [c for c in assess.CATALOG if c[0] == "nist_ai_rmf"]
 # the terms the platform's model provider is governed by, and MANAGE-3.1 measures that provider being monitored over
 # time. Neither is a generic host check, which is what this set exists to keep out.
 AI_COLLECTORS = {
+    # The governance cluster added five more, all written for AI governance rather than reused from the host: the
+    # registry's owner, purpose and roles records, the selected metrics approach, and the legal obligations register
+    # that maps each obligation to a control that must exist. None of them is a generic host check.
     "ai_tool_governance",
     "ai_post_deployment_monitoring",
     "ai_risk_response_decisions",
     "ai_action_accountability",
     "ai_supplier_terms",
     "ai_supplier_monitoring",
+    "ai_system_owner",
+    "ai_system_purpose",
+    "ai_system_roles",
+    "ai_metrics_approach",
+    "legal_obligations",
 }
 
 

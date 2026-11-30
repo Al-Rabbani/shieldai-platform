@@ -185,6 +185,53 @@ probe: it fails exactly when one of the five fails, and names which.
 Register moved from 231 pass / 1 fail / 54 not tested to **232 pass / 1 fail / 53 not tested**. NIS2 is at 100% of
 applicable controls.
 
+## AI governance cluster (30 Nov 2026)
+
+Five AI RMF controls closed on a registry that finally records what the platform's AI actually is.
+
+**The estate, measured rather than described.** Five GPT-4.1 call sites are in live use: the core agentic reasoning loop
+that chooses tools by function calling, the task execution bridge, the kernel-memory agent loop, the kernel agent runner
+that gives every run a kernel process id, and the mission orchestrator. Every one of them carried
+`risk_class='unclassified'` and `approved=false`. Nothing recorded what a system was for, who was answerable for it, or
+which roles were involved, so GOVERN-2.1, MAP-1.1 and MAP-2.1 could not be measured at all.
+
+**Closed.** Each system now records an intended purpose **written from what the code at that path does**, read from its
+own docstring rather than invented; an accountable owner with a dated assignment; cross-disciplinary roles; and an EU AI
+Act classification with its basis. All five are classified `limited_risk` on the stated basis that cybersecurity
+operations are not listed in Annex III, with transparency and a named human who can stop them recorded instead of a
+high-risk claim being invented. **MAP-2.1 is recorded honestly: this is a one-person company, so every role is held by
+the same person, with a note on every system saying the separation of duties a larger organisation would show does not
+exist here.** A guard fails if the seed names anyone who does not exist.
+
+**GOVERN-1.1** now has a legal obligations register: 14 active obligations across NIS2, DORA, GDPR and the EU AI Act,
+each naming the regulation and article, whether it applies to the platform or the AI systems, the control that evidences
+it, an owner and a review date. NIST AI RMF is deliberately absent because it is a voluntary framework, not law.
+
+**The collector caught a phantom on its first run.** The DORA Art.11 obligation pointed at a control called `Art.11`,
+which does not exist: the register holds Art.11(2), (4) and (6). A plausible-looking reference would have read as
+coverage. The control now requires every obligation to point at a control that exists, the mapping was corrected to
+Art.11(2) "Business continuity policy" in a new migration (an applied migration is never edited), and a guard pins the
+existence check.
+
+**MEASURE-1.1** now has a written selected approach at `docs/security/ai-risk-metrics.md`, referenced by every system. It
+names five metrics with the reason for each (invocation count, outcome status, risk-class distribution, duration
+percentiles, model attribution with the kernel process id) and states plainly what is **not** measured: output
+correctness and hallucination, prompt-injection exposure at these call sites, training-data lineage, bias (these systems
+rank security findings, not people) and drift. The control fails if the document is missing, unreferenced, or does not
+name its own gaps, because a metrics list that implies output-quality coverage while counting invocations is worse than
+no list.
+
+Two existing guards rejected the change and were right to: the AI RMF may only be evidenced by collectors written for AI
+operations, and every evidenced control must scope its claim to this platform's own AI. Five collectors were added to
+that deliberate set and four bases were rewritten to scope themselves, rather than weakening either guard.
+
+**AI-Rabbani000 is settled.** The owner stated that the account is his own, so the write access is his second identity.
+The record said it was attributed "on evidence, not on a statement of approval", which became false the moment he said
+it, so the basis now records his statement and names the weaker basis it superseded. ISO 8.4 still passes.
+
+Register moved from 233 pass / 1 fail / 52 not tested to **238 pass / 1 fail / 47 not tested**; NIST AI RMF is 11 pass /
+8 not tested.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls

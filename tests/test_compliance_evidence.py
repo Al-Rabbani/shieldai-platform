@@ -59,6 +59,11 @@ def test_ai_rmf_is_evidenced_only_by_ai_specific_collectors(assessor):
         # monitored over time. Both are written to measure AI operations, not the host in general.
         "ai_supplier_terms",
         "ai_supplier_monitoring",
+        "ai_system_owner",
+        "ai_system_purpose",
+        "ai_system_roles",
+        "ai_metrics_approach",
+        "legal_obligations",
     }
     mapped = [(c[1], c[4], c[6]) for c in assessor.CATALOG if c[0] == "nist_ai_rmf" and c[4]]
     assert mapped, "no AI RMF control is evidenced at all; the framework reads 0% again"

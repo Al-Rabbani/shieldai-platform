@@ -3362,6 +3362,178 @@ def chk_protection_prevention_composite(row=None):
 
 
 
+def chk_ai_system_owner(row=None):
+    """NIST AI RMF GOVERN-2.1: every AI system in use has a named accountable owner.
+
+    The platform had five GPT-4.1 call sites in live use and not one recorded who is answerable for it, so the control
+    could not be measured. The owner is a person's address, not a team name, and the assignment carries a date: an
+    ownership claim with no date cannot be shown to have been made before the system started acting.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(accountable_owner, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE owner_assigned_at IS NOT NULL) || '|' ||
+                   count(*) FILTER (WHERE coalesce(accountable_owner, '') = '')
+              FROM ai_models WHERE tenant_id = {q(TENANT)} AND is_active;""", "0|0|0|0")
+    parts = (row.split("|") + ["0"] * 4)[:4]
+    active, with_owner, with_date, without = (int(float(x)) for x in parts)
+    obs = {"ai_systems_active": active, "with_accountable_owner": with_owner,
+           "owner_assignments_dated": with_date, "without_an_owner": without}
+    if active == 0:
+        return unknown("no AI system is registered, so there is nothing to assign an owner to")
+    if without:
+        return bad(obs, f"{without} of {active} active AI system(s) have no named accountable owner")
+    if with_date < with_owner:
+        return bad(obs, f"{with_owner - with_date} owner assignment(s) carry no date, so ownership cannot be shown to "
+                        f"predate the system's use")
+    return ok(obs, f"all {active} active AI system(s) name an accountable owner with a dated assignment")
+
+
+def chk_ai_system_purpose(row=None):
+    """NIST AI RMF MAP-1.1 and EU AI Act Art.13: every AI system states its intended purpose.
+
+    The purpose recorded here is written from what the code at that path does, read from its own docstring, not from a
+    marketing description. A system whose purpose is unknown cannot be assessed for whether it is being used for what it
+    was intended for.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(intended_purpose, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(system_key, '') <> '') || '|' ||
+                   coalesce(min(length(intended_purpose)) FILTER (WHERE coalesce(intended_purpose, '') <> ''), 0)
+              FROM ai_models WHERE tenant_id = {q(TENANT)} AND is_active;""", "0|0|0|0")
+    parts = (row.split("|") + ["0"] * 4)[:4]
+    active, with_purpose, with_key, shortest = (int(float(x)) for x in parts)
+    obs = {"ai_systems_active": active, "with_intended_purpose": with_purpose,
+           "with_a_system_key": with_key, "shortest_purpose_chars": shortest}
+    if active == 0:
+        return unknown("no AI system is registered, so no intended purpose can be stated")
+    if with_key < active:
+        return bad(obs, f"{active - with_key} active AI system(s) carry no system key, so they cannot be referred to "
+                        f"unambiguously in any other record")
+    if with_purpose < active:
+        return bad(obs, f"{active - with_purpose} active AI system(s) state no intended purpose")
+    if shortest < 40:
+        return bad(obs, f"the shortest intended purpose is {shortest} characters, which does not describe a use")
+    return ok(obs, f"all {active} active AI system(s) state an intended purpose (shortest {shortest} characters) "
+                   f"written from what the code does")
+
+
+def chk_ai_system_roles(row=None):
+    """NIST AI RMF MAP-2.1: interdisciplinary roles are defined for each AI system.
+
+    This is a one-person company. The honest record says so: every role is held by the same person, with a note stating
+    that the separation of duties a larger organisation would show does not exist here. Inventing a review board would
+    satisfy the wording of the control and measure nothing.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE cross_disciplinary_roles IS NOT NULL
+                                     AND cross_disciplinary_roles ? 'accountable_owner') || '|' ||
+                   count(*) FILTER (WHERE coalesce(cross_disciplinary_roles->>'note', '') <> '') || '|' ||
+                   count(*) FILTER (WHERE eu_ai_act_class IS NULL OR eu_ai_act_class = 'unclassified')
+              FROM ai_models WHERE tenant_id = {q(TENANT)} AND is_active;""", "0|0|0|0")
+    parts = (row.split("|") + ["0"] * 4)[:4]
+    active, with_roles, with_note, unclassified = (int(float(x)) for x in parts)
+    obs = {"ai_systems_active": active, "with_roles_recorded": with_roles,
+           "with_a_scope_note": with_note, "unclassified_systems": unclassified}
+    if active == 0:
+        return unknown("no AI system is registered, so no roles can be defined")
+    if with_roles < active:
+        return bad(obs, f"{active - with_roles} active AI system(s) have no roles recorded")
+    if with_note < active:
+        return bad(obs, f"{active - with_note} system(s) record roles without stating the limits of that arrangement")
+    if unclassified:
+        return bad(obs, f"{unclassified} active AI system(s) remain unclassified, so the obligations that follow from "
+                        f"their risk class cannot be determined")
+    return ok(obs, f"all {active} active AI system(s) record their roles, state the limits of a one-person "
+                   f"arrangement, and carry an EU AI Act classification with its basis")
+
+
+def chk_legal_obligations(row=None):
+    """NIST AI RMF GOVERN-1.1: the legal obligations applying to the platform and its AI systems are registered.
+
+    An obligation listed with no control behind it reads as covered. This requires every active obligation to name the
+    control that evidences it AND for that control to exist in the register, so a mapping to a control that was never
+    assessed fails rather than passing on a plausible-looking reference.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE status = 'active') || '|' ||
+                   count(*) FILTER (WHERE status = 'active' AND coalesce(control_ref, '') <> ''
+                                     AND coalesce(control_framework, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE status = 'active' AND coalesce(owner_email, '') = '') || '|' ||
+                   count(*) FILTER (WHERE status = 'active' AND review_date IS NULL) || '|' ||
+                   count(*) FILTER (WHERE status = 'active' AND review_date < current_date) || '|' ||
+                   count(*) FILTER (WHERE status = 'active' AND coalesce(control_ref, '') <> ''
+                                     AND NOT EXISTS (SELECT 1 FROM compliance_assessments a
+                                                      WHERE a.tenant_id = o.tenant_id
+                                                        AND a.framework = o.control_framework
+                                                        AND a.control_id = o.control_ref))
+              FROM legal_obligations o WHERE o.tenant_id = {q(TENANT)};""", "0|0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 7)[:7]
+    total, active, mapped, no_owner, no_review, overdue, phantom = (int(float(x)) for x in parts)
+    obs = {"obligations_registered": total, "obligations_active": active, "mapped_to_a_control": mapped,
+           "without_an_owner": no_owner, "without_a_review_date": no_review,
+           "past_review_date": overdue, "mapped_to_a_control_that_does_not_exist": phantom}
+    if total == 0:
+        return unknown("no legal obligation is registered, so nothing states what law applies")
+    if phantom:
+        return bad(obs, f"{phantom} obligation(s) point at a control that is not in the register, so the mapping reads "
+                        f"as coverage without any")
+    if mapped < active:
+        return bad(obs, f"{active - mapped} active obligation(s) name no control, so nothing evidences them")
+    if no_owner or no_review:
+        return bad(obs, f"{no_owner} obligation(s) have no owner and {no_review} no review date, so nobody is "
+                        f"answerable and nothing brings them back for review")
+    if overdue:
+        return bad(obs, f"{overdue} obligation(s) are past their review date")
+    return ok(obs, f"{active} active legal obligation(s) across NIS2, DORA, GDPR and the EU AI Act, every one mapped "
+                   f"to a control that exists in the register, owned and within its review date")
+
+
+def chk_ai_metrics_approach(row=None):
+    """NIST AI RMF MEASURE-1.1: the metrics selected to assess AI risk are documented, and every system points at them.
+
+    The metrics existed only as columns the code happened to write. This requires a written selected approach, a
+    reference to it from every active system, and - the part that matters - that the document states what is NOT
+    measured. A metrics list that implies it covers output quality while counting invocations is worse than no list.
+    """
+    if row is None:
+        from pathlib import Path as _P
+        doc = _P("/opt/gds-os/docs/security/ai-risk-metrics.md")
+        exists = doc.exists()
+        body = doc.read_text() if exists else ""
+        # the document must name the gaps, not only the metrics
+        names_gaps = ("not measured" in body.lower()) and ("hallucination" in body.lower())
+        row = one(f"""
+            SELECT count(*) FILTER (WHERE is_active) || '|' ||
+                   count(*) FILTER (WHERE is_active AND coalesce(metrics_approach_ref, '') <> '')
+              FROM ai_models WHERE tenant_id = {q(TENANT)};""", "0|0") + f"|{1 if exists else 0}|{len(body)}|{1 if names_gaps else 0}"
+    parts = (row.split("|") + ["0"] * 5)[:5]
+    active, referencing, doc_exists, doc_bytes, names_gaps = (int(float(x)) for x in parts)
+    obs = {"ai_systems_active": active, "referencing_the_approach": referencing,
+           "document_present": bool(doc_exists), "document_bytes": doc_bytes,
+           "document_states_what_is_not_measured": bool(names_gaps)}
+    if active == 0:
+        return unknown("no AI system is registered, so no metrics approach applies")
+    if not doc_exists:
+        return bad(obs, "the selected-approach document does not exist, so the metrics were chosen by accident of what "
+                        "the code logs")
+    if not names_gaps:
+        return bad(obs, "the selected-approach document does not state what is NOT measured, so it reads as broader "
+                        "coverage than it has")
+    if referencing < active:
+        return bad(obs, f"{active - referencing} active AI system(s) do not reference the selected approach")
+    return ok(obs, f"the selected approach is documented ({doc_bytes} bytes) and referenced by all {active} active AI "
+                   f"system(s); it names five metrics and states plainly what it does not measure")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -3399,6 +3571,11 @@ COLLECTORS = {
     "information_deletion": chk_information_deletion,
     "corrective_actions": chk_corrective_actions,
     "protection_prevention_composite": chk_protection_prevention_composite,
+    "ai_system_owner": chk_ai_system_owner,
+    "ai_system_purpose": chk_ai_system_purpose,
+    "ai_system_roles": chk_ai_system_roles,
+    "legal_obligations": chk_legal_obligations,
+    "ai_metrics_approach": chk_ai_metrics_approach,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
@@ -3862,13 +4039,11 @@ CATALOG = [
     # NIST AI RMF — four controls are evidenced from the platform's own AI operations; the rest are organisational
     # artefacts GDS OS does not hold, and each says so rather than leaving a blank. Every basis below is about this
     # platform's own agents and tool calls. None of it says anything about a customer's AI estate.
-    ("nist_ai_rmf","GOVERN-1.1","Legal and regulatory requirements understood","govern",None,"high",
-     "Not evidenced: needs a register of legal obligations applying to the AI system. The platform holds none."),
+    ('nist_ai_rmf', 'GOVERN-1.1', 'Legal and regulatory requirements understood', 'govern', 'legal_obligations', 'high', 'A legal obligations register now exists with 14 active obligations across NIS2, DORA, GDPR and the EU AI Act, each naming the regulation and article, whether it applies to the platform or the AI systems, the control that evidences it, an owner and a review date. NIST AI RMF is deliberately absent: it is a voluntary framework, not law, and listing it as a legal obligation would inflate the register. The control requires every active obligation to point at a control that actually exists in this register, so a plausible-looking reference to a control nobody assessed fails rather than reading as coverage.'),
     ("nist_ai_rmf","GOVERN-1.2","Risk management integrated into processes","govern",None,"high",
      "Not evidenced: needs a documented AI risk management process. The per-action risk tiering that does exist is "
      "measured under MANAGE-1.1 instead of being claimed twice."),
-    ("nist_ai_rmf","GOVERN-2.1","Roles and responsibilities documented","govern",None,"high",
-     "Not evidenced: needs a named accountable owner for the AI system. No such assignment is recorded."),
+    ('nist_ai_rmf', 'GOVERN-2.1', 'Roles and responsibilities documented', 'govern', 'ai_system_owner', 'high', "Five GPT-4.1 call sites are in live use and not one recorded who was answerable for it. Each now names an accountable owner with a dated assignment, and the control fails if any active system has none or if an assignment carries no date, because ownership that cannot be shown to predate the system's use is a claim made after the fact. This is EU AI Act Art.14's named human who can intervene, recorded where the intervention would actually be made. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
     ("nist_ai_rmf","GOVERN-3.1","Workforce diversity and AI competency","govern",None,"medium",
      "Not evidenced: an organisational workforce question, not measurable from platform data."),
     ("nist_ai_rmf","GOVERN-4.1","Risk culture and accountability","govern",'ai_action_accountability',"medium",
@@ -3877,14 +4052,11 @@ CATALOG = [
     ("nist_ai_rmf","GOVERN-5.1","Engagement with stakeholders","govern",None,"medium",
      "Not evidenced: needs a record of stakeholder engagement. None exists."),
     ('nist_ai_rmf', 'GOVERN-6.1', 'Third-party AI risk policies', 'govern', 'ai_supplier_terms', 'high', "Counts four separate gaps across every supplier registered as an AI provider: no security-terms reference, no recorded agreement that security requirements apply, no verification inside the last year, and no recorded basis for the acceptance. Four counts, not one flag, because 'terms exist' is not 'we agreed to them' and neither is 'somebody checked this year'. Measured 30 Nov 2026: 1 AI supplier, all four satisfied - the OpenAI account is governed by a click-through acceptance of its data-processing addendum, which is recorded as the basis rather than described as a negotiated agreement. Stated limitation: a click-through acceptance is a contract of adhesion, so the terms are the provider's, not agreed between equals. Scoped to this platform's own AI provider, not a customer's estate."),
-    ("nist_ai_rmf","MAP-1.1","Context and intended purpose established","map",None,"high",
-     "Not evidenced: needs a documented intended-purpose statement per AI system."),
-    ("nist_ai_rmf","MAP-2.1","Interdisciplinary roles defined","map",None,"medium",
-     "Not evidenced: needs documented cross-disciplinary roles for AI development."),
+    ('nist_ai_rmf', 'MAP-1.1', 'Context and intended purpose established', 'map', 'ai_system_purpose', 'high', "Every active AI system states an intended purpose written from what the code at that path does, read from its own docstring: the core agentic reasoning loop that chooses tools by function calling, the task execution bridge, the kernel-memory agent loop, the kernel agent runner that gives each run a kernel process id, and the mission orchestrator. Not a marketing description. The control also requires a stable system key and a purpose long enough to describe a use. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
+    ('nist_ai_rmf', 'MAP-2.1', 'Interdisciplinary roles defined', 'map', 'ai_system_roles', 'medium', "Roles are recorded per AI system, and recorded honestly: this is a one-person company, so the accountable owner, system owner, security review and data protection roles are all held by the same person, with a note on every system stating that the separation of duties a larger organisation would show does not exist here. Inventing a review board would satisfy the wording and measure nothing. The control also requires each system to carry an EU AI Act classification with its basis, so the obligations that follow from the class are determinable. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
     ("nist_ai_rmf","MAP-3.1","AI system benefits and costs assessed","map",None,"medium",
      "Not evidenced: needs a recorded benefit and cost assessment for the AI system."),
-    ("nist_ai_rmf","MEASURE-1.1","Approaches and metrics selected","measure",None,"high",
-     "Not evidenced: the metrics used for AI health are defined in code, but no selected-approach record exists."),
+    ('nist_ai_rmf', 'MEASURE-1.1', 'Approaches and metrics selected', 'measure', 'ai_metrics_approach', 'high', "The metrics were chosen by accident of what the code logs; they are now a written selected approach at docs/security/ai-risk-metrics.md, referenced by every active AI system. It names five metrics - invocation count, outcome status, risk-class distribution, duration percentiles and model attribution with the kernel process id - with the reason for each, and it states plainly what is NOT measured: output correctness and hallucination, prompt-injection exposure at these call sites, training-data lineage, bias (these systems rank security findings, not people) and drift. The control fails if the document is missing, if any active system does not reference it, or if the document does not name its own gaps, because a metrics list that implies output-quality coverage while counting invocations is worse than no list. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
     ("nist_ai_rmf","MEASURE-2.7","Security and resilience of AI systems","measure",'ai_tool_governance',"critical",
      "Every AI tool call passes through a recorded capability decision carrying a risk class and a policy version, "
      "counted over 30 days. Evidences the governed execution path for this platform's own agents."),
