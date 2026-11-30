@@ -820,7 +820,59 @@ def chk_supplier_concentration():
         return bad(obs, f"{len(assessed)} of {len(critical)} critical suppliers have a recorded concentration assessment")
     return ok(obs, f"all {len(critical)} critical suppliers have a recorded concentration assessment")
 
+
+def chk_risk_methodology(doc_path=None):
+    """A risk method that is not written down cannot be audited, only believed."""
+    from pathlib import Path as _P
+    p = _P(doc_path) if doc_path else _P(__file__).resolve().parents[2] / "docs/security/risk-analysis-methodology.md"
+    if not p.exists():
+        return bad({"path": str(p)}, "no risk analysis methodology document exists, so the method is undocumented")
+    body = p.read_text()
+    required = ["Version:", "Owner:", "Review cadence:", "## 1. Inputs", "## 2. Scoring a single finding",
+                "## 3. Aggregation", "## 5. Register and review"]
+    missing = [r for r in required if r not in body]
+    obs = {"path": str(p), "bytes": len(body), "missing": missing}
+    if missing:
+        return bad(obs, f"the methodology is incomplete, missing: {', '.join(missing[:3])}")
+    ver = next((ln.split(":", 1)[1].strip() for ln in body.splitlines() if ln.startswith("Version:")), "?")
+    obs["version"] = ver
+    return ok(obs, f"risk analysis methodology v{ver} documented: inputs, scoring, aggregation, register and review")
+
+
+def chk_framework_review_cadence(cron_path=None):
+    """Periodic review needs three things at once: a schedule, a recent run, and retained history."""
+    from pathlib import Path as _P
+    from datetime import datetime, timezone
+    cron = _P(cron_path) if cron_path else _P(__file__).resolve().parents[2] / "config/cron/root.crontab"
+    scheduled = cron.exists() and "assess_compliance.py" in cron.read_text()
+    row = psql("SELECT coalesce(max(assessed_at)::text,'') || '|' || "
+               "(SELECT count(*) FROM compliance_assessment_history) || '|' || "
+               "(SELECT count(DISTINCT run_at::date) FROM compliance_assessment_history) FROM compliance_assessments;").strip()
+    parts = (row.split("|") + ["", "", ""])[:3]
+    last, hist, days = parts[0].strip(), parts[1].strip(), parts[2].strip()
+    age_h = None
+    if last:
+        dt = datetime.fromisoformat(last)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        age_h = (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0
+    obs = {"scheduled": scheduled, "last_assessment": last or None,
+           "hours_since": round(age_h, 1) if age_h is not None else None,
+           "history_rows": int(hist or 0), "history_days": int(days or 0)}
+    if not scheduled:
+        return bad(obs, "no scheduled compliance review exists, so the framework is not reviewed on a cadence")
+    if age_h is None:
+        return bad(obs, "no compliance review has ever been recorded")
+    if age_h > 26:
+        return bad(obs, f"the last review was {obs['hours_since']}h ago, beyond the daily cadence")
+    if obs["history_rows"] == 0:
+        return bad(obs, "no review history is retained, so the cadence cannot be proven after the fact")
+    return ok(obs, f"daily scheduled review, last run {obs['hours_since']}h ago, "
+                   f"{obs['history_rows']} history rows across {obs['history_days']} day(s)")
+
+
 COLLECTORS = {
+    "risk_methodology": chk_risk_methodology, "review_cadence": chk_framework_review_cadence,
     "rls_forced": chk_rls_forced, "least_priv_db": chk_least_priv_db, "audit_log": chk_audit_log,
     "log_retention": chk_log_retention, "backup_offhost": chk_backup_offhost,
     "backup_automated": chk_backup_automated, "backup_restore_tested": chk_backup_restore_tested,
@@ -973,9 +1025,9 @@ CATALOG = [
     ("nis2", 'Art.21.1', 'An all-hazards framework covers confidentiality, integrity and availability', 'governance', None, 'high', 'Requires a documented framework; technical controls exist but no risk framework document does.'),
     ("nis2", 'Art.21.1.b', 'Risk analysis is performed and a risk register is maintained', 'governance', None, 'high', 'Requires a risk register; none is held in this platform.'),
     ("nis2", 'Art.21.1.c', 'Measures are proportionate and their selection is documented', 'governance', None, 'medium', 'Requires documented proportionality decisions; not evidenced.'),
-    ("nis2", 'Art.21.1.d', 'The framework and its measures are reviewed periodically', 'governance', None, 'medium', 'Requires a review record with dates; none exists.'),
+    ("nis2", 'Art.21.1.d', 'The framework and its measures are reviewed periodically', 'governance', 'review_cadence', 'medium', 'Requires a review record with dates; none exists.'),
     ("nis2", 'Art.21.2.a.1', 'A documented information security policy is approved by the management body', 'policy', None, 'high', 'Requires an approved policy document; not held here.'),
-    ("nis2", 'Art.21.2.a.2', 'A defined risk analysis methodology is used', 'policy', None, 'high', 'Requires the methodology document; not held here.'),
+    ("nis2", 'Art.21.2.a.2', 'A defined risk analysis methodology is used', 'policy', 'risk_methodology', 'high', 'Requires the methodology document; not held here.'),
     ("nis2", 'Art.21.2.a.3', 'Access control policy is enforced in systems, not only written down', 'policy', 'rls_forced', 'high', None),
     ("nis2", 'Art.21.2.a.4', 'Acceptable use of assets and systems is defined', 'policy', None, 'medium', 'Requires an acceptable use policy; not held here.'),
     ("nis2", 'Art.21.2.a.5', 'Policies are reviewed on a defined cadence', 'policy', None, 'medium', 'Requires review dates per policy; none recorded.'),

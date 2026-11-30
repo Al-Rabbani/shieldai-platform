@@ -1,0 +1,84 @@
+"""The supplier register must answer its controls from data, and an empty register must FAIL.
+
+These controls sat unmeasurable because no supplier record existed. Now that one does, the risk moves:
+a collector that reads an empty table and says "nothing to report" would turn an absent inventory into a
+clean verdict. Every test here feeds a fabricated psql result, so it proves the judgement rather than the
+state of this host's database.
+"""
+import importlib.util
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "ops" / "assess_compliance.py"
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("ac_suppliers", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _rows(*rows):
+    # name|criticality|risk_tier|services|sec_terms|access|reviewed|conc_at|conc|rationale
+    return "\n".join("|".join(r) for r in rows)
+
+
+GOOD = ("Acme", "critical", "critical", "does a thing", "t", "t", "2026-11-01", "2026-11-01", "note", "why", "retain", "https://example.test/dpa")
+
+
+
+def test_an_absent_methodology_is_reported_not_ready(tmp_path, monkeypatch):
+    mod = load()
+    r = mod.chk_risk_methodology(tmp_path / "nothing-here.md")
+    assert r["verdict"] == "fail"
+
+
+def test_a_stub_methodology_is_not_accepted(tmp_path, monkeypatch):
+    """A file that exists but does not state the method is not a methodology."""
+    mod = load()
+    f = tmp_path / "risk.md"
+    f.write_text("# Risk\n\nWe think about risk.\n")
+    r = mod.chk_risk_methodology(f)
+    assert r["verdict"] == "fail"
+    assert r["observed"]["missing"]
+
+
+def test_a_complete_methodology_passes(tmp_path, monkeypatch):
+    mod = load()
+    f = tmp_path / "risk.md"
+    f.write_text("Version: 9.9\nOwner: someone\nReview cadence: yearly\n## 1. Inputs\n"
+                 "## 2. Scoring a single finding\n## 3. Aggregation\n## 5. Register and review\n")
+    r = mod.chk_risk_methodology(f)
+    assert r["verdict"] == "pass"
+    assert r["observed"]["version"] == "9.9"
+
+
+def test_no_schedule_means_no_periodic_review(tmp_path, monkeypatch):
+    mod = load()
+    cron = tmp_path / "root.crontab"
+    cron.write_text("0 * * * * something_else.py\n")
+    monkeypatch.setattr(mod, "psql", lambda *a, **k: "2026-11-30T04:39:00+00:00|10|2")
+    r = mod.chk_framework_review_cadence(cron)
+    assert r["verdict"] == "fail"
+
+
+def test_a_schedule_with_no_retained_history_does_not_prove_a_cadence(tmp_path, monkeypatch):
+    """A schedule says review SHOULD happen; without history you cannot show that it did."""
+    mod = load()
+    cron = tmp_path / "root.crontab"
+    cron.write_text("15 4 * * * python assess_compliance.py\n")
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat()
+    monkeypatch.setattr(mod, "psql", lambda *a, **k: f"{now}|0|0")
+    r = mod.chk_framework_review_cadence(cron)
+    assert r["verdict"] == "fail"
+    assert "history" in r["detail"].lower() or "history" in str(r["observed"]).lower()
+
+
+def test_a_stale_review_fails_even_when_scheduled(tmp_path, monkeypatch):
+    mod = load()
+    cron = tmp_path / "root.crontab"
+    cron.write_text("15 4 * * * python assess_compliance.py\n")
+    monkeypatch.setattr(mod, "psql", lambda *a, **k: "2026-11-20T04:39:00+00:00|40|9")
+    r = mod.chk_framework_review_cadence(cron)
+    assert r["verdict"] == "fail"
