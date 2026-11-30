@@ -761,6 +761,24 @@ COLLECTORS = {
     "software_installation": chk_software_installation,
 }
 
+# A collector that cannot measure must say so, never crash the assessment. Measured 30 Nov 2026: CI has
+# no PostgreSQL, and the psql helper raised RuntimeError, so test_collectors_only_return_real_verdicts
+# aborted instead of checking verdict shapes. In production the database is always present, which is
+# exactly why this could sit unnoticed until a degraded host or a CI run hit it. Wrapping every collector
+# turns an unavailable dependency into an honest "not_tested" with the reason attached.
+def _never_raises(fn):
+    def wrapped():
+        try:
+            return fn()
+        except Exception as exc:
+            return unknown(f"collector could not run: {type(exc).__name__}: {str(exc)[:160]}")
+    wrapped.__name__ = getattr(fn, "__name__", "collector")
+    return wrapped
+
+
+COLLECTORS = {_name: _never_raises(_fn) for _name, _fn in COLLECTORS.items()}
+
+
 # ---------------------------------------------------------------- catalog
 FRAMEWORKS = [
     # (key, name, version, official control count, jurisdiction, source)
