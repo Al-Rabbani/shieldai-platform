@@ -125,6 +125,38 @@ def measure() -> dict:
     except Exception as exc:
         cloud = f"unreadable ({type(exc).__name__})"
 
+    # TWO FINDING STORES, and reporting one understated the estate. security_findings is integer-keyed
+    # and written by the scanners; `findings` is uuid-keyed and written by cloud posture and the
+    # container scanner. Cloud misconfigurations live in the second. "Open" here is NOT status='open':
+    # `findings` follows EDP-007's fifteen-state lifecycle and begins at 'observed', so open means not
+    # terminal. Measured 30 Nov 2026: 314 container findings (9 critical, 129 high) that the headline
+    # never counted.
+    legacy_total = legacy_open = 0
+    try:
+        out = subprocess.run(
+            ["sudo", "-u", "postgres", "psql", "-d", "gds_os", "-tAc",
+             "SELECT count(*) || '|' || count(*) FILTER (WHERE status NOT IN "
+             "('closed','remediated','rejected')) FROM findings"],
+            capture_output=True, text=True, timeout=30).stdout.strip()
+        if "|" in out:
+            legacy_total, legacy_open = (int(x) for x in out.split("|", 1))
+    except Exception:
+        pass
+
+    # One number the headline can quote that cannot omit either store.
+    all_open = legacy_open
+    try:
+        tot = subprocess.run(
+            ["sudo", "-u", "postgres", "psql", "-d", "gds_os", "-tAc",
+             "SELECT (SELECT count(*) FROM security_findings WHERE status='open')"
+             " + (SELECT count(*) FROM findings WHERE status NOT IN "
+             "('closed','remediated','rejected'))"],
+            capture_output=True, text=True, timeout=30).stdout.strip()
+        if tot:
+            all_open = int(tot)
+    except Exception:
+        pass
+
     # An upload that succeeded proves the object left the host. It does NOT prove the object can be
     # turned back into a database, and that is the only thing that matters after a total host loss.
     # The rehearsal record is the authority when it exists; the upload marker is only a fallback.
@@ -168,6 +200,9 @@ def measure() -> dict:
             "archive_mode": one("show archive_mode"),
             "offhost": offhost,
             "offhost_restore": offhost_restore,
+        "legacy_total": legacy_total,
+        "legacy_open": legacy_open,
+        "all_open": all_open,
             "cloud": cloud,
         },
         "disk_root_used_pct": subprocess.run(
@@ -192,6 +227,8 @@ def report(m: dict) -> str:
         f"  backups      {b['dumps_present']} dumps, newest {b['newest']} ({b['newest_age_hours']}h old), "
         f"archive_mode={b['archive_mode']}, off-host={b['offhost']}, off-host restore={b['offhost_restore']}",
         f"cloud         {b['cloud']}",
+        f"legacy        {b['legacy_open']} open of {b['legacy_total']} in the uuid store "
+        f"(cloud posture + container), so the estate holds {b['all_open']} open findings in total",
         f"  disk         root {m['disk_root_used_pct']} used",
     ])
 

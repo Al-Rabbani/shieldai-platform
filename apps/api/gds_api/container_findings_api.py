@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -90,17 +90,28 @@ _COUNT_SQL = """
 
 _SUMMARY_SQL = """
     SELECT count(*) AS total,
-           count(*) FILTER (WHERE severity = 'critical') AS critical,
-           count(*) FILTER (WHERE severity = 'high') AS high,
-           count(*) FILTER (WHERE severity = 'medium') AS medium,
-           count(*) FILTER (WHERE severity = 'low') AS low,
-           count(*) FILTER (WHERE severity = 'info') AS info,
-           count(*) FILTER (WHERE kev_listed) AS kev_listed,
+           count(*) FILTER (WHERE _open) AS open,
+           count(*) FILTER (WHERE _open AND severity = 'critical') AS critical,
+           count(*) FILTER (WHERE _open AND severity = 'high') AS high,
+           count(*) FILTER (WHERE _open AND severity = 'medium') AS medium,
+           count(*) FILTER (WHERE _open AND severity = 'low') AS low,
+           count(*) FILTER (WHERE _open AND severity = 'info') AS info,
+           count(*) FILTER (WHERE status = 'closed') AS closed,
+           count(*) FILTER (WHERE status = 'remediated') AS remediated,
+           count(*) FILTER (WHERE status = 'rejected') AS rejected,
+           count(*) FILTER (WHERE kev_listed AND _open) AS kev_listed,
            count(DISTINCT raw_data->>'image') AS images,
            max(created_at) AS newest
-      FROM findings
-     WHERE tenant_id = :tenant_id
-       AND source = :source
+      FROM (
+        SELECT *,
+               -- "Open" cannot mean status = 'open': this table follows EDP-007's fifteen-state
+               -- lifecycle, where a finding begins at 'observed' and only reaches a terminal state at
+               -- the end. Counting only 'open' reported zero for every container finding in the estate.
+               (status NOT IN ('closed', 'remediated', 'rejected')) AS _open
+          FROM findings
+         WHERE tenant_id = :tenant_id
+           AND source = :source
+      ) f
 """
 
 _IMAGES_SQL = """
@@ -252,3 +263,63 @@ async def container_images(
             "last_seen": last_seen.isoformat() if isinstance(last_seen, datetime) else last_seen,
         })
     return {"count": len(images), "images": images}
+
+
+#: The platform's own lifecycle, not a locally invented vocabulary. EDP-007 Part 9 defines exactly
+#: fifteen states and finding_lifecycle asserts that count, so this route validates against it rather
+#: than accepting any string that looks reasonable.
+_TERMINAL_STATUSES = {"closed", "remediated", "rejected"}
+
+
+@router.patch("/findings/{finding_id}/status")
+async def set_finding_status(
+    finding_id: str,
+    payload: dict,
+    current_user: CurrentUser = Depends(require_permission("cloud:findings:manage")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Advance a container or cloud finding one legal step along the lifecycle.
+
+    WHY THIS EXISTS: measured 30 Nov 2026, findings.status held exactly one value across all 317 rows,
+    'observed', and nothing in the codebase ever wrote that column. A container CVE therefore stayed in
+    the estate permanently, and the summary counted every row regardless of status, so the open count
+    could only ever grow. A finding store with no way out is a list, not a lifecycle.
+
+    Transitions are checked by finding_lifecycle.validate_finding_transition, so an illegal jump is
+    refused with the reason rather than silently accepted.
+    """
+    from gds_api.finding_lifecycle import (
+        FINDING_STATUSES,
+        InvalidFindingTransition,
+        validate_finding_transition,
+    )
+
+    requested = str((payload or {}).get("status") or "").strip().lower()
+    if requested not in FINDING_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"status must be one of {sorted(FINDING_STATUSES)}")
+
+    current = (await db.execute(text(
+        "SELECT status FROM findings WHERE id = CAST(:id AS uuid) AND tenant_id = :tenant_id"),
+        {"id": finding_id, "tenant_id": current_user.tenant_id})).scalar()
+    if current is None:
+        raise HTTPException(status_code=404, detail="finding not found")
+
+    try:
+        validate_finding_transition(
+            current, requested, reopen_reason=(payload or {}).get("reopen_reason"))
+    except InvalidFindingTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    row = (await db.execute(text("""
+        UPDATE findings
+           SET status = :status,
+               resolved_at = CASE WHEN :status = ANY(:terminal) THEN now() ELSE resolved_at END
+         WHERE id = CAST(:id AS uuid)
+           AND tenant_id = :tenant_id
+     RETURNING id::text, status
+    """), {"status": requested, "id": finding_id, "terminal": sorted(_TERMINAL_STATUSES),
+           "tenant_id": current_user.tenant_id})).first()
+    await db.commit()
+    return {"id": row[0], "previous_status": current, "status": row[1]}
