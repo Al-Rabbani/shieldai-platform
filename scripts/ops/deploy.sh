@@ -20,6 +20,16 @@ run_tests() {
     echo "  [tests] SKIPPED by GDS_DEPLOY_SKIP_TESTS=1 - this deploy is NOT test-gated"
     return 0
   fi
+  echo "  [tests] checking the requirements manifest matches the installed venv"
+  # The merge gate reported failure for 318 consecutive runs partly because requirements.txt had drifted
+  # from what the venv actually ran (mcp 1.30.0 vs 1.23.3, PyJWT 2.15.1 vs 2.13.0), so a clean install
+  # could not resolve. A manifest that no longer describes reality breaks CI, rebuild and recovery alike.
+  if ! ./apps/api/venv/bin/python scripts/ops/check_requirements_drift.py >/tmp/deploy-drift.log 2>&1; then
+    echo "  [tests] FAILED - requirements manifest has drifted from the installed venv"
+    tail -12 /tmp/deploy-drift.log
+    return 1
+  fi
+  echo "  [tests] $(tail -1 /tmp/deploy-drift.log)"
   echo "  [tests] running suite"
   if bash -c 'set -a; . /opt/.env 2>/dev/null; set +a; cd '"$REPO"' && PYTHONPATH='"$REPO"'/apps/api ./apps/api/venv/bin/python -m pytest tests -q' >/tmp/deploy-tests.log 2>&1; then
     echo "  [tests] $(tail -1 /tmp/deploy-tests.log)"

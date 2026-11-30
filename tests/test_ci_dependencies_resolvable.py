@@ -59,3 +59,16 @@ def test_torch_is_not_a_dependency_nobody_imports() -> None:
         if re.search(r"^\s*(import torch|from torch)", p.read_text(encoding="utf-8", errors="replace"), re.M)
     ]
     assert offenders, "torch is pinned but never imported; drop the pin rather than shipping 200 MB"
+
+
+def test_deploy_refuses_a_manifest_that_drifted_from_reality() -> None:
+    """mcp 1.30.0 vs 1.23.3 and PyJWT 2.15.1 vs 2.13.0 broke clean installs while the host stayed
+    healthy, so a rebuild or recovery would have failed for a reason invisible from the running system."""
+    script = ROOT / "scripts" / "ops" / "check_requirements_drift.py"
+    assert script.is_file(), "the drift checker is the gate that keeps the manifest honest"
+    body = script.read_text(encoding="utf-8")
+    assert "importlib.metadata" in body, "drift must be measured against installed distributions"
+    assert "return 1" in body, "drift must be a failure, not a warning"
+
+    deploy = (ROOT / "scripts" / "ops" / "deploy.sh").read_text(encoding="utf-8")
+    assert "check_requirements_drift.py" in deploy, "deploy must run the drift check"
