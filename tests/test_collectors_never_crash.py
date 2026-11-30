@@ -22,8 +22,8 @@ def test_a_broken_dependency_yields_not_tested_not_an_exception(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("psql failed: no server")
     monkeypatch.setattr(mod, "psql", boom)
-    name, fn = next(iter(mod.COLLECTORS.items()))
-    result = fn()
+    name = next(iter(mod.COLLECTORS))
+    result = mod.collect(name)
     assert result["verdict"] == "not_tested", f"{name} must degrade to not_tested, got {result['verdict']}"
     assert result["detail"], "a not_tested verdict must carry its reason"
     assert isinstance(result["observed"], dict)
@@ -34,6 +34,6 @@ def test_every_collector_is_wrapped(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("unavailable")
     monkeypatch.setattr(mod, "psql", boom)
-    for name, fn in mod.COLLECTORS.items():
-        r = fn()
+    for name in mod.COLLECTORS:
+        r = mod.collect(name)
         assert r["verdict"] in {"pass", "fail", "not_tested"}, name

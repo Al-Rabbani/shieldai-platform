@@ -761,22 +761,22 @@ COLLECTORS = {
     "software_installation": chk_software_installation,
 }
 
-# A collector that cannot measure must say so, never crash the assessment. Measured 30 Nov 2026: CI has
-# no PostgreSQL, and the psql helper raised RuntimeError, so test_collectors_only_return_real_verdicts
-# aborted instead of checking verdict shapes. In production the database is always present, which is
-# exactly why this could sit unnoticed until a degraded host or a CI run hit it. Wrapping every collector
-# turns an unavailable dependency into an honest "not_tested" with the reason attached.
-def _never_raises(fn):
-    def wrapped():
-        try:
-            return fn()
-        except Exception as exc:
-            return unknown(f"collector could not run: {type(exc).__name__}: {str(exc)[:160]}")
-    wrapped.__name__ = getattr(fn, "__name__", "collector")
-    return wrapped
+def collect(check: str) -> dict:
+    """Run one collector, degrading an unavailable dependency to not_tested instead of raising.
 
-
-COLLECTORS = {_name: _never_raises(_fn) for _name, _fn in COLLECTORS.items()}
+    WHY: the verdict loop already did this, but the test that checks verdict shapes called collectors
+    directly, so a host without PostgreSQL aborted it before any shape was checked - which is how the CI
+    gate stayed red without anyone seeing a real failure. Both paths now share one implementation.
+    """
+    fn = COLLECTORS.get(check)
+    if not fn:
+        return {**unknown(f"no collector implemented for {check}"), "collector": check}
+    try:
+        r = fn()
+    except Exception as exc:
+        r = unknown(f"collector error: {type(exc).__name__}: {exc}")
+    r["collector"] = check
+    return r
 
 
 # ---------------------------------------------------------------- catalog
@@ -1242,16 +1242,7 @@ def main():
     # 3. run each distinct check once
     results = {}
     for check in sorted({c[4] for c in CATALOG if c[4]}):
-        fn = COLLECTORS.get(check)
-        if not fn:
-            results[check] = unknown(f"no collector implemented for {check}")
-            continue
-        try:
-            r = fn()
-        except Exception as e:
-            # A collector that throws must never yield a verdict: it becomes not_tested with the reason.
-            r = unknown(f"collector error: {type(e).__name__}: {e}")
-        r["collector"] = check
+        r = collect(check)
         results[check] = r
         print(f"  {check:24s} {r['verdict']:11s} {r['detail'][:78]}")
 
