@@ -1,0 +1,172 @@
+# Control gap triage
+
+**Owner:** Sidique Jeleel, management body
+**Written:** 30 November 2026
+**Register state when written:** 211 pass, 0 fail, 75 not tested, 11 not applicable (297 controls across 8 frameworks)
+
+## Why this document exists
+
+"Not tested" is not one condition. It hides five, and treating them alike is how a register turns into decoration.
+This document classifies every one of the 75 unevidenced controls by what would actually close it, so that the
+remainder is a work list rather than a number.
+
+It is deliberately blunt. Some of these cannot be certified by any amount of engineering, because the requirement is
+an organisational act: a signed resolution, a training record, a third-party penetration test. Marking those passing
+would be the fake compliance this platform exists to refuse, and it would fail the first time an auditor asked for
+the artefact.
+
+| Disposition | Meaning | Count |
+|---|---|---|
+| **BUILD** | The platform already holds the data; it needs a collector that measures it. I can do this. | 32 |
+| **SIGN** | Needs a document or decision from the owner that I can draft and he countersigns. | 19 |
+| **RECORD** | Needs an organisational record only the owner can produce (training, awareness, an independent test). | 9 |
+| **GAP** | Genuinely not met today. Must be built as a real capability, or formally accepted as risk. Not certifiable. | 11 |
+| **SCOPE** | Provider responsibility on a rented host. Belongs in a recorded scope determination, not a pass. | 4 |
+
+## The 75
+
+### cis_v8
+
+| Control | What it asks | Disposition | What closes it |
+|---|---|---|---|
+| 13.6 | Deploy network intrusion detection | **GAP** | No IDS sensor exists. A host IDS on one VPS is a real project (Suricata + rule upkeep), not a tick. |
+| 18.1 | Establish a penetration test programme | **SIGN** + **RECORD** | A documented programme I can draft, plus an actual engagement report. Internal scanning is not a penetration test. |
+
+### dora
+
+| Control | What it asks | Disposition | What closes it |
+|---|---|---|---|
+| Art.5 | ICT risk management governance | **SIGN** | A governing-body ICT risk mandate — a signed decision record, not a paragraph. |
+| Art.9(2) | Protection and prevention | **BUILD** | A composite clause: every constituent (firewall, headers, patching, encryption, capacity) is already measured separately. Needs one mapping that names each part and its collector. |
+
+### iso27001
+
+| Control | What it asks | Disposition | What closes it |
+|---|---|---|---|
+| 5.27 | Learning from information security incidents | **BUILD** | Incidents carry no lessons-learned field at all (the register's own reason text was wrong about this). Add the fields, require a review before closure, and review the tabletop exercise IR-EX-001 that already exists. |
+| 8.1 | User endpoint devices | **SIGN** | An endpoint standard for the two accounts that reach the console. There is no MDM and I will not claim one. |
+| 8.10 | Information deletion | **BUILD** | Retention rules exist as table definitions; nothing measures deletion. A job that deletes expired rows and records what it deleted closes this. |
+| 8.11 | Data masking | **GAP** | Capability inputs are redacted in the broker; stored data is not masked. Either mask it or accept the risk explicitly. |
+| 8.12 | Data leakage prevention | **GAP** | No DLP exists. Secret scanning is not DLP. |
+| 8.14 | Redundancy of processing facilities | **GAP** | One host. Real redundancy means a second node and a tested failover; a backup is not redundancy. |
+| 8.18 | Use of privileged utility programs | **BUILD** | Inventory setuid binaries and sudo rights, restrict them, and measure changes. |
+| 8.23 | Web filtering | **GAP** | No egress filtering for the host or for users. |
+| 8.30 | Outsourced development | **SIGN** | A recorded determination that no outsourced development takes place, with the condition that would change it. |
+| 8.31 | Separation of development, test and production | **GAP** | One host serves production. A staging environment is the fix; a determination is the honest interim. |
+| 8.33 | Test information | **SIGN** | Follows from 8.31: no test environment, therefore no production data in testing. Recorded as a determination tied to it. |
+| 8.34 | Protection of systems during audit testing | **BUILD** | The assessment authorisation and scope machinery exists; measure that audit activity is authorised, scoped and time-bound. |
+| 8.4 | Access to source code | **BUILD** | Measurable from GitHub: collaborators, token scopes, branch protection. |
+| 8.7 | Protection against malware | **GAP** | No anti-malware or EDR agent on the host. Image scanning is a different control. A host integrity monitor is the buildable middle path. |
+
+### nis2
+
+| Control | What it asks | Disposition | What closes it |
+|---|---|---|---|
+| Art.20.1 | Management body approves and oversees cyber risk management | **SIGN** | A management resolution. I can draft it; only you can approve it. |
+| Art.20.1.b | Accountability for compliance is assigned | **SIGN** | A named accountable owner recorded against the framework — one line, your decision. |
+| Art.20.2 | Management body receives cyber risk training | **RECORD** | Your training record. I cannot attend it for you. |
+| Art.20.3 | Expertise available to the management body | **SIGN** | An appointment of the security function with its scope, recorded. |
+| Art.20.4 | Governance arrangements reviewed and minuted | **SIGN** | A review record with a cadence and a date. |
+| Art.21.2.b.6 | Post-incident lessons learned recorded | **BUILD** | Same build as ISO 5.27. |
+| Art.21.2.c.6 | Crisis management roles defined | **SIGN** | A crisis plan naming incident commander, decision-maker and escalation path. |
+| Art.21.2.f.3 | Penetration testing is performed | **RECORD** | An independent penetration test report. My own tooling testing my own host is not independent. |
+| Art.21.2.f.5 | Corrective actions tracked to closure | **BUILD** | A corrective action register, populated from the real open gaps and risks already in the register. |
+| Art.21.2.g.2 | Security awareness programme delivered | **RECORD** | Delivery records. |
+| Art.21.2.g.3 | Training completion records retained | **RECORD** | Completion records. |
+| Art.21.2.g.4 | Social engineering resistance tested | **RECORD** | Campaign results. |
+| Art.21.2.g.5 | Privileged users receive additional training | **RECORD** | Role-specific training records. |
+| Art.21.2.i.4 | Joiner, mover and leaver processes operated | **BUILD** | Measurable from users and audit events: every deactivation attributable, every active account onboarded, retired accounts holding no credential. |
+| Art.21.2.j.3 | Secured communications for voice, video and text | **BUILD** | TLS on every channel actually used, measured. |
+| Art.21.2.j.4 | Secured emergency communication channels exist | **BUILD** | Test the paging path end to end and record the test. A channel nobody has exercised is a hope. |
+| Art.23.4 | Affected users informed of significant threats | **BUILD** | The notification path and a real template, with the limitation that no customer notification has ever been sent because there are no customers to send to. |
+
+### nist_ai_rmf
+
+| Control | What it asks | Disposition | What closes it |
+|---|---|---|---|
+| GOVERN-1.1 | Legal and regulatory requirements understood | **SIGN** | A register of obligations applying to the AI system (EU AI Act, UK GDPR, DORA). I can draft it. |
+| GOVERN-1.2 | Risk management integrated into processes | **SIGN** | A documented AI risk process. Per-action risk tiering exists; the process document does not. |
+| GOVERN-2.1 | Roles and responsibilities documented | **SIGN** | A named accountable owner for the AI system. |
+| GOVERN-3.1 | Workforce diversity and AI competency | **RECORD** | An organisational question. On a one-person company this is a scope determination plus your competency record. |
+| GOVERN-5.1 | Engagement with stakeholders | **RECORD** | A record of engagement. |
+| GOVERN-6.1 | Third-party AI risk policies | **BUILD** | Supplier terms already exist for the model providers in the supplier register; measure the AI-specific ones. |
+| MANAGE-2.1 | Resources allocated to risk treatment | **SIGN** | A resourcing record. |
+| MANAGE-3.1 | Third-party AI risks monitored | **BUILD** | The supplier register holds nine suppliers with review decisions; measure the AI ones. |
+| MAP-1.1 | Context and intended purpose established | **SIGN** | An intended-purpose statement per AI system. |
+| MAP-2.1 | Interdisciplinary roles defined | **SIGN** | Roles for AI development. |
+| MAP-3.1 | Benefits and costs assessed | **SIGN** | A recorded benefit and cost assessment. |
+| MEASURE-1.1 | Approaches and metrics selected | **SIGN** | The metrics exist in code; a selected-approach record does not. |
+| MEASURE-2.10 | Privacy risk assessed | **SIGN** | A privacy risk assessment for the AI system's data handling. |
+| MEASURE-3.1 | Risk tracked over time | **BUILD** | An AI risk register tracked over time, the same way the security risk register already is. |
+| MEASURE-4.1 | Measurement results evaluated | **SIGN** | A recorded evaluation of the measurements, not only the measurements. |
+
+### nist_csf
+
+| Control | What it asks | Disposition | What closes it |
+|---|---|---|---|
+| DE.AE-02 | Adverse events analysed | **BUILD** | An analysis record per alert group. |
+| DE.AE-03 | Information correlated from multiple sources | **BUILD** | The correlation rule set as an artefact, plus measured firings. |
+| DE.AE-04 | Impact and scope estimated | **BUILD** | Incidents carry no impact field any control reads; add it and require it. |
+| DE.AE-06 | Information provided to authorised staff | **BUILD** | Measure that notifications reach the right recipients. |
+| DE.AE-07 | Threat intelligence joined to event analysis | **BUILD** | Intel is ingested but never joined to an event; measure the join. |
+| DE.CM-02 | Physical environment monitored | **SCOPE** | Rented host: Hostinger's datacentre controls, not observable here. Determination with the provider reference. |
+| DE.CM-06 | External service provider activity monitored | **BUILD** | Supplier health and availability, measured from the supplier register. |
+| ID.AM-03 | Authorised network communication map | **BUILD** | Derivable from listening ports, firewall rules and egress — and the drift baseline already records the ports. |
+| ID.AM-08 | Systems and software lifecycle managed | **BUILD** | End-of-life tracking exists for dependencies; measure it and extend to services. |
+| ID.RA-09 | Authenticity and integrity of software | **GAP** | Images are not signature-verified before use. Digest pinning is a partial; authenticity needs signing. |
+| ID.RA-10 | Critical suppliers assessed before acquisition | **BUILD** | The supplier register holds nine suppliers; measure that critical ones carry an assessment. |
+| PR.AA-06 | Physical access managed | **SCOPE** | Hostinger. Determination. |
+| PR.DS-10 | Data-in-use confidentiality | **GAP** | No memory protection or confidential computing. |
+| PR.IR-02 | Environmental protection | **SCOPE** | Hostinger. Determination. |
+| PR.PS-03 | Hardware lifecycle | **SCOPE** | Hostinger. Determination. |
+| PR.PS-05 | Unauthorised software prevented | **GAP** | Nothing restricts what may be installed or executed. A package baseline that alerts on additions is the buildable control. |
+| RC.RP-04 | Post-incident baseline | **BUILD** | Needs a post-incident state recorded; depends on the incident build above. |
+| RS.AN-03 | What took place is established | **BUILD** | Root cause recorded per incident — the field does not exist today. |
+| RS.AN-07 | Incident data and metadata collected with integrity | **BUILD** | Evidence tables with hashes exist; measure collection per incident. |
+| RS.AN-08 | Incident magnitude estimated and validated | **BUILD** | Same incident build as DE.AE-04. |
+| RS.CO-03 | Information shared with designated stakeholders | **BUILD** | A stakeholder notification log. |
+| RS.MA-04 | Incidents escalated as needed | **BUILD** | Escalation exists for findings, not incidents; extend and measure it. |
+| RS.MI-02 | Incidents eradicated | **BUILD** | Eradication recorded separately from closure. |
+
+### soc2_type2
+
+| Control | What it asks | Disposition | What closes it |
+|---|---|---|---|
+| CC5.1 | Control activities selected with rationale | **SIGN** | A control selection rationale. The controls themselves are already measured. |
+| P1.1 | Privacy notice and consent | **BUILD** + **SIGN** | A published privacy notice (buildable) and consent records (needs the notice first). |
+
+## What this means in plain terms
+
+**32 of the 75 are mine to close** by measuring what the platform already holds. That work is queued in the order
+below, and each one closes only when a collector can fail.
+
+**19 need your signature** on a document I draft. None of them needs you to write anything.
+
+**9 need a record you have to produce**: training, awareness delivery, a social-engineering exercise, and an
+independent penetration test. I cannot manufacture these, and I will not.
+
+**11 are genuinely not met.** No EDR, no DLP, no egress filtering, no redundancy, no separate test environment, no
+restriction on installed software, no memory protection, no image signing, no IDS. Each needs either a real build or
+a recorded risk acceptance with a reason. Both are legitimate; a green tick is not.
+
+**4 belong to the hosting provider** and should sit in a scope determination citing Hostinger's controls, not in a
+pass.
+
+## Order of work
+
+1. **Incident and detection cluster** (BUILD, 12 controls): lessons learned, root cause, impact, magnitude, eradication,
+   evidence integrity, escalation, stakeholder log, correlation, alert analysis, notification routing, threat-intel
+   join. One coherent build on tables that already exist.
+2. **Access and lifecycle** (BUILD, 3): joiner/mover/leaver, source-code access, privileged utilities.
+3. **Supplier and AI measurement** (BUILD, 4): AI supplier monitoring, third-party AI terms, supplier pre-assessment,
+   provider monitoring.
+4. **Communications and notifications** (BUILD, 3): TLS on channels, emergency channel tested, affected-user path.
+5. **Retention and deletion** (BUILD, 1).
+6. **Draft the documents you sign** (SIGN, 19) as a single pack.
+7. **The 11 gaps**: decide build or accept, one at a time.
+
+## Limitations of this document
+
+- Dispositions are my judgement of what would close each control, not an auditor's.
+- Counts are as of 30 November 2026 and move as controls are closed.
+- Nothing here certifies anything. A control is evidenced when a collector can measure it and fail it.

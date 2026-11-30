@@ -2160,6 +2160,129 @@ def chk_change_control(row=None):
 
 
 
+def chk_configuration_standard(row=None):
+    """A baseline is only a standard if it is approved, declares more than a token set, and is actually compared.
+
+    Measured 30 Nov 2026: config_baselines held one approved baseline of 15 settings captured 22 Nov, and the
+    comparison engine existed - but nothing scheduled it and it wrote no evidence of having run. A comparison that
+    never executes and a host with no drift produce the same empty result, so this requires a fresh heartbeat.
+    """
+    import json as _json
+    from pathlib import Path as _P          # Path is not a module-level import in this file
+
+    counts = row if row is not None else one(
+        "SELECT count(*) FILTER (WHERE is_approved) || '|' || count(*) FROM config_baselines", "0|0")
+    approved, total = (int(x) for x in counts.split("|"))
+    settings = int(one("SELECT count(*) FROM jsonb_object_keys("
+                       "(SELECT settings FROM config_baselines WHERE is_approved LIMIT 1))", "0") or 0)
+    open_drift = int(one("SELECT count(*) FROM configuration_drift WHERE status = 'detected'", "0") or 0)
+
+    beat, hours = {}, None
+    path = _P("/var/lib/gds-drift-last.json")
+    if path.exists():
+        try:
+            beat = _json.loads(path.read_text())
+            import datetime as _dt
+            measured = _dt.datetime.fromisoformat(beat["measured_at"])
+            hours = round((_dt.datetime.now(_dt.timezone.utc) - measured).total_seconds() / 3600, 1)
+        except Exception:
+            beat, hours = {}, None
+
+    obs = {"baselines_total": total, "baselines_approved": approved, "settings_declared": settings,
+           "last_comparison_hours_ago": hours, "settings_measured_last_run": beat.get("settings_measured"),
+           "open_drift_rows": open_drift}
+    if approved == 0:
+        return bad(obs, "no configuration baseline has been approved, so there is no standard to hold the host to")
+    if settings < 10:
+        return bad(obs, f"the approved baseline declares only {settings} setting(s), which is a sample, not a standard")
+    if hours is None:
+        return bad(obs, "the comparison engine has recorded no run, so the standard is documented but not applied")
+    if hours > 26:
+        return bad(obs, f"the last comparison was {hours}h ago, so the standard is not being applied daily")
+    return ok(obs, f"{settings} settings are declared and approved, compared {hours}h ago against this host, "
+                   f"{open_drift} open drift row(s) recorded rather than hidden")
+
+
+def chk_control_effectiveness(row=None):
+    """Control effectiveness measured on the register itself: how much is automated, how fresh, how much churn.
+
+    Measured 30 Nov 2026 before this existed: the assessment recorded verdicts and nothing measured whether the
+    measurement regime worked, so "control effectiveness is measured" was unevidenced by a platform whose entire
+    output is measurements. Stated limitation: coverage counts controls that HAVE a collector, not controls that
+    are correct - a collector can measure the wrong thing perfectly.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) FILTER (WHERE status IN ('pass','fail','not_tested')) || '|' ||
+                   count(*) FILTER (WHERE status = 'pass') || '|' ||
+                   count(*) FILTER (WHERE status = 'fail') || '|' ||
+                   count(*) FILTER (WHERE status = 'not_tested') || '|' ||
+                   count(*) FILTER (WHERE collector IS NOT NULL AND collector <> '') || '|' ||
+                   coalesce(max(extract(epoch FROM (now() - assessed_at)) / 3600)::int::text, '-1') || '|' ||
+                   (SELECT count(*) FROM compliance_assessment_history
+                     WHERE assessed_at > now() - interval '30 days')
+              FROM compliance_assessments""", "0|0|0|0|0|-1|0")
+    applicable, passing, failing, untested, automated, age_h, history_30d = (int(x) for x in row.split("|"))
+    coverage = round(100.0 * automated / applicable, 1) if applicable else 0.0
+    pass_rate = round(100.0 * passing / (passing + failing), 1) if (passing + failing) else 0.0
+    obs = {"applicable_controls": applicable, "passing": passing, "failing": failing, "not_tested": untested,
+           "controls_with_automated_evidence": automated, "automated_coverage_pct": coverage,
+           "pass_rate_of_measured_pct": pass_rate, "hours_since_assessment": age_h,
+           "verdict_records_last_30d": history_30d}
+    if applicable == 0:
+        return bad(obs, "the register holds no applicable controls, so there is nothing to measure effectiveness on")
+    if age_h < 0 or age_h > 26:
+        return bad(obs, f"the register was last assessed {age_h}h ago, so any effectiveness figure is stale")
+    if history_30d == 0:
+        return bad(obs, "no verdict history is retained, so churn and drift in the register cannot be seen")
+    if coverage < 70:
+        return bad(obs, f"only {coverage}% of {applicable} applicable controls carry automated evidence, below the 70% floor")
+    return ok(obs, f"{coverage}% of {applicable} applicable controls carry automated evidence ({automated}), the "
+                   f"register was assessed {age_h}h ago, {history_30d} verdict records retained in 30 days, and "
+                   f"{pass_rate}% of measured controls pass")
+
+
+def chk_supplier_component_vulns(row=None):
+    """Vulnerabilities in supplied software are tracked per release, against the suppliers who supply it.
+
+    Measured 30 Nov 2026: the release gate scanned the dependency manifest on every release and recorded counts and
+    the criticals carried, and the supplier register held nine suppliers with security-terms references - but no
+    control joined the two, so this read as unevidenced. Stated limitation: tracking is against the manifest, not
+    against a per-component contractual obligation, and no supplier remediation SLA exists for an advisory.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE dep_status = 'run') || '|' ||
+                   count(*) FILTER (WHERE criticals_seen IS NOT NULL) || '|' ||
+                   coalesce(max(dep_vulns), 0) || '|' ||
+                   coalesce(max(dep_critical), 0) || '|' ||
+                   coalesce(max(extract(epoch FROM (now() - created_at)) / 86400)::int::text, '-1')
+              FROM release_records""", "0|0|0|0|0|-1")
+    releases, scanned, tracked, vulns, criticals, age_d = (int(x) for x in row.split("|"))
+    supplier_row = one("SELECT count(*) || '|' || count(*) FILTER (WHERE security_terms_ref IS NOT NULL) "
+                       "FROM suppliers", "0|0")
+    suppliers, with_terms = (int(x) for x in supplier_row.split("|"))
+    obs = {"releases_recorded": releases, "releases_dependency_scanned": scanned,
+           "releases_tracking_criticals": tracked, "advisories_latest_release": vulns,
+           "criticals_latest_release": criticals, "days_since_latest_release": age_d,
+           "suppliers_registered": suppliers, "suppliers_with_security_terms": with_terms}
+    if releases == 0:
+        return bad(obs, "no release carries a dependency scan, so supplied components are not tracked at all")
+    if scanned < releases:
+        return bad(obs, f"{releases - scanned} of {releases} recorded release(s) have no dependency scan")
+    if tracked == 0:
+        return bad(obs, "releases record advisory counts but not which criticals they carry, so tracking is a number "
+                        "rather than a list")
+    if suppliers == 0 or with_terms == 0:
+        return bad(obs, "no supplier carries a security-terms reference, so the obligation behind the tracking is unstated")
+    return ok(obs, f"{scanned} of {releases} releases scanned their dependencies and recorded the criticals they "
+                   f"carry (latest: {vulns} advisories, {criticals} critical), against {with_terms} of {suppliers} "
+                   f"suppliers holding a security-terms reference")
+
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -2170,6 +2293,9 @@ COLLECTORS = {
     "certificate_lifecycle": chk_certificate_lifecycle,
     "regulatory_reporting": chk_regulatory_reporting,
     "capacity_headroom": chk_capacity_headroom,
+    "configuration_standard": chk_configuration_standard,
+    "control_effectiveness": chk_control_effectiveness,
+    "supplier_component_vulns": chk_supplier_component_vulns,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
@@ -2462,7 +2588,8 @@ CATALOG = [
     ("nis2", 'Art.21.2.d.1', 'A supplier and service provider inventory is maintained', 'supply_chain', 'supplier_inventory', 'high', 'The supplier register (m097) lists every provider and what it supplies.'),
     ("nis2", 'Art.21.2.d.2', 'Security requirements are included in supplier agreements', 'supply_chain', 'supplier_security_terms', 'high', 'Measured from the register: every critical/high supplier must carry a security-terms reference.'),
     ("nis2", 'Art.21.2.d.3', 'Suppliers are classified by risk', 'supply_chain', 'supplier_risk_classification', 'medium', 'Measured from the register: every supplier needs a risk tier and a recorded rationale.'),
-    ("nis2", 'Art.21.2.d.4', 'Vulnerabilities in supplied software components are tracked', 'supply_chain', None, 'high', 'Dependency advisories exist in scanner data, but no control ties them to a supplier obligation.'),
+    ("nis2", 'Art.21.2.d.4', 'Vulnerabilities in supplied software components are tracked', 'supply_chain', 'supplier_component_vulns', 'high',
+     'Every release scans apps/api/requirements.txt with trivy before it ships and records the advisory count, the criticals it carries and those it introduced in release_records; chk_supplier_component_vulns requires that every recorded release was scanned, that criticals are named rather than counted, and that the supplier register holds security-terms references for the suppliers behind them. Stated limitation: tracking is against the manifest rather than a per-component contractual obligation, and no supplier remediation SLA exists for an advisory.'),
     ("nis2", 'Art.21.2.d.5', 'Supplier access to systems is controlled and reviewed', 'supply_chain', 'supplier_access_review', 'high', 'Measured from the register: every supplier with system access needs a recorded review.'),
     ("nis2", 'Art.21.2.d.6', 'Concentration risk across suppliers is assessed', 'supply_chain', 'supplier_concentration', 'medium', 'Measured from the register: every critical supplier needs a recorded concentration assessment.'),
     ("nis2", 'Art.21.2.e.1', 'A secure development lifecycle is defined', 'development', None, 'high', 'Requires an SDLC standard; not documented.'),
@@ -2483,12 +2610,14 @@ CATALOG = [
     ("nis2", 'Art.21.2.e.6', 'Security patches are applied within a defined window', 'development', 'patch_currency', 'high', None),
     ("nis2", 'Art.21.2.e.7', 'A software component inventory is maintained per release', 'development', None, 'medium', 'Requires an SBOM per release; none is generated.'),
     ("nis2", 'Art.21.2.e.8', 'Remediation deadlines are defined by severity', 'development', None, 'medium', 'Requires declared remediation SLAs; severity is recorded but no deadline is.'),
-    ("nis2", 'Art.21.2.f.1', 'Control effectiveness is measured', 'assurance', None, 'high', 'This assessment records verdicts but no effectiveness metric, so effectiveness is unmeasured.'),
+    ("nis2", 'Art.21.2.f.1', 'Control effectiveness is measured', 'assurance', 'control_effectiveness', 'high',
+     'chk_control_effectiveness measures the register itself: the share of applicable controls carrying automated evidence against a 70% floor, the age of the last assessment against a 26 hour ceiling, the verdict records retained in 30 days so churn is visible, and the pass rate among measured controls. Stated limitation: coverage counts controls that HAVE a collector, not controls that are correct, and a collector can measure the wrong thing perfectly.'),
     ("nis2", 'Art.21.2.f.2', 'An independent review or internal audit is performed', 'assurance', 'internal_audit', 'high', 'An internal audit is recorded with its scope, method, opinion and stated limitations, and the collector refuses an audit that claims no limits or is older than a year.'),
     ("nis2", 'Art.21.2.f.3', 'Penetration testing is performed', 'assurance', None, 'high', 'Requires a penetration test report; none is on record.'),
     ("nis2", 'Art.21.2.f.4', 'Security metrics are reviewed by management', 'assurance', 'monitoring', 'medium', None),
     ("nis2", 'Art.21.2.f.5', 'Corrective actions are tracked to closure', 'assurance', None, 'medium', 'Requires a corrective action register; not held.'),
-    ("nis2", 'Art.21.2.g.1', 'A baseline configuration standard is defined', 'people', None, 'medium', 'Requires a baseline standard; not documented.'),
+    ("nis2", 'Art.21.2.g.1', 'A baseline configuration standard is defined', 'people', 'configuration_standard', 'medium',
+     'config_baselines holds one approved baseline of 15 declared settings captured from this host - listening ports, SSH authentication, firewall default, RLS coverage, and edge and API response headers - and chk_configuration_standard requires the approval, at least ten declared settings, and a comparison that ran in the last 26 hours, so a documented standard that is never applied fails. Stated limitation: the baseline describes THIS host rather than a fleet, and covers the settings a collector can read rather than every hardening item.'),
     ("nis2", 'Art.21.2.g.2', 'A security awareness programme is delivered', 'people', None, 'high', 'Requires awareness delivery records; none held.'),
     ("nis2", 'Art.21.2.g.3', 'Training completion records are retained', 'people', None, 'medium', 'Requires training records; none held.'),
     ("nis2", 'Art.21.2.g.4', 'Social engineering resistance is tested', 'people', None, 'medium', 'Requires campaign results; none recorded.'),

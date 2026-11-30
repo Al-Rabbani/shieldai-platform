@@ -74,9 +74,7 @@ _TECHNOLOGICAL = [
      "Not evidenced: repository access is not reviewed by any control here."),
     ("8.5", "Secure authentication", "access", "mfa_enforced", "critical",
      "Measures MFA enforcement across accounts. It fails while accounts can authenticate without a second factor."),
-    ("8.6", "Capacity management", "operations", None, "medium",
-     "Not evidenced: capacity is watched by hand and by Prometheus, but no control asserts a threshold or a "
-     "response."),
+    ('8.6', 'Capacity management', 'operations', 'capacity_headroom', 'medium', 'chk_capacity_headroom measures the headroom that capacity management depends on: load against core count, available memory, free disk and database connection use against max_connections, each with a floor that fails the control. Measured rather than planned. Stated limitation: headroom is compared with fixed thresholds and there is no demand forecast or automatic scaling, so this evidences capacity being watched, not capacity being planned.'),
     ("8.7", "Protection against malware", "endpoint", None, "high",
      "Not evidenced: no anti-malware or EDR agent runs on the host. Container image scanning is a different "
      "control (8.8)."),

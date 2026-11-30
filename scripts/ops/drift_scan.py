@@ -20,6 +20,7 @@ import asyncio
 import glob
 import hashlib
 import json
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -164,6 +165,11 @@ def checksum(settings: dict[str, str]) -> str:
     return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
 
 
+# Settings where a HIGHER measured value is better. An improvement is recorded as drift_type "improved"
+# with severity info, kept out of open drift and closing any earlier row on that setting.
+HIGHER_IS_BETTER = {"postgres.rls_forced_tables"}
+
+
 def diff(baseline: dict[str, str], current: dict[str, str]) -> list[dict[str, str]]:
     """Every key in the baseline that no longer matches. A key that vanished is a missing control, not a blank."""
     rows = []
@@ -173,6 +179,17 @@ def diff(baseline: dict[str, str], current: dict[str, str]) -> list[dict[str, st
             rows.append({"setting_key": key, "drift_type": "control_missing", "expected": expected,
                          "actual": "not measurable now", "severity": SEVERITY.get(key, "medium")})
         elif str(actual) != str(expected):
+            # Direction matters. Four MORE tables under FORCE RLS is a hardening, not a regression, and reporting it
+            # as high drift trains the reader to ignore the alert. A setting with no declared direction keeps exact
+            # equality, because guessing a direction is how a real regression gets waved through.
+            if key in HIGHER_IS_BETTER:
+                try:
+                    if float(str(actual)) > float(str(expected)):
+                        rows.append({"setting_key": key, "drift_type": "improved", "expected": expected,
+                                     "actual": str(actual), "severity": "info"})
+                        continue
+                except ValueError:
+                    pass
             rows.append({"setting_key": key, "drift_type": "changed", "expected": expected,
                          "actual": str(actual), "severity": SEVERITY.get(key, "low")})
     return rows
@@ -223,6 +240,12 @@ async def main() -> int:
                 "dedup": f"{TARGET}:{d['setting_key']}"})
 
         # A setting that matches the baseline again is corrected, and the row says so rather than disappearing.
+        improved = [d for d in drifts if d["drift_type"] == "improved"]
+        drifts = [d for d in drifts if d["drift_type"] != "improved"]
+        for d in improved:
+            print(f"  [improved] {d['setting_key']}: {d['expected']!r} -> {d['actual']!r} (better, not drift)")
+
+        # An improved setting is not an open drift, so it counts as matching and its earlier row is closed.
         matched = [k for k in baseline if k not in {d["setting_key"] for d in drifts}]
         if matched:
             await db.execute(text(
@@ -230,6 +253,26 @@ async def main() -> int:
                 "WHERE tenant_id = :t AND status = 'detected' AND setting_key = ANY(:keys)"
             ), {"t": tenant, "keys": matched})
         await db.commit()
+
+        # Written AFTER the commit: a heartbeat that survives a rollback would claim a comparison that never landed.
+        # The collector treats a missing or stale heartbeat as unmeasured, never as "no drift".
+        try:
+            import datetime as _dt
+            heartbeat = {
+                "measured_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                "baseline_id": str(baseline_id),
+                "settings_measured": len(current),
+                "settings_in_baseline": len(baseline),
+                "drift": len(drifts),
+                "matching": len(matched),
+                "drift_settings": [d["setting_key"] for d in drifts],
+            }
+            _path = Path("/var/lib/gds-drift-last.json")
+            _path.write_text(json.dumps(heartbeat, indent=2) + "\n")
+            _path.chmod(0o644)
+        except Exception as exc:                                  # a heartbeat failure must not lose the comparison
+            print(f"warning: heartbeat not written: {type(exc).__name__}: {exc}")
+
         print(f"measured {len(current)} settings against baseline {baseline_id}: {len(drifts)} drift, "
               f"{len(matched)} matching")
         for d in drifts:
