@@ -25,11 +25,12 @@ _ID_AM = [
      "measured table rather than a claim about one."),
     ("ID.AM-02", "Inventories of software, services, and systems managed by the organization are maintained",
      "inventory", 'asset_inventory', "high",
-     "Not evidenced: there is no software or service inventory. Container images are scanned but not catalogued as "
-     "an asset register."),
+     "The cloud inventory is measured for completeness and freshness: 145 assets across the discovered providers, "
+     "and the collector fails when any asset has not been seen for 30 days, so a stale inventory cannot keep passing."),
     ("ID.AM-03", "Representations of the organization's authorized network communication and internal and external "
      "network data flows are maintained", "network", None, "medium",
-     "The cloud inventory is measured for completeness and freshness: 145 assets across the discovered providers, and the collector fails when any asset has not been seen for 30 days, so a stale inventory cannot keep passing."),
+     "Not evidenced: no authorised network communication map or data-flow representation is maintained. The "
+     "inventory records which assets exist, not the flows between them."),
     ("ID.AM-04", "Inventories of services provided by suppliers are maintained", "inventory",
      "supplier_inventory", "medium",
      "The supplier register (m097) records every provider, the service it supplies and the data classes it "

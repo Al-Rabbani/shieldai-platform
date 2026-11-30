@@ -56,3 +56,33 @@ def test_every_named_collector_exists():
     bad = [f"{ref} -> {check}" for _fw, ref, _t, _c, check, _s, _b in main_rows()
            if check and check not in collectors]
     assert not bad, f"rows name collectors that do not exist: {bad}"
+
+
+def test_no_two_controls_share_identical_basis_text():
+    """A duplicated basis means a patch landed on the wrong row.
+
+    Measured 30 Nov 2026: a regex intended for ID.AM-02 wrote its evidence onto ID.AM-03, because ID.AM-02's basis
+    is a two-part string literal that the pattern could not span. ID.AM-02 then kept a basis saying there was no
+    inventory while the evidence text sat on a control with no collector. Nothing caught it; this does.
+    """
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "csf_dup_guard", Path(__file__).resolve().parents[1] / "scripts/ops/catalogue_nist_csf.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rows = []
+    for name in dir(mod):
+        val = getattr(mod, name)
+        if isinstance(val, (list, tuple)) and val and isinstance(val[0], (list, tuple)):
+            if len(val[0]) == 7:
+                rows.extend(val)
+    assert len(rows) > 50, f"only {len(rows)} rows parsed; the guard is not seeing the catalogue"
+    seen = {}
+    dupes = []
+    for _fw, ref, _t, _c, _chk, _s, basis in rows:
+        if not isinstance(basis, str):
+            continue
+        if basis in seen:
+            dupes.append(f"{seen[basis]} and {ref} share the same basis text")
+        seen[basis] = ref
+    assert not dupes, "; ".join(dupes)
