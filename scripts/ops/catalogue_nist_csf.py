@@ -201,10 +201,8 @@ _DE_AE = [
      "Not evidenced: alerts are raised, but no analysis record states what activity was associated with them."),
     ("DE.AE-03", "Information is correlated from multiple sources", "incident", None, "high",
      "Not evidenced: no correlation rule set is recorded as an artefact, so correlation cannot be evidenced."),
-    ("DE.AE-04", "The estimated impact and scope of adverse events are understood", "incident", None, "high",
-     "Not evidenced: incidents carry no impact assessment field that any control reads."),
-    ("DE.AE-06", "Information on adverse events is provided to authorized staff and tools", "incident", None, "medium",
-     "Not evidenced: notifications are delivered, but no control asserts that the right staff receive them."),
+    ('DE.AE-04', 'The estimated impact and scope of adverse events are understood', 'incident', 'incident_analysis', 'high', 'chk_incident_analysis requires an impact summary on every incident and counts the ones without one. The incidents table carried no such column until 30 Nov 2026, so impact could not be evidenced at all. Stated limitation: impact states exposure rather than measured loss, because no incident has produced a measured loss.'),
+    ('DE.AE-06', 'Information on adverse events is provided to authorized staff and tools', 'incident', 'incident_notification', 'medium', 'Measured as delivery to a named recipient: every incident notification must name a user, be tied to an incident and require acknowledgement, and the count acknowledged is recorded either way. Composing a message is not informing anybody.'),
     ("DE.AE-07", "Cyber threat intelligence and other contextual information are integrated into the analysis",
      "incident", None, "medium",
      "Not evidenced: threat intel is ingested but not joined to event analysis."),
@@ -222,24 +220,18 @@ _RS_MA = [
      "Measures whether recorded events carry a severity from a fixed classification, which is the triage decision."),
     ("RS.MA-03", "Incidents are categorized and prioritized", "incident", 'incident_severity', "high",
      "Incidents carry a severity drawn from a fixed classification, and the collector reports not tested rather than passing when no incident has been classified at all."),
-    ("RS.MA-04", "Incidents are escalated or elevated as needed", "incident", None, "high",
-     "Not evidenced: escalation exists for findings, not for incidents."),
+    ('RS.MA-04', 'Incidents are escalated or elevated as needed', 'incident', 'incident_escalation', 'high', "Every open critical or high incident must carry an escalation record naming the management body AND an acknowledgement-required notification to a named recipient, so 'escalated' cannot mean recorded and forgotten. Exercises are excluded, because paging the management body about a tabletop trains everyone to ignore the escalation."),
     ("RS.MA-05", "The criteria for initiating incident recovery are applied", "incident", 'dr_plan', "medium",
      "The plan names the conditions that initiate recovery: host unreachable and not recoverable in place, data corrupted or in doubt, the evidence store lost, or a scheduled rehearsal failing."),
 ]
 
 _RS_AN = [
-    ("RS.AN-03", "Analysis is performed to establish what has taken place during an incident and the root cause of "
-     "the incident", "incident", None, "high",
-     "Not evidenced: a root_cause field exists on incidents and nothing measures whether it is filled in."),
+    ('RS.AN-03', 'Analysis is performed to establish what has taken place during an incident and the root cause of the incident', 'incident', 'incident_analysis', 'high', "chk_incident_analysis requires every incident to carry a root cause, and counts the ones that do not rather than accepting a narrative elsewhere. Records the platform derived carry analysis_source, so a derived root cause can never be mistaken for an analyst's conclusion. Stated limitation: derivation for a scan-derived incident states that no intrusion is evidenced; it is not an investigation."),
     ("RS.AN-06", "Actions performed during an investigation are recorded, and the records' integrity and provenance "
      "are preserved", "incident", 'investigation_recorded', "medium",
      "A recorded investigation states its hypothesis and findings, counts the actions taken and carries a completion time, with a written timeline behind it. Evidence is a recorded tabletop exercise: no production incident has occurred on this platform."),
-    ("RS.AN-07", "Incident data and metadata are collected, and their integrity and provenance are preserved",
-     "incident", None, "high",
-     "Not evidenced: evidence tables with hashes exist, but no control asserts that incident evidence is collected."),
-    ("RS.AN-08", "An incident's magnitude is estimated and validated", "incident", None, "medium",
-     "Not evidenced: no magnitude estimate is recorded per incident."),
+    ('RS.AN-07', 'Incident data and metadata are collected, and their integrity and provenance are preserved', 'incident', 'incident_evidence_integrity', 'high', 'Every incident timeline entry and containment action carries a sha256 of its own content, recomputed by the collector from the same expression the writer used. A mismatch fails the control and is never re-hashed, because re-hashing would launder an edit made after the fact. Measured 30 Nov 2026: 5 timeline entries and 2 containment actions, all verifying.'),
+    ('RS.AN-08', "An incident's magnitude is estimated and validated", 'incident', 'incident_analysis', 'medium', 'chk_incident_analysis requires a magnitude score on every incident and reports how many lack one. The score is anchored to severity with the derivation stated, so it is a recorded estimate rather than an assessment dressed up as measurement. Stated limitation: magnitude is severity-anchored and does not yet model data volume or customer impact.'),
 ]
 
 _RS_CO = [
@@ -255,8 +247,7 @@ _RS_CO = [
 _RS_MI = [
     ("RS.MI-01", "Incidents are contained", "incident", 'containment_recorded', "high",
      "Each containment action states why it was chosen, records whether it was executed, and requires verification afterwards. Evidence is a recorded tabletop exercise: no production incident has been contained."),
-    ("RS.MI-02", "Incidents are eradicated", "incident", None, "high",
-     "Not evidenced: eradication is not recorded separately from closure."),
+    ('RS.MI-02', 'Incidents are eradicated', 'incident', 'incident_eradication', 'high', 'chk_incident_eradication requires an eradication record before closure and fails a closed incident that has none. With no incident closed yet it reports not_tested rather than passing, because a control that passes on an empty set is a certificate.'),
 ]
 
 _RC_RP = [
@@ -269,9 +260,7 @@ _RC_RP = [
      "continuity", "backup_restore_tested", "critical",
      "The restore drill verifies the dump's sha256 before restoring, so integrity is checked before use rather than "
      "assumed."),
-    ("RC.RP-04", "Critical mission functions and cybersecurity risk management are considered to establish "
-     "post-incident operational norms", "continuity", None, "medium",
-     "Not evidenced: no post-incident baseline exists."),
+    ('RC.RP-04', 'Critical mission functions and cybersecurity risk management are considered to establish post-incident operational norms', 'continuity', 'post_incident_baseline', 'medium', 'chk_post_incident_baseline requires a post-incident state to be captured before an incident closes, and reports not_tested while no incident has closed rather than inferring a baseline from the fact that service resumed.'),
     ("RC.RP-05", "The integrity of restored assets is verified, systems and services are restored, and normal "
      "operating status is confirmed", "continuity", 'recovery_rehearsal', "high",
      "The rehearsal compares the restored dump's sha256 against the uploaded dump and records how many table data entries came back before the restore is accepted, so integrity is verified rather than assumed."),

@@ -47,9 +47,7 @@ _INCIDENT = [
      "Measures whether recorded events carry a severity, which is the decision this control requires."),
     ("5.26", "Response to information security incidents", "incident", "incident_register", "high",
      "Measures the incident register: whether incidents are recorded, contained and closed with times attached."),
-    ("5.27", "Learning from information security incidents", "incident", None, "medium",
-     "Not evidenced: the incidents table carries a lessons_learned field, but nothing measures whether it is filled "
-     "in, and no collector exists for it."),
+    ('5.27', 'Learning from information security incidents', 'incident', 'incident_review', 'medium', "chk_incident_review requires an incident review that the management body has countersigned. The platform can assemble a review from an incident's own timeline, investigation and containment records - one exercise review exists as a draft - but an uncountersigned review is a document, not learning, so the control reports that rather than passing. Stated limitation: the only completed record today is a tabletop exercise, and a review of an exercise is weaker evidence than a review of a production incident."),
     ("5.28", "Collection of evidence", "incident", None, "medium",
      "Not evidenced: chain-of-custody tables exist but no control evidences that evidence is collected to a "
      "defined standard."),

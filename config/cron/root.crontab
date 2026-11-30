@@ -29,6 +29,9 @@
 # The baseline is only a standard if it is compared. Nothing scheduled drift_scan, so config_baselines held
 # an approved reference and configuration_drift never gained a row - a zero that reads as a clean host.
 12 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/drift_scan.py >> /var/log/gds-drift.log 2>&1
+# A new critical incident that nobody is told about is not being managed. This hashes new incident evidence,
+# escalates open critical/high incidents and drafts exercise reviews; it never countersigns one.
+25 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/incident_lifecycle.py --apply >> /var/log/gds-incident-lifecycle.log 2>&1
 45 3 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/collect_control_evidence.py >> /var/log/gds-compliance.log 2>&1
 0 5 * * 5 /usr/local/bin/gds-os-update.sh apply >> /var/log/gds-os-update.log 2>&1
 30 4 * * 0 cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/gds-container-cve-watch.py >> /var/log/gds-container-cve.log 2>&1

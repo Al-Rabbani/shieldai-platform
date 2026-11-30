@@ -2283,6 +2283,203 @@ def chk_supplier_component_vulns(row=None):
 
 
 
+# Canonical hash expressions for incident evidence. These MUST match scripts/ops/incident_lifecycle.py byte for byte:
+# a verifier that computes a different string from the writer proves nothing. A guard test compares the two files.
+TIMELINE_HASH_EXPR = (
+    "encode(sha256(convert_to(concat_ws('|', id::text, incident_id::text, "
+    "to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US'), entry_type, "
+    "coalesce(actor, ''), description, coalesce(evidence_ref, '')), 'UTF8')), 'hex')"
+)
+ACTION_HASH_EXPR = (
+    "encode(sha256(convert_to(concat_ws('|', id::text, incident_id::text, action_type, coalesce(target, ''), "
+    "coalesce(rationale, ''), executed::text, to_char(created_at AT TIME ZONE 'UTC', "
+    "'YYYY-MM-DD\"T\"HH24:MI:SS.US')), 'UTF8')), 'hex')"
+)
+
+
+def chk_incident_evidence_integrity(row=None):
+    """Incident evidence is only evidence if it still verifies. Every timeline entry and containment action carries a
+    sha256 of its own content, recomputed here from the same expression the writer used.
+
+    A MISMATCH IS A FINDING, not a hashing bug: the row changed after it was recorded, and re-hashing it would launder
+    the edit. Measured 30 Nov 2026: 5 timeline entries and 2 containment actions hashed, all verifying.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT (SELECT count(*) FROM incident_timeline) || '|' ||
+                   (SELECT count(*) FROM incident_timeline WHERE content_hash IS NULL) || '|' ||
+                   (SELECT count(*) FROM incident_timeline
+                     WHERE content_hash IS NOT NULL AND content_hash <> {TIMELINE_HASH_EXPR}) || '|' ||
+                   (SELECT count(*) FROM incident_containment_actions) || '|' ||
+                   (SELECT count(*) FROM incident_containment_actions WHERE content_hash IS NULL) || '|' ||
+                   (SELECT count(*) FROM incident_containment_actions
+                     WHERE content_hash IS NOT NULL AND content_hash <> {ACTION_HASH_EXPR})
+        """, "0|0|0|0|0|0")
+    entries, entries_unhashed, entries_broken, actions, actions_unhashed, actions_broken = (
+        int(x) for x in row.split("|"))
+    total = entries + actions
+    obs = {"timeline_entries": entries, "containment_actions": actions,
+           "unhashed": entries_unhashed + actions_unhashed,
+           "hash_mismatches": entries_broken + actions_broken}
+    if total == 0:
+        return unknown("no incident timeline entry or containment action exists, so there is no evidence to verify")
+    if obs["hash_mismatches"]:
+        return bad(obs, f"{obs['hash_mismatches']} incident record(s) no longer match the hash taken when they were "
+                        f"written, so the record was edited after the fact and must be explained, not re-hashed")
+    if obs["unhashed"]:
+        return bad(obs, f"{obs['unhashed']} of {total} incident record(s) carry no hash, so their integrity cannot be "
+                        f"shown")
+    return ok(obs, f"{total} incident record(s) hashed and verifying ({entries} timeline entries, "
+                   f"{actions} containment actions)")
+
+
+def chk_incident_escalation(row=None):
+    """An open critical incident nobody was told about is not being managed. Every open critical or high incident must
+    carry an escalation record naming who was told, and an acknowledgement-required notification to a real recipient.
+
+    Exercises are excluded: paging the management body about a tabletop trains everyone to ignore the escalation.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) FILTER (WHERE i.resolved_at IS NULL AND lower(i.severity) IN ('critical','high')) || '|' ||
+                   count(*) FILTER (WHERE i.resolved_at IS NULL AND lower(i.severity) IN ('critical','high')
+                                      AND (i.escalated_at IS NULL OR i.escalation_target IS NULL)) || '|' ||
+                   count(*) FILTER (WHERE i.resolved_at IS NULL AND lower(i.severity) IN ('critical','high')
+                                      AND NOT EXISTS (SELECT 1 FROM notifications n
+                                                       WHERE n.subject_id = i.id
+                                                         AND n.type = 'incident_escalation'
+                                                         AND n.requires_ack
+                                                         AND n.user_id IS NOT NULL))
+              FROM incidents i
+             WHERE i.title NOT ILIKE 'tabletop%'
+               AND NOT EXISTS (SELECT 1 FROM incident_investigations v
+                                WHERE v.incident_id = i.id AND v.is_exercise)
+        """, "0|0|0")
+    open_serious, unescalated, unnotified = (int(x) for x in row.split("|"))
+    obs = {"open_critical_or_high": open_serious, "without_escalation_record": unescalated,
+           "without_acknowledgement_notification": unnotified}
+    if open_serious == 0:
+        return ok(obs, "no open critical or high incident exists, so there is nothing awaiting escalation")
+    if unescalated:
+        return bad(obs, f"{unescalated} of {open_serious} open critical/high incident(s) carry no escalation record")
+    if unnotified:
+        return bad(obs, f"{unnotified} of {open_serious} open critical/high incident(s) have no acknowledgement-required "
+                        f"notification to a named recipient, so being recorded as escalated did not reach anybody")
+    return ok(obs, f"all {open_serious} open critical/high incident(s) are escalated to a named target and carry an "
+                   f"acknowledgement-required notification")
+
+
+def chk_incident_analysis(row=None):
+    """Root cause, impact and magnitude, per incident. The three are separate failures, so they are counted separately.
+
+    Measured 30 Nov 2026: the incidents table had no such columns at all, and the register's own reason text claimed a
+    lessons_learned field existed - it did not. Records derived by the platform carry analysis_source and say so.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE root_cause IS NULL) || '|' ||
+                   count(*) FILTER (WHERE impact_summary IS NULL) || '|' ||
+                   count(*) FILTER (WHERE magnitude_score IS NULL) || '|' ||
+                   count(*) FILTER (WHERE analysis_source IS NOT NULL)
+              FROM incidents""", "0|0|0|0|0")
+    total, no_cause, no_impact, no_magnitude, derived = (int(x) for x in row.split("|"))
+    obs = {"incidents": total, "without_root_cause": no_cause, "without_impact": no_impact,
+           "without_magnitude": no_magnitude, "records_derived_by_platform": derived}
+    if total == 0:
+        return unknown("no incident exists, so no analysis can be evidenced")
+    if no_cause or no_impact or no_magnitude:
+        return bad(obs, f"{no_cause} incident(s) have no root cause, {no_impact} no impact summary and {no_magnitude} "
+                        f"no magnitude, out of {total}")
+    return ok(obs, f"all {total} incident(s) carry a root cause, an impact summary and a magnitude; {derived} of them "
+                   f"state that the platform derived the analysis rather than an analyst")
+
+
+def chk_incident_review(row=None):
+    """Learning requires a review that was adopted, not a document that was written.
+
+    A review the platform assembled is a draft until the management body countersigns it, so an uncountersigned review
+    reports not_tested with the reason rather than passing: the platform will not adopt its own lessons on the owner's
+    behalf.
+    """
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE countersigned_at IS NOT NULL) || '|' ||
+                   count(*) FILTER (WHERE countersigned_at IS NULL)
+              FROM incident_reviews""", "0|0|0")
+    total, adopted, pending = (int(x) for x in row.split("|"))
+    obs = {"reviews": total, "adopted": adopted, "awaiting_countersignature": pending}
+    if total == 0:
+        return unknown("no incident or exercise review exists, so nothing evidences that lessons were drawn")
+    if adopted == 0:
+        return unknown(f"{pending} review(s) exist and none is countersigned: the platform assembled the record and the "
+                       f"management body has not adopted it, which is not the same as learning")
+    return ok(obs, f"{adopted} incident review(s) adopted by the management body ({pending} awaiting countersignature)")
+
+
+def chk_incident_eradication(row=None):
+    """Eradication is recorded before closure, or closure is just a status change."""
+    if row is None:
+        row = one("""
+            SELECT count(*) FILTER (WHERE resolved_at IS NOT NULL) || '|' ||
+                   count(*) FILTER (WHERE resolved_at IS NOT NULL AND eradicated_at IS NULL)
+              FROM incidents""", "0|0")
+    closed, uneradicated = (int(x) for x in row.split("|"))
+    obs = {"closed_incidents": closed, "closed_without_eradication": uneradicated}
+    if closed == 0:
+        return unknown("no incident has been closed, so eradication has never been established and cannot be evidenced")
+    if uneradicated:
+        return bad(obs, f"{uneradicated} of {closed} closed incident(s) carry no eradication record, so closure there "
+                        f"was a status change rather than a verified removal")
+    return ok(obs, f"all {closed} closed incident(s) record eradication before closure")
+
+
+def chk_post_incident_baseline(row=None):
+    """A post-incident baseline is what makes 'we are back to normal' a measurement instead of an opinion."""
+    if row is None:
+        row = one("""
+            SELECT count(*) FILTER (WHERE resolved_at IS NOT NULL) || '|' ||
+                   count(*) FILTER (WHERE resolved_at IS NOT NULL AND post_incident_baseline IS NULL)
+              FROM incidents""", "0|0")
+    closed, no_baseline = (int(x) for x in row.split("|"))
+    obs = {"closed_incidents": closed, "closed_without_post_incident_baseline": no_baseline}
+    if closed == 0:
+        return unknown("no incident has been closed, so no post-incident state has ever been captured")
+    if no_baseline:
+        return bad(obs, f"{no_baseline} of {closed} closed incident(s) carry no post-incident baseline")
+    return ok(obs, f"all {closed} closed incident(s) carry a post-incident baseline")
+
+
+def chk_incident_notification(row=None):
+    """Information reaching authorised staff is measured as delivery to a named recipient, not as a message composed."""
+    if row is None:
+        row = one("""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE requires_ack) || '|' ||
+                   count(*) FILTER (WHERE user_id IS NOT NULL) || '|' ||
+                   count(*) FILTER (WHERE subject_id IS NOT NULL) || '|' ||
+                   count(*) FILTER (WHERE acknowledged_at IS NOT NULL)
+              FROM notifications WHERE type = 'incident_escalation'""", "0|0|0|0|0")
+    total, ack_required, with_recipient, tied_to_incident, acknowledged = (int(x) for x in row.split("|"))
+    obs = {"incident_notifications": total, "acknowledgement_required": ack_required,
+           "with_named_recipient": with_recipient, "tied_to_an_incident": tied_to_incident,
+           "acknowledged": acknowledged}
+    if total == 0:
+        return unknown("no incident notification exists, so routing to authorised staff cannot be evidenced")
+    if with_recipient < total:
+        return bad(obs, f"{total - with_recipient} incident notification(s) name no recipient")
+    if tied_to_incident < total:
+        return bad(obs, f"{total - tied_to_incident} incident notification(s) are not tied to an incident, so routing "
+                        f"cannot be traced")
+    if ack_required < total:
+        return bad(obs, f"{total - ack_required} incident notification(s) do not require acknowledgement, so delivery "
+                        f"is unconfirmed")
+    return ok(obs, f"{total} incident notification(s), each to a named recipient, tied to an incident and requiring "
+                   f"acknowledgement ({acknowledged} acknowledged so far)")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -2296,6 +2493,13 @@ COLLECTORS = {
     "configuration_standard": chk_configuration_standard,
     "control_effectiveness": chk_control_effectiveness,
     "supplier_component_vulns": chk_supplier_component_vulns,
+    "incident_evidence_integrity": chk_incident_evidence_integrity,
+    "incident_escalation": chk_incident_escalation,
+    "incident_analysis": chk_incident_analysis,
+    "incident_review": chk_incident_review,
+    "incident_eradication": chk_incident_eradication,
+    "post_incident_baseline": chk_post_incident_baseline,
+    "incident_notification": chk_incident_notification,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
@@ -2577,7 +2781,7 @@ CATALOG = [
     ("nis2", 'Art.21.2.b.3', 'An incident register is maintained', 'incident', 'incident_register', 'high', 'Incident rows linked to the findings that justify them constitute the register.'),
     ("nis2", 'Art.21.2.b.4', 'Incident severity classification is defined', 'incident', 'incident_severity', 'medium', 'Recorded incidents carry a severity from a fixed scale, which is the classification scheme.'),
     ("nis2", 'Art.21.2.b.5', 'Incident roles and escalation paths are assigned', 'incident', None, 'medium', 'Requires named roles; not recorded.'),
-    ("nis2", 'Art.21.2.b.6', 'Post-incident lessons learned are recorded', 'incident', None, 'medium', 'Requires post-incident reviews; none recorded.'),
+('nis2', 'Art.21.2.b.6', 'Post-incident lessons learned are recorded', 'incident', 'incident_review', 'medium', 'The same collector as ISO 27001 5.27: post-incident lessons count when a review exists and the management body has adopted it. incident_reviews carries what happened, the root cause, the impact, the lessons and the actions, with a content hash, and countersigned_by/countersigned_at record adoption. Stated limitation: the draft on record is a reconstruction of a tabletop exercise, so no production incident has yet produced lessons.'),
     ("nis2", 'Art.21.2.b.7', 'Incident evidence is preserved with integrity', 'incident', None, 'medium', 'Requires an evidence chain of custody; not evidenced.'),
     ("nis2", 'Art.21.2.c.1', 'The backup process is automated and current', 'continuity', 'backup_automated', 'high', None),
     ("nis2", 'Art.21.2.c.2', 'A backup copy is held isolated from the primary system', 'continuity', 'backup_offhost', 'high', None),

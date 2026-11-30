@@ -4,6 +4,31 @@
 **Written:** 30 November 2026
 **Register state when written:** 211 pass, 0 fail, 75 not tested, 11 not applicable (297 controls across 8 frameworks)
 
+## Progress after writing
+
+**Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls
+now pass on live evidence:
+
+| Control | What now evidences it |
+|---|---|
+| nist_csf RS.AN-03 | Every incident carries a root cause; derived records are labelled `analysis_source` so a platform derivation cannot pass as an analyst's finding |
+| nist_csf RS.AN-07 | 5 timeline entries and 2 containment actions each carry a sha256 of their own content, recomputed by the collector; a mismatch fails and is never re-hashed |
+| nist_csf RS.AN-08 | Every incident carries a magnitude score, with the derivation stated |
+| nist_csf RS.MA-04 | Both open critical incidents are escalated to the management body with an acknowledgement-required notification to a named recipient |
+| nist_csf DE.AE-04 | Every incident carries an impact summary |
+| nist_csf DE.AE-06 | Incident notifications are measured as delivery: named recipient, tied to an incident, acknowledgement required |
+
+Four in the same cluster remain unevidenced, honestly:
+
+| Control | Why it still cannot pass |
+|---|---|
+| iso27001 5.27 and nis2 Art.21.2.b.6 | A review of the tabletop exercise exists as a draft. It is not countersigned, and an unadopted review is a document, not learning. **Needs your countersignature.** |
+| nist_csf RS.MI-02 | No incident has been closed, so eradication has never been established. It reports not tested rather than passing on an empty set. |
+| nist_csf RC.RP-04 | No incident has been closed, so no post-incident baseline has ever been captured. |
+
+Register moved from 211 pass / 75 not tested to **217 pass / 0 fail / 69 not tested**. The counts in the table above
+are the state at writing; this block is the state now.
+
 ## Why this document exists
 
 "Not tested" is not one condition. It hides five, and treating them alike is how a register turns into decoration.
