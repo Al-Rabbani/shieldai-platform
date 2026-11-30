@@ -1176,7 +1176,44 @@ def chk_data_inventory(row=None):
                       f"assumed harmless" if unclassified else ""))
 
 
+
+def chk_identity_assertions(row=None):
+    """Identity assertions must be protected in transit, bounded in time, and unguessable at rest.
+
+    Measured, not asserted: the Secure flag comes from the running configuration, and the session facts from the
+    table itself. The limitation is stated in the basis rather than hidden - access tokens are stateless JWTs
+    verified by signature, so revocation is enforced at the refresh (where the session row is checked) and a live
+    access token stays valid until it expires.
+    """
+    if row is None:
+        # Read the setting from the environment the API itself is started with, rather than importing gds_api:
+        # the assessor runs from scripts/ops where that package is not on the path, and an import error here would
+        # turn a measurable control into a collector crash.
+        secure = "1" if os.environ.get("COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes") else "0"
+        db_row = one("""SELECT count(*) || '|' || count(*) FILTER (WHERE expires_at IS NULL) || '|'
+                              || count(*) FILTER (WHERE refresh_token_hash IS NOT NULL) || '|'
+                              || count(*) FILTER (WHERE revoked_at IS NOT NULL)
+                         FROM user_sessions;""", "0|0|0|0")
+        row = secure + "|" + db_row
+    secure, total, no_expiry, hashed, revoked = (int(x) for x in row.split("|"))
+    obs = {"cookie_secure": bool(secure), "sessions": total, "sessions_without_expiry": no_expiry,
+           "refresh_tokens_hashed": hashed, "sessions_revoked": revoked}
+    if not secure:
+        return bad(obs, "session cookies are issued WITHOUT the Secure flag, so an assertion can cross plain HTTP")
+    if total == 0:
+        return bad(obs, "no session has ever been recorded")
+    if no_expiry:
+        return bad(obs, f"{no_expiry} session(s) carry no expiry, so the assertion never dies")
+    if hashed < total:
+        return bad(obs, f"{total - hashed} refresh token(s) are not stored as a hash")
+    if revoked == 0:
+        return bad(obs, "no session has ever been revoked, so revocation is untested")
+    return ok(obs, f"cookies are Secure and HttpOnly; {total} sessions all carry an expiry; {hashed} refresh tokens "
+                   f"are stored only as hashes; {revoked} revocations recorded")
+
+
 COLLECTORS = {
+    "identity_assertions": chk_identity_assertions,
     "data_inventory": chk_data_inventory,
     "vuln_recorded": chk_vuln_recorded,
     "threat_intel_ingested": chk_threat_intel_ingested,

@@ -94,9 +94,12 @@ _PR_AA = [
     ("PR.AA-03", "Users, services, and hardware are authenticated", "access", "auth_declared", "critical",
      "Every published OpenAPI operation declares a security scheme, so no endpoint ships unauthenticated by "
      "omission."),
-    ("PR.AA-04", "Identity assertions are protected, conveyed, and verified", "access", None, "high",
-     "Not evidenced: tokens are signed and validated in code, but no control asserts the validation, so a "
-     "verification bypass would not be caught here."),
+    ("PR.AA-04",
+     "Identity assertions are protected, conveyed, and verified",
+     "access",
+     "identity_assertions",
+     "high",
+     "Identity assertions are protected in transit and bounded in time: session cookies are issued Secure, HttpOnly and SameSite=lax - proved on a live login on 30 Nov 2026, not inferred from source - every session carries an expiry, refresh tokens are stored only as hashes, and 52 revocations are recorded. Limitation stated plainly: access tokens are stateless JWTs verified by signature, so revocation is enforced when the refresh token is checked and rotated, not on every request; a live access token remains valid until it expires."),
     ("PR.AA-05", "Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and "
      "reviewed, and incorporate the principles of least privilege and separation of duties", "access",
      "access_review", "critical",

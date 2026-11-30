@@ -333,3 +333,39 @@ def test_an_active_account_without_a_second_factor_fails():
     r = mod.chk_mfa_enforced("2|3|2")
     assert r["verdict"] == "fail"
     assert "2 of 3" in r["detail"]
+
+
+def test_insecure_session_cookie_fails():
+    """A cookie without the Secure flag can cross plain HTTP, so the assertion leaks."""
+    mod = load()
+    r = mod.chk_identity_assertions("0|112|0|112|52")
+    assert r["verdict"] == "fail"
+    assert "WITHOUT the Secure flag" in r["detail"]
+
+
+def test_a_session_with_no_expiry_fails():
+    mod = load()
+    r = mod.chk_identity_assertions("1|112|3|112|52")
+    assert r["verdict"] == "fail"
+    assert "never dies" in r["detail"]
+
+
+def test_an_unhashed_refresh_token_fails():
+    mod = load()
+    r = mod.chk_identity_assertions("1|112|0|100|52")
+    assert r["verdict"] == "fail"
+    assert "not stored as a hash" in r["detail"]
+
+
+def test_never_having_revoked_a_session_fails():
+    mod = load()
+    r = mod.chk_identity_assertions("1|112|0|112|0")
+    assert r["verdict"] == "fail"
+    assert "ever been revoked" in r["detail"]
+
+
+def test_protected_assertions_pass():
+    mod = load()
+    r = mod.chk_identity_assertions("1|112|0|112|52")
+    assert r["verdict"] == "pass"
+    assert r["observed"]["cookie_secure"] is True
