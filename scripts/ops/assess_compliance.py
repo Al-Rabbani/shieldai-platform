@@ -2434,6 +2434,19 @@ for _row in CATALOG:
 CATALOG = _new_catalog
 
 
+def unevidenced(basis):
+    """Turn a control's own basis into the reason it cannot be evidenced yet.
+
+    The basis is written per control when the catalogue is authored, so it is the only text that says what evidence
+    is actually missing. A generic "no automated check defined" tells a reader nothing and, measured 30 Nov 2026, is
+    what all 88 unevidenced controls were showing.
+    """
+    reason = (basis or "").strip()
+    if not reason:
+        reason = "no collector measures this control yet, and the catalogue records no basis for what is missing"
+    return {"reason": reason, "evidence_needed": reason}, reason
+
+
 def main():
     # 1. frameworks
     for key, name, version, count, jurisdiction, source in FRAMEWORKS:
@@ -2542,7 +2555,8 @@ def main():
             verdict, observed, collector = r["verdict"], r["observed"], r["collector"]
             detail = r["detail"]
         else:
-            verdict, observed, collector, detail = "not_tested", {}, None, "no automated check defined for this control"
+            verdict, collector = "not_tested", None
+            observed, detail = unevidenced(basis)
         sha = hashlib.sha256(json.dumps(observed, sort_keys=True, default=str).encode()).hexdigest()
         obs = dict(observed)
         obs["_detail"] = detail
