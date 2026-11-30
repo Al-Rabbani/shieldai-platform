@@ -36,6 +36,7 @@
 15 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/triage_accepted_risk.py --apply >> /var/log/gds-triage.log 2>&1
 50 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/retire_absent_image_findings.py --apply >> /var/log/gds-retire-images.log 2>&1
 40 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/aws_iam_posture_scan.py --apply >> /var/log/gds-aws-iam.log 2>&1
+50 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/run_cloud_scan.py >> /var/log/gds-cloud-scan.log 2>&1
 
 # Scanner-silence detector. scan_schedules carries next_run_at and nothing compared it to the clock,
 # so a scanner that stopped - or a fleet wiped by a rebuild - raised nothing at all, and silence in a

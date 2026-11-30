@@ -107,6 +107,24 @@ def measure() -> dict:
                 offhost = "not configured"
                 break
 
+    # Cloud posture writes to the legacy findings table with status 'observed', so a register that
+    # counts only security_findings status='open' reports a clean cloud domain while holding real
+    # misconfigurations. Counted here so the headline can never quietly exclude them again.
+    cloud = "unknown"
+    try:
+        cspm = subprocess.run(
+            ["sudo", "-u", "postgres", "psql", "-d", "gds_os", "-tAc",
+             "SELECT count(*) FROM findings WHERE source = 'cspm' AND status = 'observed'"],
+            capture_output=True, text=True, timeout=30).stdout.strip()
+        last_eval = subprocess.run(
+            ["sudo", "-u", "postgres", "psql", "-d", "gds_os", "-tAc",
+             "SELECT COALESCE(to_char(max(created_at),'YYYY-MM-DD HH24:MI'),'never') "
+             "FROM cloud_posture_evaluation_runs"],
+            capture_output=True, text=True, timeout=30).stdout.strip()
+        cloud = f"cspm findings={cspm}, last posture evaluation={last_eval}"
+    except Exception as exc:
+        cloud = f"unreadable ({type(exc).__name__})"
+
     # An upload that succeeded proves the object left the host. It does NOT prove the object can be
     # turned back into a database, and that is the only thing that matters after a total host loss.
     # The rehearsal record is the authority when it exists; the upload marker is only a fallback.
@@ -150,6 +168,7 @@ def measure() -> dict:
             "archive_mode": one("show archive_mode"),
             "offhost": offhost,
             "offhost_restore": offhost_restore,
+            "cloud": cloud,
         },
         "disk_root_used_pct": subprocess.run(
             ["df", "-h", "/"], capture_output=True, text=True
@@ -172,6 +191,7 @@ def report(m: dict) -> str:
         f"               {sev}",
         f"  backups      {b['dumps_present']} dumps, newest {b['newest']} ({b['newest_age_hours']}h old), "
         f"archive_mode={b['archive_mode']}, off-host={b['offhost']}, off-host restore={b['offhost_restore']}",
+        f"cloud         {b['cloud']}",
         f"  disk         root {m['disk_root_used_pct']} used",
     ])
 
