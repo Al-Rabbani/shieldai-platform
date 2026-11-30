@@ -59,16 +59,16 @@ ALTER TABLE incident_containment_actions FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS incident_inv_tenant ON incident_investigations;
 CREATE POLICY incident_inv_tenant ON incident_investigations
-    USING (tenant_id = NULLIF(current_setting('gds.tenant_id', true), '')::uuid)
-    WITH CHECK (tenant_id = NULLIF(current_setting('gds.tenant_id', true), '')::uuid);
+    USING (tenant_id = current_setting('gds.tenant_id', true)::uuid)
+    WITH CHECK (tenant_id = current_setting('gds.tenant_id', true)::uuid);
 DROP POLICY IF EXISTS incident_tl_tenant ON incident_timeline;
 CREATE POLICY incident_tl_tenant ON incident_timeline
-    USING (tenant_id = NULLIF(current_setting('gds.tenant_id', true), '')::uuid)
-    WITH CHECK (tenant_id = NULLIF(current_setting('gds.tenant_id', true), '')::uuid);
+    USING (tenant_id = current_setting('gds.tenant_id', true)::uuid)
+    WITH CHECK (tenant_id = current_setting('gds.tenant_id', true)::uuid);
 DROP POLICY IF EXISTS incident_cont_tenant ON incident_containment_actions;
 CREATE POLICY incident_cont_tenant ON incident_containment_actions
-    USING (tenant_id = NULLIF(current_setting('gds.tenant_id', true), '')::uuid)
-    WITH CHECK (tenant_id = NULLIF(current_setting('gds.tenant_id', true), '')::uuid);
+    USING (tenant_id = current_setting('gds.tenant_id', true)::uuid)
+    WITH CHECK (tenant_id = current_setting('gds.tenant_id', true)::uuid);
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON incident_investigations TO gds;
 GRANT SELECT, INSERT, UPDATE, DELETE ON incident_timeline TO gds;
