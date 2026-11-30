@@ -1306,7 +1306,49 @@ def chk_release_testing(row=None):
     return ok(obs, f"{tests} test functions are executed by the release gate, which aborts the deploy on failure")
 
 
+
+def chk_regulatory_reporting(row=None):
+    """NIS2 Article 23: every significant incident is assessed, the three clocks are tracked, and the chain is
+    rehearsed. A rehearsal proves the arithmetic and the tracking, NOT that an authority was ever notified."""
+    if row is None:
+        from pathlib import Path as _P
+        doc = _P(__file__).resolve().parents[2] / "docs/ops/nis2-incident-reporting.md"
+        db_row = one("""SELECT
+              (SELECT count(*) FROM incidents WHERE severity IN ('critical','high')) || '|' ||
+              (SELECT count(DISTINCT n.incident_id) FROM regulatory_notifications n
+                 JOIN incidents i ON i.id = n.incident_id WHERE i.severity IN ('critical','high')) || '|' ||
+              (SELECT count(*) FROM regulatory_notifications WHERE status = 'rehearsal') || '|' ||
+              (SELECT count(*) FROM regulatory_notifications WHERE status = 'rehearsal'
+                 AND early_warning_sent_at IS NOT NULL AND notification_sent_at IS NOT NULL
+                 AND final_report_sent_at IS NOT NULL) || '|' ||
+              (SELECT count(*) FROM regulatory_notifications WHERE status = 'rehearsal'
+                 AND (early_warning_sent_at > early_warning_due_at OR notification_sent_at > notification_due_at
+                      OR final_report_sent_at > final_report_due_at)) || '|' ||
+              (SELECT count(*) FROM regulatory_notifications WHERE status = 'reportable');""", "0|0|0|0|0|0")
+        row = ("1" if doc.exists() else "0") + "|" + db_row
+    doc, high_crit, assessed, rehearsals, complete, late, reportable = (int(x) for x in row.split("|"))
+    obs = {"procedure_documented": bool(doc), "critical_high_incidents": high_crit,
+           "incidents_assessed": assessed, "rehearsals": rehearsals, "rehearsals_with_all_three_clocks": complete,
+           "rehearsal_breaches": late, "reportable_notifications": reportable}
+    if not doc:
+        return bad(obs, "no documented reporting procedure, so the statutory clocks rest on memory")
+    if high_crit == 0:
+        return bad(obs, "no critical or high incident has ever been assessed, so the reporting path is unproven")
+    if assessed < high_crit:
+        return bad(obs, f"{high_crit - assessed} critical/high incident(s) carry no reporting assessment at all")
+    if rehearsals == 0:
+        return bad(obs, "the reporting clocks have never been rehearsed")
+    if complete < rehearsals:
+        return bad(obs, f"{rehearsals - complete} rehearsal(s) did not record all three statutory clocks")
+    if late:
+        return bad(obs, f"{late} rehearsal submission(s) fell outside their statutory deadline")
+    return ok(obs, f"procedure documented; {assessed} of {high_crit} critical/high incidents assessed; "
+                   f"{rehearsals} rehearsal(s) met all three clocks (24h, 72h, 1 month); "
+                   f"{reportable} incident(s) recorded as reportable")
+
+
 COLLECTORS = {
+    "regulatory_reporting": chk_regulatory_reporting,
     "capacity_headroom": chk_capacity_headroom,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
@@ -1433,6 +1475,22 @@ SCOPE_DETERMINATIONS = _load_catalogue("scope_determinations")
 # Each mapping below is challengeable on its own: the second element states which measured fact
 # satisfies the control, so a reviewer can disagree with one without distrusting the rest.
 EVIDENCE_REUSE = {
+    ("nis2", "Art.23.1"): ("regulatory_reporting",
+        "The 24-hour early warning clock is computed from the incident's own detection time and stored on the "
+        "notification row, so it cannot be forgotten; rehearsed against the tabletop exercise at 2 hours of the 24. "
+        "No real reportable incident has occurred, so no early warning has ever been submitted to an authority."),
+    ("nis2", "Art.23.2"): ("regulatory_reporting",
+        "The 72-hour notification clock is computed and stored beside the early warning, and every critical and high "
+        "incident carries a reporting assessment with a reason rather than being left unassessed. Rehearsed at 26 "
+        "hours of the 72; the limitation is that this is a rehearsal, not a real submission."),
+    ("nis2", "Art.23.3"): ("regulatory_reporting",
+        "The one-month final report clock is computed and stored with the other two, and a rehearsal that recorded "
+        "all three stages within their deadlines is required before this passes. Rehearsed at 480 hours of the 720; "
+        "no real final report has ever been due."),
+    ("nis2", "Art.23.5"): ("regulatory_reporting",
+        "The reporting procedure is documented at docs/ops/nis2-incident-reporting.md with the three statutory "
+        "clocks, the decision-maker, the evidence rule and the limitations, and it is rehearsed by a script that "
+        "fails if any submission falls outside its deadline. Documented and rehearsed, not merely described."),
     ("nis2", "Art.21.2.j.2"): ("mfa_enforced",
         "MFA enrolment is counted against active users; remote access is protected by the same measured factor"),
     ("nis2", "Art.21.2.i.1"): ("asset_inventory",

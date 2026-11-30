@@ -419,3 +419,40 @@ def test_supervisor_definitions_are_versioned_and_installed():
     deploy = (repo / "scripts/ops/deploy.sh").read_text()
     assert "config/supervisor" in deploy, "the release no longer installs supervisor config from the repository"
     assert "supervisorctl reread" in deploy, "installing supervisor config without a reread changes nothing"
+
+
+def test_reporting_without_a_documented_procedure_fails():
+    mod = load()
+    r = mod.chk_regulatory_reporting("0|3|3|1|1|0|0")
+    assert r["verdict"] == "fail"
+    assert "rest on memory" in r["detail"]
+
+
+def test_an_unassessed_critical_incident_fails():
+    """An incident with no assessment is indefensible; one recorded as not reportable with a reason is."""
+    mod = load()
+    r = mod.chk_regulatory_reporting("1|3|2|1|1|0|0")
+    assert r["verdict"] == "fail"
+    assert "no reporting assessment" in r["detail"]
+
+
+def test_never_having_rehearsed_the_clocks_fails():
+    mod = load()
+    r = mod.chk_regulatory_reporting("1|3|3|0|0|0|0")
+    assert r["verdict"] == "fail"
+    assert "never been rehearsed" in r["detail"]
+
+
+def test_a_rehearsal_missing_a_stage_or_missing_a_deadline_fails():
+    mod = load()
+    assert mod.chk_regulatory_reporting("1|3|3|1|0|0|0")["verdict"] == "fail"
+    late = mod.chk_regulatory_reporting("1|3|3|1|1|1|0")
+    assert late["verdict"] == "fail"
+    assert "outside their statutory deadline" in late["detail"]
+
+
+def test_a_documented_and_rehearsed_reporting_chain_passes():
+    mod = load()
+    r = mod.chk_regulatory_reporting("1|3|3|1|1|0|0")
+    assert r["verdict"] == "pass"
+    assert r["observed"]["rehearsals"] == 1
