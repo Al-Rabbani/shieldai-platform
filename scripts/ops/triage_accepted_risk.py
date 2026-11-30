@@ -35,7 +35,10 @@ REASONS = {
                                     "1.37.0 and the otel family must move together or semgrep's import "
                                     "breaks, which silently disabled SAST in November. Blocked on a "
                                     "coordinated family upgrade."),
-    "pyjwt": ("accept", "OSV publishes no fixed version for this advisory, so no upgrade can close it."),
+    "pyjwt": ("accept", "Any upgrade of pyjwt is blocked on this host: semgrep 1.172.0 - the static analyser the "
+              "release gate depends on - declares pyjwt[crypto]~=2.13.0, so 2.14.x cannot be installed while that "
+              "pin holds. Whether a 2.13.x patch closes this specific advisory is not established, so it is recorded "
+              "as accepted risk on the measured blocker rather than claimed fixed."),
 }
 
 # Container-image findings: the fix exists upstream but this host cannot fetch it.
