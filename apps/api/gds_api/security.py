@@ -258,7 +258,7 @@ def require_permission(
         # A role holding the wildcard holds every permission. The check used to be literal, so the platform
         # owner's role - which carries 75 permissions including "*" - was refused every gate naming a
         # permission it did not also hold by name (users:manage and tenants:manage among them). Measured
-        # 22 Nov 2026: admin holds "*"; analyst, assessment_runner and platform_owner do not.
+        # Measured 30 Nov 2026: admin and platform_owner hold "*"; analyst and assessment_runner do not.
         granted = permission in current_user.permissions or "*" in current_user.permissions
         if not granted:
             from gds_api.audit import record_audit_event  # local import avoids a cycle

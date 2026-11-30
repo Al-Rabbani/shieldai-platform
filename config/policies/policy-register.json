@@ -1,0 +1,213 @@
+{
+  "register_version": 1,
+  "owner": "Sidique Jeleel, Global Digital Security",
+  "effective": "2026-11-30",
+  "default_review_cadence_days": 182,
+  "approval_note": "The owner is the sole management body. Each entry carries an approval block. approved_by and approved_at are null until the owner countersigns, and the compliance register reports the information security policy as failed until at least one document carries a real approval record. The platform does not fill these fields on its own behalf.",
+  "policies": [
+    {
+      "id": "ISP-001",
+      "title": "Information security policy",
+      "path": "docs/security/information-security-policy.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "ACP-001",
+      "title": "Access control policy",
+      "path": "docs/security/access-control-policy.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "AUP-001",
+      "title": "Acceptable use policy",
+      "path": "docs/security/acceptable-use-policy.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "SSR-001",
+      "title": "System security requirements",
+      "path": "docs/security/system-security-requirements.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "SDLC-001",
+      "title": "Secure development lifecycle",
+      "path": "docs/security/secure-development-lifecycle.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "CRY-001",
+      "title": "Cryptography policy",
+      "path": "docs/security/cryptography-policy.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "DCL-001",
+      "title": "Data classification rules",
+      "path": "docs/security/data-classification-rules.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "ACR-001",
+      "title": "Asset criticality rules",
+      "path": "docs/security/asset-criticality-rules.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "RAM-001",
+      "title": "Risk analysis methodology",
+      "path": "docs/security/risk-analysis-methodology.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "DRP-001",
+      "title": "Disaster recovery plan",
+      "path": "docs/ops/disaster-recovery-plan.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "IRP-001",
+      "title": "NIS2 incident reporting procedure",
+      "path": "docs/ops/nis2-incident-reporting.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 182,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-05-31",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    },
+    {
+      "id": "SA-001",
+      "title": "Security awareness training module",
+      "path": "docs/training/security-awareness-SA-001.md",
+      "version": "1.0",
+      "owner": "Sidique Jeleel, Global Digital Security",
+      "effective": "2026-11-30",
+      "review_cadence_days": 365,
+      "last_reviewed": "2026-11-30",
+      "next_review": "2027-11-30",
+      "status": "in_force",
+      "approval": {
+        "approved_by": null,
+        "approved_at": null,
+        "basis": "issued by the platform under the owner's direction on 2026-11-30; countersignature not yet recorded"
+      }
+    }
+  ]
+}

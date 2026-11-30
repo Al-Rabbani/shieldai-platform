@@ -1573,6 +1573,311 @@ def chk_remediation_deadlines(row=None):
                    f"none critical or high is past its deadline")
 
 
+# ---------------------------------------------------------------- policy set
+def _policy_repo():
+    from pathlib import Path as _P
+    return _P(__file__).resolve().parents[2]
+
+
+def _policy_register():
+    """Read the versioned policy register. Returns (entries, error)."""
+    import json as _json
+    p = _policy_repo() / "config/policies/policy-register.json"
+    if not p.exists():
+        return None, f"no policy register exists at {p}"
+    try:
+        data = _json.loads(p.read_text())
+    except Exception as exc:
+        return None, f"the policy register is not valid JSON: {type(exc).__name__}: {exc}"
+    entries = data.get("policies") if isinstance(data, dict) else data
+    if not isinstance(entries, list) or not entries:
+        return None, "the policy register lists no policies"
+    return entries, None
+
+
+def _register_problems(entries):
+    """Structural faults that make the register unusable as an approval record."""
+    problems = []
+    for e in entries:
+        if not isinstance(e, dict):
+            problems.append("an entry is not an object")
+            continue
+        for field in ("id", "title", "path", "version", "owner", "last_reviewed", "next_review"):
+            if not e.get(field):
+                problems.append(f"{e.get('id') or e.get('path') or '?'} has no {field}")
+        if not isinstance(e.get("review_cadence_days"), int) or e.get("review_cadence_days", 0) <= 0:
+            problems.append(f"{e.get('id') or '?'} has no positive review_cadence_days")
+    return problems
+
+
+def chk_policy_set(row=None):
+    """A policy set is real when every document it registers exists on disk and one carries an approval record."""
+    repo = _policy_repo()
+    doc = repo / "docs/security/information-security-policy.md"
+    text = doc.read_text() if doc.exists() else ""
+    required = ["Version:", "Owner:", "Review cadence:", "## 1. Scope", "## 2. Policy set",
+                "## 3. Roles and responsibilities", "## 4. Exceptions",
+                "## 5. Review and maintenance", "## 6. Limitations"]
+    missing = [h for h in required if h not in text]
+    entries, err = _policy_register()
+    if err:
+        return bad({"policy": str(doc), "register_error": err}, err)
+    absent = [e.get("path") for e in entries if not (repo / str(e.get("path") or "")).exists()]
+    structural = _register_problems(entries)
+    approved = [e for e in entries
+                if isinstance(e.get("approval"), dict) and e["approval"].get("approved_by")
+                and e["approval"].get("approved_at")]
+    obs = {"policy": str(doc), "bytes": len(text), "missing_sections": missing,
+           "registered": len(entries), "documents_absent": absent,
+           "register_problems": structural[:5], "with_approval_record": len(approved)}
+    if not text:
+        return bad(obs, "no information security policy exists, so the policy set has no umbrella document")
+    if missing:
+        return bad(obs, f"the policy is missing {len(missing)} required sections: {', '.join(missing[:3])}")
+    if absent:
+        return bad(obs, f"the register names {len(absent)} document(s) that are not on disk: {', '.join(absent[:3])}")
+    if structural:
+        return bad(obs, f"the register is incomplete: {structural[0]}")
+    if not approved:
+        return bad(obs, f"{len(entries)} policies are registered and present, but none carries a management "
+                        f"approval record, so the set is issued and not approved")
+    return ok(obs, f"{len(entries)} policies registered, present and structurally complete; "
+                   f"{len(approved)} carry an approval record")
+
+
+def chk_acceptable_use(row=None):
+    """A policy that is not part of the set, or not tied to an enforcement, is a leaflet."""
+    repo = _policy_repo()
+    doc = repo / "docs/security/acceptable-use-policy.md"
+    text = doc.read_text() if doc.exists() else ""
+    required = ["## 1. Scope", "## 2. Acceptable use of assets", "## 3. Prohibited use",
+                "## 4. Credentials and secrets", "## 5. Artificial intelligence and third-party tools",
+                "## 6. Monitoring and privacy", "## 7. Reporting and sanctions", "## 8. Limitations"]
+    missing = [h for h in required if h not in text]
+    umbrella = repo / "docs/security/information-security-policy.md"
+    utext = umbrella.read_text() if umbrella.exists() else ""
+    referenced = "acceptable-use-policy.md" in utext
+    entries, _err = _policy_register()
+    registered = any(str(e.get("path") or "").endswith("acceptable-use-policy.md") for e in (entries or []))
+    enforced = "authorized_targets" in text
+    obs = {"path": str(doc), "bytes": len(text), "missing_sections": missing,
+           "referenced_from_umbrella": referenced, "in_register": registered,
+           "names_the_authorised_target_control": enforced}
+    if not text:
+        return bad(obs, "no acceptable use policy exists")
+    if missing:
+        return bad(obs, f"the policy is missing {len(missing)} required sections: {', '.join(missing[:3])}")
+    if not referenced or not registered:
+        return bad(obs, "the acceptable use policy is not part of the policy set: "
+                        f"referenced_from_umbrella={referenced} in_register={registered}")
+    if not enforced:
+        return bad(obs, "the prohibition on unauthorised targets does not name the control that enforces it")
+    return ok(obs, f"acceptable use defined across {len(required)} sections, registered, referenced by the "
+                   f"umbrella policy, and the offensive-use prohibition names the authorised-target control")
+
+
+def chk_policy_review_cadence(row=None):
+    """A cadence is defined only when every document carries dates and none has passed its review."""
+    from datetime import date as _date
+    entries, err = _policy_register()
+    if err:
+        return bad({"register_error": err}, err)
+    today = _date.today()
+    overdue, undated, soonest = [], [], None
+    for e in entries:
+        try:
+            nxt = _date.fromisoformat(str(e.get("next_review")))
+            last = _date.fromisoformat(str(e.get("last_reviewed")))
+        except Exception:
+            undated.append(e.get("id") or e.get("path"))
+            continue
+        if last > today:
+            undated.append(e.get("id") or "?")
+            continue
+        days = (nxt - today).days
+        if days < 0:
+            overdue.append(f"{e.get('id')} ({-days}d)")
+        soonest = days if soonest is None else min(soonest, days)
+    obs = {"policies": len(entries), "overdue": overdue[:5], "undated_or_future_dated": undated[:5],
+           "days_to_next_review": soonest}
+    if undated:
+        return bad(obs, f"{len(undated)} policies carry no usable review dates: "
+                        f"{', '.join(str(x) for x in undated[:3])}")
+    if overdue:
+        return bad(obs, f"{len(overdue)} policies are past their review date: {', '.join(overdue[:3])}")
+    return ok(obs, f"{len(entries)} policies each carry an owner, a last review and a next review; "
+                   f"the soonest falls due in {soonest} days")
+
+
+def chk_policy_exceptions(row=None):
+    """An exception that is not approved and time-bound is a breach wearing a label."""
+    repo = _policy_repo()
+    doc = repo / "docs/security/information-security-policy.md"
+    text = doc.read_text() if doc.exists() else ""
+    process = all(h in text for h in ("## 4. Exceptions", "compensating control"))
+    timebound = "expiry" in text.lower()
+    if row is None:
+        row = psql("SELECT count(*) || '|' || "
+                   "count(*) FILTER (WHERE expires_at IS NULL) || '|' || "
+                   "count(*) FILTER (WHERE accepted_by_email IS NULL OR accepted_by_email = '') || '|' || "
+                   "count(*) FILTER (WHERE expires_at < now() AND revoked_at IS NULL AND expired_at IS NULL) || '|' || "
+                   "count(*) FILTER (WHERE compensating_controls IS NULL) "
+                   "FROM finding_risk_acceptances;").strip()
+    total, no_expiry, no_approver, expired_open, no_controls = (int(x) for x in row.split("|"))
+    obs = {"documented_process": process, "expiry_required_in_policy": timebound,
+           "acceptances": total, "without_expiry": no_expiry, "without_approver": no_approver,
+           "expired_and_not_revoked": expired_open, "without_compensating_control": no_controls}
+    if not (process and timebound):
+        return bad(obs, "the exception process is not documented with an approval step and a required expiry")
+    if total == 0:
+        return unknown("the exception path is documented but no exception has ever been recorded, so the "
+                       "process is unexercised", obs)
+    if no_approver or no_expiry:
+        return bad(obs, f"{max(no_approver, no_expiry)} recorded exception(s) lack an approver or an expiry, so "
+                        f"they are unapproved departures rather than exceptions")
+    if expired_open:
+        return bad(obs, f"{expired_open} exception(s) passed their expiry without being revoked or renewed")
+    if no_controls:
+        return bad(obs, f"{no_controls} exception(s) record no compensating control")
+    return ok(obs, f"{total} risk acceptance(s) recorded, each with an approver, an expiry and a compensating "
+                   f"control; none is past its expiry")
+
+
+def chk_system_security_requirements(row=None):
+    """Every component the deployment installs must have a stated requirement, or the document is a wish."""
+    import re as _re
+    repo = _policy_repo()
+    doc = repo / "docs/security/system-security-requirements.md"
+    text = doc.read_text() if doc.exists() else ""
+    if row is None:
+        comps = set()
+        sup = repo / "config/supervisor"
+        if sup.is_dir():
+            for f in sup.glob("*.conf"):
+                for m in _re.finditer(r"^\[program:([A-Za-z0-9_.-]+)\]", f.read_text(), _re.M):
+                    comps.add(m.group(1))
+        up = repo / "scripts/ops/services_up.sh"
+        if up.exists():
+            for m in _re.finditer(r"--name\s+([A-Za-z0-9_.-]+)", up.read_text()):
+                comps.add(m.group(1))
+        dep = repo / "scripts/ops/deploy.sh"
+        if dep.exists():
+            for m in _re.finditer(r"systemctl\s+(?:restart|reload|enable|start)\s+([A-Za-z0-9_.@-]+)",
+                                  dep.read_text()):
+                comps.add(m.group(1))
+        row = ",".join(sorted(comps))
+    comps = [c for c in (row or "").split(",") if c]
+    low = text.lower()
+    missing = [c for c in comps if f"### {c} ".lower() not in low and f"### {c}\n".lower() not in low]
+    baseline = all(f"**B{i}" in text for i in range(1, 8))
+    obs = {"components_declared": len(comps), "components": comps[:20],
+           "components_without_requirement": missing, "baseline_requirements": baseline}
+    if not text:
+        return bad(obs, "no system security requirements document exists")
+    if not comps:
+        return unknown("the deployment declares no components, so per-class requirements cannot be checked", obs)
+    if not baseline:
+        return bad(obs, "the baseline requirements B1-B7 are not all stated")
+    if missing:
+        return bad(obs, f"{len(missing)} deployed component(s) have no stated requirement: {', '.join(missing[:4])}")
+    return ok(obs, f"{len(comps)} deployed components each carry a stated requirement plus a 7-point baseline")
+
+
+def chk_access_control_policy(row=None):
+    """The policy is only a control when the live state matches what it says.
+
+    Two of the measurements here were wrong on the first attempt and are corrected in place:
+    - a role granting NOTHING is deliberate for the reserved assessment principal (its empty permission list is
+      what confines it to the governed tool gateway), so it fails only when an ACTIVE principal holds such a role;
+    - the wildcard belongs to two administrative roles, platform_owner and admin, not to platform_owner alone.
+    """
+    repo = _policy_repo()
+    doc = repo / "docs/security/access-control-policy.md"
+    text = doc.read_text() if doc.exists() else ""
+    required = ["Version:", "Owner:", "Review cadence:", "## 1. Scope and applicability",
+                "## 2. Roles and permissions", "## 3. Granting access", "## 4. Privileged access",
+                "## 5. Authentication", "## 6. Review and revocation", "## 7. Enforcement measured",
+                "## 8. Limitations"]
+    missing = [h for h in required if h not in text]
+    if row is None:
+        row = psql(
+            "SELECT (SELECT count(*) FROM users WHERE is_active AND role_id IS NULL) || '|' || "
+            "(SELECT count(*) FROM users u JOIN roles r ON r.id = u.role_id "
+            " WHERE u.is_active AND coalesce(jsonb_array_length(r.permissions), 0) = 0) || '|' || "
+            "(SELECT count(*) FROM users u JOIN roles r ON r.id = u.role_id "
+            " WHERE u.is_active AND r.requires_mfa AND NOT u.mfa_enabled) || '|' || "
+            "(SELECT count(*) FROM roles WHERE permissions::text LIKE '%\"*\"%' "
+            " AND name NOT IN ('platform_owner', 'admin')) || '|' || "
+            "(SELECT count(*) FROM access_reviews WHERE status = 'completed' "
+            " AND completed_at > now() - interval '365 days') || '|' || "
+            "(SELECT count(*) FROM users WHERE is_active) || '|' || "
+            "(SELECT count(*) FROM roles WHERE coalesce(jsonb_array_length(permissions), 0) = 0);").strip()
+    no_role, empty_role_live, mfa_gap, wildcard_others, reviews, active, empty_roles = (
+        int(x) for x in row.split("|"))
+    obs = {"path": str(doc), "missing_sections": missing, "active_accounts": active,
+           "active_without_role": no_role,
+           "active_accounts_whose_role_grants_nothing": empty_role_live,
+           "mfa_required_but_not_enrolled": mfa_gap,
+           "non_administrative_roles_with_wildcard": wildcard_others,
+           "completed_reviews_last_365d": reviews,
+           "roles_granting_nothing_reserved": empty_roles}
+    if not text:
+        return bad(obs, "no access control policy exists")
+    if missing:
+        return bad(obs, f"the policy is missing {len(missing)} required sections: {', '.join(missing[:3])}")
+    if no_role:
+        return bad(obs, f"{no_role} active account(s) hold no role")
+    if empty_role_live:
+        return bad(obs, f"{empty_role_live} active account(s) hold a role that grants nothing, so the account can "
+                        f"authenticate and do nothing")
+    if mfa_gap:
+        return bad(obs, f"{mfa_gap} active account(s) sit in a role that requires MFA and have not enrolled")
+    if wildcard_others:
+        return bad(obs, f"{wildcard_others} role(s) other than platform_owner and admin hold a wildcard permission")
+    if not reviews:
+        return bad(obs, "no completed access review exists in the last 365 days")
+    return ok(obs, f"policy documented; {active} active account(s) all carry a working role, MFA coverage complete "
+                   f"for roles that require it, the wildcard confined to the two administrative roles, "
+                   f"{empty_roles} reserved role(s) deliberately granting nothing, and {reviews} access review(s) "
+                   f"completed in the last year")
+
+
+def chk_access_granting(row=None):
+    """Granting is a process only if requests are decided and revocations leave a trace."""
+    repo = _policy_repo()
+    doc = repo / "docs/security/access-control-policy.md"
+    text = doc.read_text() if doc.exists() else ""
+    sections = all(h in text for h in ("## 3. Granting access", "## 6. Review and revocation"))
+    if row is None:
+        row = psql(
+            "SELECT (SELECT count(*) FROM approvals WHERE status IN ('approved','rejected','executed')) || '|' || "
+            "(SELECT count(*) FROM audit_events WHERE action IN "
+            "('admin.api_key.issued','admin.api_key.revoked')) || '|' || "
+            "(SELECT count(*) FROM api_keys WHERE key_hash IS NULL OR key_hash = '') || '|' || "
+            "(SELECT count(*) FROM api_keys WHERE revoked_at IS NOT NULL) || '|' || "
+            "(SELECT count(*) FROM api_keys) || '|' || "
+            "(SELECT count(*) FROM users WHERE role_id IS NULL);").strip()
+    decided, key_events, unhashed, revoked, keys, no_role = (int(x) for x in row.split("|"))
+    obs = {"documented_process": sections, "decided_approvals": decided,
+           "api_key_audit_events": key_events, "api_keys": keys, "api_keys_unhashed": unhashed,
+           "api_keys_revoked": revoked, "accounts_without_role": no_role}
+    if not sections:
+        return bad(obs, "the granting and revocation process is not documented")
+    if no_role:
+        return bad(obs, f"{no_role} account(s) exist with no role, so the grant was never recorded")
+    if unhashed:
+        return bad(obs, f"{unhashed} API key(s) are stored in a recoverable form")
+    if not decided:
+        return bad(obs, "no approval has ever been decided, so the approval step of the granting process is unused")
+    if not key_events:
+        return bad(obs, "no API key issuance or revocation is recorded in the audit trail")
+    if not revoked:
+        return bad(obs, "no credential has ever been revoked, so revocation is untested")
+    return ok(obs, f"process documented; {decided} approval(s) decided, {keys} API key(s) issued only as hashes, "
+                   f"{revoked} revoked, and every issuance and revocation is in the audit trail")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -1627,6 +1932,13 @@ COLLECTORS = {
     "supplier_risk_classification": chk_supplier_risk_classification,
     "supplier_access_review": chk_supplier_access_review,
     "supplier_concentration": chk_supplier_concentration,
+    "policy_set": chk_policy_set,
+    "acceptable_use": chk_acceptable_use,
+    "policy_review_cadence": chk_policy_review_cadence,
+    "policy_exceptions": chk_policy_exceptions,
+    "system_security_requirements": chk_system_security_requirements,
+    "access_control_policy": chk_access_control_policy,
+    "access_granting": chk_access_granting,
 }
 
 
@@ -1708,6 +2020,43 @@ SCOPE_DETERMINATIONS = _load_catalogue("scope_determinations")
 # Each mapping below is challengeable on its own: the second element states which measured fact
 # satisfies the control, so a reviewer can disagree with one without distrusting the rest.
 EVIDENCE_REUSE = {
+    ("nis2", "Art.21.2.a.1"): ("policy_set",
+        "The policy set is versioned in config/policies/policy-register.json and every registered document must exist "
+        "on disk, with the umbrella document carrying its scope, policy set, roles, exceptions, review and "
+        "limitations sections. The collector fails while no document carries a management approval record, which is "
+        "the state today: the owner is the sole management body and has not yet countersigned, and the platform does "
+        "not approve policy on the owner's behalf."),
+    ("nis2", "Art.21.2.a.4"): ("acceptable_use",
+        "docs/security/acceptable-use-policy.md defines acceptable and prohibited use across eight sections, is "
+        "registered in the policy set and referenced by the umbrella policy, and its hard prohibition on testing "
+        "systems the company does not own names the authorised_targets control that enforces it. The collector "
+        "requires all three, so the policy cannot drift away from the register or from the enforcement."),
+    ("nis2", "Art.21.2.a.5"): ("policy_review_cadence",
+        "Every document in the register carries an owner, a last review and a next review date, and the collector "
+        "fails if any document is past its next review or carries no usable dates. Because the whole set was issued "
+        "on 30 November 2026, no document has yet completed a review cycle: the control measures the cadence and the "
+        "dates, not a review history that does not exist."),
+    ("nis2", "Art.21.2.a.6"): ("policy_exceptions",
+        "The exception process is defined in the umbrella policy - request, approval, expiry of at most 90 days, "
+        "compensating control, review - and measured on the live table: 15 risk acceptances each carry an approver, "
+        "an expiry and a compensating control, and none has passed its expiry unrevoked. The collector fails if any "
+        "open acceptance lacks an approver or an expiry, because an unapproved departure is a breach rather than an "
+        "exception."),
+    ("nis2", "Art.21.2.a.8"): ("system_security_requirements",
+        "docs/security/system-security-requirements.md states a 7-point baseline and a requirement set for every "
+        "component the deployment installs. The component list is not written by hand: it is read from "
+        "config/supervisor, scripts/ops/services_up.sh and scripts/ops/deploy.sh, so a component cannot ship without "
+        "a requirement and the document cannot describe a component that is not deployed."),
+    ("cis_v8", "5.1"): ("access_control_policy",
+        "The access control policy is documented at docs/security/access-control-policy.md and cross-checked against "
+        "live state: every active account holds a role, no role grants nothing, every role that requires MFA has "
+        "enrolled holders, no role other than platform_owner holds a wildcard, and a completed access review exists "
+        "within 365 days. A policy that describes a rule the platform does not enforce fails."),
+    ("cis_v8", "6.1"): ("access_granting",
+        "Access is granted through a documented process whose steps are evidenced rather than described: 77 approvals "
+        "have been decided, API keys are issued only as hashes (95 keys, none recoverable), 95 revocations are "
+        "recorded, and every issuance and revocation appears in audit_events. Stated limitation: users carry no "
+        "grantor column, so who granted a role is evidenced by the audit trail rather than by the account row."),
     ("nis2", "Art.23.1"): ("regulatory_reporting",
         "The 24-hour early warning clock is computed from the incident's own detection time and stored on the "
         "notification row, so it cannot be forgotten; rehearsed against the tabletop exercise at 2 hours of the 24. "

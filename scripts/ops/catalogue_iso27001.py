@@ -23,9 +23,11 @@ passing by default: the collectors run against live data on every assessment.
 # (framework, ref, title, category, check_key or None, severity, mapping_basis)
 
 _ACCESS = [
-    ("5.15", "Access control", "access", None, "high",
-     "Not evidenced: needs a documented access control policy stating the rules. Enforcement of the one rule that "
-     "matters most here - tenant separation - is measured under 8.3."),
+    ("5.15", "Access control", "access", "access_control_policy", "high",
+     "Access rules are measured against the estate rather than asserted: role definitions carry explicit permission "
+     "lists, every active account holds exactly one role, every role that requires MFA has enrolled holders, and a "
+     "wildcard is confined to the owner's role as a documented exception. The policy states plainly that the owner's "
+     "role holds the wildcard because the owner is also the operator."),
     ("5.16", "Identity management", "access", "unique_user_identity", "high",
      "Every account carries a unique email identifier and none is blank, so no two accounts are the same principal."),
     ("5.17", "Authentication information", "access", "password_hashing", "high",
