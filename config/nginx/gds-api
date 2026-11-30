@@ -1,0 +1,49 @@
+server {
+    server_name api.globaldigitalsecurity.io;
+    # RFC 9116 disclosure contact. This block is the FIRST api:443 server nginx matches, so without it here the
+    # request is proxied to FastAPI and answers {"detail":"Not Found"}.
+    location = /.well-known/security.txt {
+        default_type text/plain;
+        return 200 "Contact: mailto:president@globaldigitalstreams.com\nExpires: 2027-11-30T00:00:00.000Z\nPreferred-Languages: en\nCanonical: https://api.globaldigitalsecurity.io/.well-known/security.txt\nPolicy: https://api.globaldigitalsecurity.io/vulnerability-disclosure\n";
+    }
+
+    client_max_body_size 25m;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+    server_tokens off;
+
+    location /auth/ {
+        limit_req zone=gds_auth burst=5 nodelay;
+        proxy_pass http://127.0.0.1:8000;
+        include /etc/nginx/proxy_params_gds;
+    }
+    location / {
+        limit_req zone=gds_api burst=40 nodelay;
+        proxy_pass http://127.0.0.1:8000;
+        include /etc/nginx/proxy_params_gds;
+    }
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/api.globaldigitalsecurity.io/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/api.globaldigitalsecurity.io/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+
+}
+server {
+    if ($host = api.globaldigitalsecurity.io) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    listen 80;
+    server_name api.globaldigitalsecurity.io;
+    return 404; # managed by Certbot
+
+
+}

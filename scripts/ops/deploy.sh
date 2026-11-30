@@ -89,19 +89,36 @@ if [ -d config/supervisor ]; then
   fi
 fi
 
-if [ -f config/nginx/gds-os ]; then
-  if ! cmp -s config/nginx/gds-os /etc/nginx/sites-available/gds-os; then
-    echo "  installing nginx site config..."
-    cp /etc/nginx/sites-available/gds-os "/etc/nginx/sites-available/gds-os.bak.$(date +%s)"
-    install -m 644 config/nginx/gds-os /etc/nginx/sites-available/gds-os
-    # A site written to sites-available but never linked is never served.
-    [ -L /etc/nginx/sites-enabled/gds-os ] || ln -sf /etc/nginx/sites-available/gds-os /etc/nginx/sites-enabled/gds-os
+# Install every nginx site file the repository carries. This used to name gds-os alone, and gds-api - the file that
+# actually serves api.globaldigitalsecurity.io, because nginx serves the FIRST matching server block and gds-api loads
+# before gds-os - existed only on disk. A config that is not versioned cannot be reviewed, diffed or rebuilt.
+if [ -d config/nginx ]; then
+  nginx_changed=0
+  for f in config/nginx/*; do
+    [ -f "$f" ] || continue
+    name="$(basename "$f")"
+    target="/etc/nginx/sites-available/$name"
+    if ! cmp -s "$f" "$target"; then
+      echo "  installing nginx site config $name"
+      [ -f "$target" ] && cp "$target" "$target.bak.$(date +%s)"
+      install -m 644 "$f" "$target"
+      nginx_changed=1
+    fi
+    [ -L "/etc/nginx/sites-enabled/$name" ] || ln -sf "$target" "/etc/nginx/sites-enabled/$name"
+  done
+  if [ "$nginx_changed" = "1" ]; then
     if nginx -t >/dev/null 2>&1; then
       systemctl reload nginx && echo "    nginx reloaded"
     else
-      echo "    ERROR: nginx -t failed; restoring the previous config"
-      cp "$(ls -t /etc/nginx/sites-available/gds-os.bak.* | head -1)" /etc/nginx/sites-available/gds-os
-      nginx -t >/dev/null 2>&1 && systemctl reload nginx || true
+      echo "    ERROR: nginx -t failed; restoring the previous configs"
+      for f in config/nginx/*; do
+        name="$(basename "$f")"
+        [ -f "/etc/nginx/sites-available/$name.bak."* ] 2>/dev/null || continue
+        cp "$(ls -t /etc/nginx/sites-available/$name.bak.* 2>/dev/null | head -1)" "/etc/nginx/sites-available/$name"
+      done
+      nginx -t >/dev/null 2>&1 && systemctl reload nginx
+      echo "    reverted"
+      exit 1
     fi
   fi
 fi

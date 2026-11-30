@@ -550,3 +550,17 @@ def test_deadlines_need_a_policy_and_are_measured_against_it():
     assert mod.chk_remediation_deadlines("24|72|168|100|2|0")["verdict"] == "fail"
     assert mod.chk_remediation_deadlines("24|72|168|100|0|3")["verdict"] == "fail"
     assert mod.chk_remediation_deadlines("24|72|168|100|0|0")["verdict"] == "pass"
+
+
+def test_every_nginx_site_file_is_versioned_and_installed():
+    """gds-api served api.globaldigitalsecurity.io while existing only on disk, because nginx serves the first
+    matching server block and gds-api loads before gds-os. An unversioned config cannot be reviewed or rebuilt."""
+    from pathlib import Path as _P
+    repo = _P(__file__).resolve().parents[1]
+    files = sorted(f.name for f in (repo / "config/nginx").glob("*") if f.is_file())
+    assert "gds-os" in files and "gds-api" in files, f"nginx site files not versioned: {files}"
+    deploy = (repo / "scripts/ops/deploy.sh").read_text()
+    assert "for f in config/nginx/*" in deploy, "deploy does not install every nginx site file"
+    assert "sites-available/gds-os" not in deploy or "for f in config/nginx/*" in deploy
+    api = (repo / "config/nginx/gds-api").read_text()
+    assert "security.txt" in api, "the first api:443 server block still lacks the disclosure location"
