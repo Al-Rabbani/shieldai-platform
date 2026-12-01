@@ -279,7 +279,11 @@ async def container_images(
 # output and are deliberately not gated here - gating them would freeze a working flow to satisfy
 # a rule that was never about them.
 _PROOF_REQUIRED_STATUSES = frozenset({"validated", "remediated", "closed"})
-_PENTEST_SOURCES = frozenset({"owasp_pentest", "api_pentest", "pentest", "pentest_scan"})
+# DECIDED BY PREDICATE, NOT BY LIST. The hand-written set that used to live here named four sources
+# and missed every one the offensive toolset writes (nmap_pentest, nikto_pentest, semgrep_pentest,
+# trivy_pentest, sqlmap_pentest), so the gate exempted exactly the findings it exists to gate. See
+# gds_api.pentest.source_kinds for the measurement.
+from gds_api.pentest.source_kinds import is_pentest_source  # noqa: E402
 
 _TERMINAL_STATUSES = {"closed", "remediated", "rejected"}
 
@@ -329,7 +333,7 @@ async def set_finding_status(
         source = (await db.execute(text(
             "SELECT source FROM findings WHERE id = CAST(:id AS uuid) AND tenant_id = :tenant_id"),
             {"id": finding_id, "tenant_id": current_user.tenant_id})).scalar() or ""
-        if source in _PENTEST_SOURCES:
+        if is_pentest_source(source):
             # The proof gate: stored request/response, re-hashed from the blob, or no transition.
             from gds_api.pentest.evidence_capture import (
                 MissingEvidenceProof,
