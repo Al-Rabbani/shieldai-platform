@@ -193,10 +193,16 @@ async def list_container_findings(
 ) -> dict:
     """Container CVE findings that exist, with the count of everything matching, not just this page."""
     base = _params(current_user.tenant_id, severity, status_filter, image, cve, search)
+    # _COUNT_SQL is a module-level constant with no interpolation, and every value is a bound
+    # parameter in `base`, so this statement cannot carry attacker input. The rule fires on any
+    # text() call; this codebase binds parameters rather than formatting SQL. The nosemgrep line
+    # must sit directly above the statement or semgrep does not associate it.
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     total = (await db.execute(text(_COUNT_SQL), base)).scalar_one()
-    rows = await db.execute(
-        text(_LIST_SQL), {**base, "limit": limit, "offset": offset}
-    )
+    # _LIST_SQL is likewise a module-level constant and every value, including limit and offset,
+    # is a bound parameter.
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
+    rows = await db.execute(text(_LIST_SQL), {**base, "limit": limit, "offset": offset})
     findings = [_row_to_out(row) for row in rows]
     return {
         "count": total,
