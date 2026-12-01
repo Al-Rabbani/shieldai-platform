@@ -54,14 +54,19 @@ BLOCKED_V6 = [
 ]
 
 
-def load_allowlist() -> set[tuple[str, int]]:
+def load_allowlist() -> set[tuple[str, int | None]]:
     """Parse GDS_EGRESS_ALLOW into (host, port) pairs.
 
-    A bare host means 443 and 80. A wildcard or a CIDR is refused rather than interpreted: an
+    A bare host means 443 and 80. A bare '*' or a CIDR is refused rather than interpreted: an
     allowlist that says '*' is not an allowlist, and a CIDR invites reaching a whole provider.
+
+    `host:*` IS allowed, and only for a port scan: nmap must reach every port on ONE authorised host,
+    and naming 65535 ports individually would be theatre. The host remains the control - the wildcard
+    widens the ports on that host and never the set of hosts. Blocked ranges still apply to every
+    connection, so `host:*` cannot reach loopback or link-local.
     """
     raw = os.environ.get("GDS_EGRESS_ALLOW", "").strip()
-    allowed: set[tuple[str, int]] = set()
+    allowed: set[tuple[str, int | None]] = set()
     for item in (part.strip() for part in raw.split(",")):
         if not item:
             continue
@@ -69,6 +74,9 @@ def load_allowlist() -> set[tuple[str, int]]:
             raise SystemExit(f"refusing to start: {item!r} is not a host allowlist entry")
         if item.count(":") == 1 and not item.startswith("["):
             host, _, port = item.partition(":")
+            if port.strip() == "*":
+                allowed.add((host.lower(), None))
+                continue
             if not port.isdigit():
                 raise SystemExit(f"refusing to start: bad port in {item!r}")
             allowed.add((host.lower(), int(port)))
@@ -117,6 +125,30 @@ def _log(entry: dict) -> None:
     sys.stdout.flush()
 
 
+def relay_pair(client: socket.socket, upstream: socket.socket) -> None:
+    """Relay both directions until each side closes. Shared by the HTTP and SOCKS paths."""
+    client.settimeout(120)
+    upstream.settimeout(120)
+
+    def pump(src: socket.socket, dst: socket.socket) -> None:
+        try:
+            while True:
+                chunk = src.recv(65536)
+                if not chunk:
+                    break
+                dst.sendall(chunk)
+        except OSError:
+            pass
+        finally:
+            try:
+                dst.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+
+    threading.Thread(target=pump, args=(client, upstream), daemon=True).start()
+    pump(upstream, client)
+
+
 class Handler(socketserver.StreamRequestHandler):
     timeout = 30
 
@@ -129,9 +161,17 @@ class Handler(socketserver.StreamRequestHandler):
             data += chunk
         return data
 
+    def _permitted(self, host: str, port: int) -> bool:
+        """True when this host:port is on the task's allowlist.
+
+        A (host, None) entry means "this host on every port", which is what a port scan legitimately
+        needs; everything else must match host AND port.
+        """
+        return any(h == host and (p is None or p == port) for h, p in self.server.allowed)
+
     def _decide(self, host: str, port: int, method: str) -> tuple[str, str | None]:
         allowed = self.server.allowed  # type: ignore[attr-defined]
-        if (host.lower(), port) not in allowed:
+        if not self._permitted(host.lower(), port):
             return "", f"{host}:{port} is not in this task's egress allowlist"
         return resolve_pinned(host, port)
 
@@ -338,9 +378,125 @@ class DNSHandler(socketserver.BaseRequestHandler):
         sock.sendto(build_dns_response(query_id, question, answers, 0), self.client_address)
 
 
+class SocksServer(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 class DNSServer(socketserver.ThreadingUDPServer):
     daemon_threads = True
     allow_reuse_address = True
+
+
+# --- SOCKS -------------------------------------------------------------------------------------
+#
+# An HTTP proxy can only carry HTTP. nmap opens a TCP connection per port and speaks SOCKS4; sqlmap
+# speaks SOCKS5. Without this listener those tools have no route at all and simply never connect -
+# the same silent nothing that an unproxied nuclei produced.
+#
+# The decision is IDENTICAL to the HTTP path: the same allowlist, the same blocked ranges, the same
+# resolve-once-then-connect pinning, and the same JSON decision log.
+
+SOCKS_PORT = int(os.environ.get("GDS_EGRESS_SOCKS_PORT", "1080"))
+
+
+def _socks_reply(sock, version: int, granted: bool, bind_ip: str = "0.0.0.0") -> None:
+    if version == 5:
+        if granted:
+            sock.sendall(b"\x05\x00\x00\x01" + socket.inet_aton("0.0.0.0") + (0).to_bytes(2, "big"))
+        else:
+            sock.sendall(b"\x05\x05\x00\x01" + socket.inet_aton("0.0.0.0") + (0).to_bytes(2, "big"))
+    else:
+        code = 0x5A if granted else 0x5B
+        sock.sendall(b"\x00" + bytes([code]) + (0).to_bytes(2, "big") + socket.inet_aton(bind_ip))
+
+
+def _read_exact(sock, count: int) -> bytes:
+    buffer = b""
+    while len(buffer) < count:
+        chunk = sock.recv(count - len(buffer))
+        if not chunk:
+            raise ConnectionError("client closed")
+        buffer += chunk
+    return buffer
+
+
+class SocksHandler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        sock = self.request
+        try:
+            version = _read_exact(sock, 1)[0]
+            if version == 5:
+                host, port = self._socks5(sock)
+            elif version == 4:
+                host, port = self._socks4(sock)
+            else:
+                return
+        except (ConnectionError, OSError, IndexError):
+            return
+        if not host:
+            return
+
+        address, reason = self._decide(host, port)
+        if reason:
+            _log({"decision": "deny", "host": host, "port": port, "method": f"SOCKS{version}",
+                  "reason": reason})
+            _socks_reply(sock, version, False)
+            return
+        try:
+            upstream = socket.create_connection((address, port), timeout=CONNECT_TIMEOUT)
+        except OSError as exc:
+            _log({"decision": "deny", "host": host, "port": port, "method": f"SOCKS{version}",
+                  "reason": f"connect to {address}:{port} failed: {exc}"})
+            _socks_reply(sock, version, False)
+            return
+        _log({"decision": "allow", "host": host, "port": port, "method": f"SOCKS{version}",
+              "pinned_ip": address})
+        _socks_reply(sock, version, True)
+        relay_pair(sock, upstream)
+
+    def _socks5(self, sock) -> tuple[str, int]:
+        methods = _read_exact(sock, _read_exact(sock, 1)[0])
+        if 0x00 not in methods:
+            sock.sendall(b"\x05\xff")
+            return "", 0
+        sock.sendall(b"\x05\x00")
+        header = _read_exact(sock, 4)
+        if header[1] != 0x01:  # CONNECT only
+            return "", 0
+        atyp = header[3]
+        if atyp == 0x01:
+            host = socket.inet_ntoa(_read_exact(sock, 4))
+        elif atyp == 0x03:
+            host = _read_exact(sock, _read_exact(sock, 1)[0]).decode("latin-1")
+        elif atyp == 0x04:
+            host = socket.inet_ntop(socket.AF_INET6, _read_exact(sock, 16))
+        else:
+            return "", 0
+        port = int.from_bytes(_read_exact(sock, 2), "big")
+        return host, port
+
+    def _socks4(self, sock) -> tuple[str, int]:
+        header = _read_exact(sock, 7)
+        if header[0] != 0x01:  # CONNECT only
+            return "", 0
+        port = int.from_bytes(header[1:3], "big")
+        ip = socket.inet_ntoa(header[3:7])
+        while _read_exact(sock, 1) != b"\x00":  # userid
+            pass
+        if ip.startswith("0.0.0."):
+            # SOCKS4a: the hostname follows the userid.
+            name = b""
+            while True:
+                byte = _read_exact(sock, 1)
+                if byte == b"\x00":
+                    break
+                name += byte
+            ip = name.decode("latin-1")
+        return ip, port
+
+    def _decide(self, host: str, port: int) -> tuple[str, str | None]:
+        return self.server.decide(host, port)  # type: ignore[attr-defined]
 
 
 class Proxy(socketserver.ThreadingTCPServer):
@@ -352,6 +508,12 @@ def main() -> int:
     allowed = load_allowlist()
     server = Proxy(("0.0.0.0", LISTEN_PORT), Handler)
     server.allowed = allowed  # type: ignore[attr-defined]
+    socks = SocksServer(("0.0.0.0", SOCKS_PORT), SocksHandler)
+    socks.allowed = allowed  # type: ignore[attr-defined]
+    socks.decide = lambda host, port: server._decide(host, port, 'SOCKS')  # type: ignore[attr-defined]
+    threading.Thread(target=socks.serve_forever, daemon=True).start()
+    _log({"event": "socks-start", "port": SOCKS_PORT})
+
     try:
         dns = DNSServer(("0.0.0.0", DNS_PORT), DNSHandler)
         dns.allowed = allowed  # type: ignore[attr-defined]
