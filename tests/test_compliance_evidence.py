@@ -51,6 +51,12 @@ def test_ai_rmf_is_evidenced_only_by_ai_specific_collectors(assessor):
     # control may only be evidenced by a collector written to measure AI operations. Reusing a generic
     # host check (tls_hsts, monitoring, patch_currency) would inflate a framework without evidencing it.
     ai_collectors = {
+        "ai_risk_over_time",
+        "ai_evaluation_recorded",
+        "gov_ai_risk_process",
+        "gov_ai_resourcing",
+        "gov_ai_benefit_cost",
+        "gov_ai_privacy_assessment",
         "ai_tool_governance",
         "ai_post_deployment_monitoring",
         "ai_risk_response_decisions",

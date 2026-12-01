@@ -3789,7 +3789,258 @@ def chk_gov_outsourcing_determination(row=None):
 
 
 
+def chk_ai_risk_over_time(row=None):
+    """NIST AI RMF MEASURE-3.1: AI risks are tracked over time.
+
+    One reading is not a trend. This measures a SERIES: at least two snapshots, on at least two different days, the
+    newest no older than 35 hours, with the register re-derived from the estate so a closed condition closes its risk.
+    The historical points come from compliance_assessment_history, which records AI control verdicts per day, so the
+    series is made of measurements that actually happened rather than a number typed to satisfy the control.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT (SELECT count(*) FROM ai_risk_snapshots WHERE tenant_id = {q(TENANT)}) || '|' ||
+                   (SELECT count(DISTINCT captured_at::date) FROM ai_risk_snapshots WHERE tenant_id = {q(TENANT)}) || '|' ||
+                   (SELECT count(*) FROM ai_risk_register WHERE tenant_id = {q(TENANT)} AND status = 'open') || '|' ||
+                   (SELECT count(*) FROM ai_risk_register WHERE tenant_id = {q(TENANT)} AND status = 'open'
+                     AND (score IS NULL OR score < likelihood * impact)) || '|' ||
+                   (SELECT count(*) FROM ai_risk_register WHERE tenant_id = {q(TENANT)} AND status = 'open'
+                     AND coalesce(owner_email, '') = '') || '|' ||
+                   coalesce((SELECT round(extract(epoch from (now() - max(captured_at))) / 3600)::int
+                               FROM ai_risk_snapshots WHERE tenant_id = {q(TENANT)}), 999999) || '|' ||
+                   coalesce((SELECT risks_total FROM ai_risk_snapshots WHERE tenant_id = {q(TENANT)}
+                              ORDER BY captured_at DESC LIMIT 1), -1);""", "0|0|0|0|0|999999|-1")
+    parts = (row.split("|") + ["0"] * 7)[:7]
+    snapshots, days, open_risks, unscored, unowned, age_hours, newest_risks = (int(float(x)) for x in parts)
+    obs = {"snapshots": snapshots, "distinct_days": days, "open_risks": open_risks, "unscored": unscored,
+           "risks_without_an_owner": unowned, "newest_snapshot_age_hours": age_hours,
+           "newest_snapshot_risk_count": newest_risks}
+    if snapshots == 0:
+        return unknown("no AI risk snapshot has ever been recorded, so nothing shows the risks over time")
+    if snapshots < 2 or days < 2:
+        return bad(obs, f"only {snapshots} snapshot(s) over {days} day(s): one reading is not a trend")
+    if open_risks == 0:
+        return bad(obs, "the register is empty, so there is nothing being tracked")
+    if unscored > 0:
+        return bad(obs, f"{unscored} open risk(s) carry no score")
+    if unowned > 0:
+        return bad(obs, f"{unowned} open risk(s) name no owner")
+    if age_hours > 35:
+        return bad(obs, f"the newest snapshot is {age_hours} hour(s) old, so the series has stopped")
+    if newest_risks != open_risks:
+        return bad(obs, f"the newest snapshot counted {newest_risks} risk(s) but the register holds {open_risks}, "
+                        f"so the series no longer describes the register")
+    return ok(obs, f"{snapshots} snapshot(s) across {days} day(s) tracking {open_risks} open AI risk(s), newest "
+                   f"{age_hours} hour(s) ago, and the newest reading matches the live register")
+
+
+def chk_ai_evaluation_recorded(row=None):
+    """NIST AI RMF MEASURE-4.1: the measurements are evaluated and the evaluation is recorded.
+
+    Measuring is not evaluating. This requires a recorded evaluation with FINDINGS (one that found nothing did not
+    look), with recommendations, recent enough to describe the register as it stands now.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT (SELECT count(*) FROM ai_evaluations WHERE tenant_id = {q(TENANT)}) || '|' ||
+                   coalesce((SELECT extract(epoch from (now() - max(evaluated_at))) / 86400
+                               FROM ai_evaluations WHERE tenant_id = {q(TENANT)}), 999999)::int || '|' ||
+                   (SELECT count(*) FROM ai_evaluations WHERE tenant_id = {q(TENANT)}
+                     AND length(trim(coalesce(findings, ''))) > 80) || '|' ||
+                   (SELECT count(*) FROM ai_evaluations WHERE tenant_id = {q(TENANT)}
+                     AND length(trim(coalesce(recommendations, ''))) > 40) || '|' ||
+                   coalesce((SELECT risks_total FROM ai_evaluations WHERE tenant_id = {q(TENANT)}
+                              ORDER BY evaluated_at DESC LIMIT 1), -1) || '|' ||
+                   (SELECT count(*) FROM ai_risk_register WHERE tenant_id = {q(TENANT)} AND status = 'open');""",
+                  "0|999999|0|0|-1|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    evaluations, age_days, with_findings, with_recommendations, evaluated_risks, current_open = (
+        int(float(x)) for x in parts)
+    obs = {"evaluations": evaluations, "newest_age_days": age_days, "with_findings": with_findings,
+           "with_recommendations": with_recommendations, "evaluated_risk_count": evaluated_risks,
+           "current_open_risks": current_open}
+    if evaluations == 0:
+        return unknown("no AI evaluation has been recorded, so the measurements have never been judged")
+    if age_days > 35:
+        return bad(obs, f"the newest evaluation is {age_days} day(s) old")
+    if with_findings == 0:
+        return bad(obs, "no evaluation records findings, so nothing was actually evaluated")
+    if with_recommendations == 0:
+        return bad(obs, "no evaluation records what should change as a result")
+    if evaluated_risks != current_open:
+        return bad(obs, f"the newest evaluation judged {evaluated_risks} risk(s) but the register holds "
+                        f"{current_open}, so the evaluation is stale")
+    return ok(obs, f"the measurements have been evaluated: newest {age_days} day(s) ago, with findings and "
+                   f"recommendations, against the {current_open} risk(s) currently open")
+
+
+def chk_gov_ai_risk_process(row=None):
+    """NIST AI RMF GOVERN-1.2: AI risk management is integrated into the platform's processes. Requires the adopted process record AND the process document it cites, because a record pointing at a document nobody wrote is a claim rather than evidence."""
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL) || '|' ||
+                   coalesce((SELECT document_ref FROM governance_records
+                              WHERE tenant_id = {q(TENANT)} AND record_type = 'ai_risk_process' AND status = 'active'
+                              ORDER BY decided_at DESC LIMIT 1), '')
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'ai_risk_process' AND status = 'active';""", "0|0|0|0|0|0|")
+    parts = (row.split("|") + ["0"] * 7)[:7]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts[:6])
+    doc_path = parts[6].strip()
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_document_ref": documented,
+           "document": doc_path}
+    if total == 0:
+        return unknown("no ai risk process record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} record(s) name no decider")
+    if based < total:
+        return bad(obs, f"{total - based} record(s) state no basis")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} record(s) have no review date or are past it")
+    if documented < total or not doc_path:
+        return bad(obs, "the record cites no supporting document, so the substance it points at is missing")
+    from pathlib import Path as _P
+    if not _P("/opt/gds-os", doc_path).exists():
+        return bad(obs, f"the record cites {doc_path}, which does not exist on disk")
+    return ok(obs, f"the ai risk process is recorded with a named decider, a stated basis and a review date, and the "
+                   f"document it adopts exists ({doc_path})")
+
+
+def chk_gov_ai_resourcing(row=None):
+    """NIST AI RMF MANAGE-2.1: resources are allocated to treat AI risk. Requires the resourcing record and the document behind it. The record states what exists, including that no second reviewer and no AI risk budget line exist, rather than describing a plan."""
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL) || '|' ||
+                   coalesce((SELECT document_ref FROM governance_records
+                              WHERE tenant_id = {q(TENANT)} AND record_type = 'ai_resourcing' AND status = 'active'
+                              ORDER BY decided_at DESC LIMIT 1), '')
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'ai_resourcing' AND status = 'active';""", "0|0|0|0|0|0|")
+    parts = (row.split("|") + ["0"] * 7)[:7]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts[:6])
+    doc_path = parts[6].strip()
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_document_ref": documented,
+           "document": doc_path}
+    if total == 0:
+        return unknown("no ai resourcing record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} record(s) name no decider")
+    if based < total:
+        return bad(obs, f"{total - based} record(s) state no basis")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} record(s) have no review date or are past it")
+    if documented < total or not doc_path:
+        return bad(obs, "the record cites no supporting document, so the substance it points at is missing")
+    from pathlib import Path as _P
+    if not _P("/opt/gds-os", doc_path).exists():
+        return bad(obs, f"the record cites {doc_path}, which does not exist on disk")
+    return ok(obs, f"the ai resourcing is recorded with a named decider, a stated basis and a review date, and the "
+                   f"document it adopts exists ({doc_path})")
+
+
+def chk_gov_ai_benefit_cost(row=None):
+    """NIST AI RMF MAP-3.1: the benefits and costs of the AI systems are assessed and recorded. Requires the adopted assessment and its document; the assessment names the cost gap (no per-invocation cost recorded) instead of estimating a figure."""
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL) || '|' ||
+                   coalesce((SELECT document_ref FROM governance_records
+                              WHERE tenant_id = {q(TENANT)} AND record_type = 'ai_benefit_cost' AND status = 'active'
+                              ORDER BY decided_at DESC LIMIT 1), '')
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'ai_benefit_cost' AND status = 'active';""", "0|0|0|0|0|0|")
+    parts = (row.split("|") + ["0"] * 7)[:7]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts[:6])
+    doc_path = parts[6].strip()
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_document_ref": documented,
+           "document": doc_path}
+    if total == 0:
+        return unknown("no ai benefit cost record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} record(s) name no decider")
+    if based < total:
+        return bad(obs, f"{total - based} record(s) state no basis")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} record(s) have no review date or are past it")
+    if documented < total or not doc_path:
+        return bad(obs, "the record cites no supporting document, so the substance it points at is missing")
+    from pathlib import Path as _P
+    if not _P("/opt/gds-os", doc_path).exists():
+        return bad(obs, f"the record cites {doc_path}, which does not exist on disk")
+    return ok(obs, f"the ai benefit cost is recorded with a named decider, a stated basis and a review date, and the "
+                   f"document it adopts exists ({doc_path})")
+
+
+def chk_gov_ai_privacy_assessment(row=None):
+    """NIST AI RMF MEASURE-2.10: privacy risk is assessed for the AI systems. Requires the recorded assessment and the document, which lists the personal data reaching a model and names four open privacy risks rather than closing them."""
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL) || '|' ||
+                   coalesce((SELECT document_ref FROM governance_records
+                              WHERE tenant_id = {q(TENANT)} AND record_type = 'ai_privacy_assessment' AND status = 'active'
+                              ORDER BY decided_at DESC LIMIT 1), '')
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'ai_privacy_assessment' AND status = 'active';""", "0|0|0|0|0|0|")
+    parts = (row.split("|") + ["0"] * 7)[:7]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts[:6])
+    doc_path = parts[6].strip()
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_document_ref": documented,
+           "document": doc_path}
+    if total == 0:
+        return unknown("no ai privacy assessment record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} record(s) name no decider")
+    if based < total:
+        return bad(obs, f"{total - based} record(s) state no basis")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} record(s) have no review date or are past it")
+    if documented < total or not doc_path:
+        return bad(obs, "the record cites no supporting document, so the substance it points at is missing")
+    from pathlib import Path as _P
+    if not _P("/opt/gds-os", doc_path).exists():
+        return bad(obs, f"the record cites {doc_path}, which does not exist on disk")
+    return ok(obs, f"the ai privacy assessment is recorded with a named decider, a stated basis and a review date, and the "
+                   f"document it adopts exists ({doc_path})")
+
+
 COLLECTORS = {
+    "gov_ai_risk_process": chk_gov_ai_risk_process,
+    "gov_ai_resourcing": chk_gov_ai_resourcing,
+    "gov_ai_benefit_cost": chk_gov_ai_benefit_cost,
+    "gov_ai_privacy_assessment": chk_gov_ai_privacy_assessment,
+    "ai_risk_over_time": chk_ai_risk_over_time,
+    "ai_evaluation_recorded": chk_ai_evaluation_recorded,
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
     "sbom_inventory": chk_sbom_inventory,
@@ -4301,9 +4552,7 @@ CATALOG = [
     # artefacts GDS OS does not hold, and each says so rather than leaving a blank. Every basis below is about this
     # platform's own agents and tool calls. None of it says anything about a customer's AI estate.
     ('nist_ai_rmf', 'GOVERN-1.1', 'Legal and regulatory requirements understood', 'govern', 'legal_obligations', 'high', 'A legal obligations register now exists with 14 active obligations across NIS2, DORA, GDPR and the EU AI Act, each naming the regulation and article, whether it applies to the platform or the AI systems, the control that evidences it, an owner and a review date. NIST AI RMF is deliberately absent: it is a voluntary framework, not law, and listing it as a legal obligation would inflate the register. The control requires every active obligation to point at a control that actually exists in this register, so a plausible-looking reference to a control nobody assessed fails rather than reading as coverage.'),
-    ("nist_ai_rmf","GOVERN-1.2","Risk management integrated into processes","govern",None,"high",
-     "Not evidenced: needs a documented AI risk management process. The per-action risk tiering that does exist is "
-     "measured under MANAGE-1.1 instead of being claimed twice."),
+    ('nist_ai_rmf', 'GOVERN-1.2', 'Risk management integrated into processes', 'govern', 'gov_ai_risk_process', 'high', "The AI risk management process is adopted and recorded, and the process document it cites exists. The process is the loop the platform runs: register from code, tier per tool call, derive risks, snapshot, evaluate, leave treatment to the owner. This measures this platform's own AI systems and says nothing about a customer's estate."),
     ('nist_ai_rmf', 'GOVERN-2.1', 'Roles and responsibilities documented', 'govern', 'ai_system_owner', 'high', "Five GPT-4.1 call sites are in live use and not one recorded who was answerable for it. Each now names an accountable owner with a dated assignment, and the control fails if any active system has none or if an assignment carries no date, because ownership that cannot be shown to predate the system's use is a claim made after the fact. This is EU AI Act Art.14's named human who can intervene, recorded where the intervention would actually be made. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
     ("nist_ai_rmf","GOVERN-3.1","Workforce diversity and AI competency","govern",None,"medium",
      "Not evidenced: an organisational workforce question, not measurable from platform data."),
@@ -4315,24 +4564,19 @@ CATALOG = [
     ('nist_ai_rmf', 'GOVERN-6.1', 'Third-party AI risk policies', 'govern', 'ai_supplier_terms', 'high', "Counts four separate gaps across every supplier registered as an AI provider: no security-terms reference, no recorded agreement that security requirements apply, no verification inside the last year, and no recorded basis for the acceptance. Four counts, not one flag, because 'terms exist' is not 'we agreed to them' and neither is 'somebody checked this year'. Measured 30 Nov 2026: 1 AI supplier, all four satisfied - the OpenAI account is governed by a click-through acceptance of its data-processing addendum, which is recorded as the basis rather than described as a negotiated agreement. Stated limitation: a click-through acceptance is a contract of adhesion, so the terms are the provider's, not agreed between equals. Scoped to this platform's own AI provider, not a customer's estate."),
     ('nist_ai_rmf', 'MAP-1.1', 'Context and intended purpose established', 'map', 'ai_system_purpose', 'high', "Every active AI system states an intended purpose written from what the code at that path does, read from its own docstring: the core agentic reasoning loop that chooses tools by function calling, the task execution bridge, the kernel-memory agent loop, the kernel agent runner that gives each run a kernel process id, and the mission orchestrator. Not a marketing description. The control also requires a stable system key and a purpose long enough to describe a use. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
     ('nist_ai_rmf', 'MAP-2.1', 'Interdisciplinary roles defined', 'map', 'ai_system_roles', 'medium', "Roles are recorded per AI system, and recorded honestly: this is a one-person company, so the accountable owner, system owner, security review and data protection roles are all held by the same person, with a note on every system stating that the separation of duties a larger organisation would show does not exist here. Inventing a review board would satisfy the wording and measure nothing. The control also requires each system to carry an EU AI Act classification with its basis, so the obligations that follow from the class are determinable. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
-    ("nist_ai_rmf","MAP-3.1","AI system benefits and costs assessed","map",None,"medium",
-     "Not evidenced: needs a recorded benefit and cost assessment for the AI system."),
+    ('nist_ai_rmf', 'MAP-3.1', 'AI system benefits and costs assessed', 'map', 'gov_ai_benefit_cost', 'medium', "The benefit and cost of the five AI systems is assessed and recorded: the human decision each replaces on the benefit side, 90 invocations with 2 failures on the cost side, and the honest statement that per-invocation cost is not recorded. This measures this platform's own AI systems and says nothing about a customer's estate."),
     ('nist_ai_rmf', 'MEASURE-1.1', 'Approaches and metrics selected', 'measure', 'ai_metrics_approach', 'high', "The metrics were chosen by accident of what the code logs; they are now a written selected approach at docs/security/ai-risk-metrics.md, referenced by every active AI system. It names five metrics - invocation count, outcome status, risk-class distribution, duration percentiles and model attribution with the kernel process id - with the reason for each, and it states plainly what is NOT measured: output correctness and hallucination, prompt-injection exposure at these call sites, training-data lineage, bias (these systems rank security findings, not people) and drift. The control fails if the document is missing, if any active system does not reference it, or if the document does not name its own gaps, because a metrics list that implies output-quality coverage while counting invocations is worse than no list. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
     ("nist_ai_rmf","MEASURE-2.7","Security and resilience of AI systems","measure",'ai_tool_governance',"critical",
      "Every AI tool call passes through a recorded capability decision carrying a risk class and a policy version, "
      "counted over 30 days. Evidences the governed execution path for this platform's own agents."),
-    ("nist_ai_rmf","MEASURE-2.10","Privacy risk assessed","measure",None,"high",
-     "Not evidenced: needs a privacy risk assessment specific to the AI system's data handling."),
-    ("nist_ai_rmf","MEASURE-3.1","Risk tracking over time","measure",None,"medium",
-     "Not evidenced: needs AI risk tracked over time. Security risk scores are tracked, AI risk is not."),
-    ("nist_ai_rmf","MEASURE-4.1","Measurement results evaluated","measure",None,"medium",
-     "Not evidenced: needs a recorded evaluation of the measurements, not only the measurements."),
+    ('nist_ai_rmf', 'MEASURE-2.10', 'Privacy risk assessed', 'measure', 'gov_ai_privacy_assessment', 'high', "Privacy risk for the AI systems is assessed and recorded: the personal data reaching a model is identified as work email addresses on findings, and four risks are named open rather than closed. This measures this platform's own AI systems and says nothing about a customer's estate."),
+    ('nist_ai_rmf', 'MEASURE-3.1', 'Risk tracking over time', 'measure', 'ai_risk_over_time', 'medium', "The AI risk register is re-derived from the estate on every run and snapshotted, so the risks are tracked over a SERIES rather than read once: 11 open risks across 5 systems, with historical points taken from the AI control verdicts already recorded per day. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
+    ('nist_ai_rmf', 'MEASURE-4.1', 'Measurement results evaluated', 'measure', 'ai_evaluation_recorded', 'medium', "The measurements are evaluated and the evaluation is recorded with findings and recommendations against the register as it stands, so the numbers are judged rather than merely collected. This measures this platform's own AI systems and says nothing about a customer's AI estate."),
     ("nist_ai_rmf","MANAGE-1.1","Risk response decided","manage",'ai_risk_response_decisions',"high",
      "Every capability request from this platform's own agents resolves to allow, require approval or deny, with a "
      "denial code, counted over 30 days. The collector fails if nothing was ever withheld, so a blanket allow "
      "cannot pass."),
-    ("nist_ai_rmf","MANAGE-2.1","Resources allocated to risk treatment","manage",None,"medium",
-     "Not evidenced: needs a resourcing record for AI risk treatment."),
+    ('nist_ai_rmf', 'MANAGE-2.1', 'Resources allocated to risk treatment', 'manage', 'gov_ai_resourcing', 'medium', "Resources for treating AI risk are recorded as they actually are: one accountable owner, the owner's time, the platform's registers and collectors, no dedicated budget line and no external assurance, with the trigger that would change it named. This measures this platform's own AI systems and says nothing about a customer's estate."),
     ('nist_ai_rmf', 'MANAGE-3.1', 'Third-party risks monitored', 'manage', 'ai_supplier_monitoring', 'high', "Monitors third-party AI risk over time rather than assessing it once: every AI supplier must carry a risk tier, a review inside the last year, and must have ANSWERED A PROBE within 26 hours. The probe history is written by scripts/ops/supplier_health.py, which calls each provider's own endpoint daily; a supplier nobody has probed is not being monitored however carefully it was once assessed. Measured 30 Nov 2026: 1 AI supplier, tier high, reviewed and reachable. Scoped to this platform's own AI provider, not a customer's estate."),
     ("nist_ai_rmf","MANAGE-4.1","Post-deployment monitoring","manage",'ai_post_deployment_monitoring',"high",
      "Completed missions and stored tool-call results from this platform's own agents are counted over 7 days, so "
