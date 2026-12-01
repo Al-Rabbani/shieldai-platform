@@ -27,10 +27,7 @@ _ID_AM = [
      "inventory", 'asset_inventory', "high",
      "The cloud inventory is measured for completeness and freshness: 145 assets across the discovered providers, "
      "and the collector fails when any asset has not been seen for 30 days, so a stale inventory cannot keep passing."),
-    ("ID.AM-03", "Representations of the organization's authorized network communication and internal and external "
-     "network data flows are maintained", "network", None, "medium",
-     "Not evidenced: no authorised network communication map or data-flow representation is maintained. The "
-     "inventory records which assets exist, not the flows between them."),
+    ('ID.AM-03', "Representations of the organization's authorized network communication and internal and external network data flows are maintained", 'network', 'network_flows', 'medium', "Measured against the authorised map in network_flows: scripts/ops/network_map.py reads the host's actual listening sockets and fails when one is not listed, so a map generated from whatever is running cannot pass; each inbound flow names the configuration that requires it, wildcard binds are classified by whether the firewall admits the port rather than assumed public, and egress destinations are inventoried from the runtime code that names them. Egress is inventoried but not enforced, because a URL literal is not proof of a call. The measurement must be under 26 hours old."),
     ("ID.AM-04", "Inventories of services provided by suppliers are maintained", "inventory",
      "supplier_inventory", "medium",
      "The supplier register (m097) records every provider, the service it supplies and the data classes it "
@@ -44,9 +41,7 @@ _ID_AM = [
      "data_inventory",
      "high",
      "Every table in the platform is inventoried with a classification and the rule that produced it, from a deterministic classifier documented in docs/security/data-classification-rules.md. A table that matches no rule is recorded as unclassified rather than assumed harmless, and the collector fails when any table is missing from the inventory or when the classes stop discriminating."),
-    ("ID.AM-08", "Systems, hardware, software, services, and data are managed throughout their life cycles",
-     "inventory", None, "medium",
-     "Not evidenced: no lifecycle records exist, including no end-of-life tracking."),
+    ('ID.AM-08', 'Systems, hardware, software, services, and data are managed throughout their life cycles', 'inventory', 'component_lifecycle', 'medium', "Measured from the component lifecycle register: scripts/ops/lifecycle_register.py detects each component's actual version on the host and sources its end-of-life date from endoflife.date, storing the URL and fetch time so every date is re-derivable; the register must be under 26 hours old, cover every component including those whose lifecycle cannot be sourced, and carry a migration plan with owner and target date for anything past end of life. Being past end of life with a plan still passes because this control asks whether lifecycle is tracked, and the verdict names what is running unsupported rather than implying the estate is fully supported."),
 ]
 
 _ID_RA = [

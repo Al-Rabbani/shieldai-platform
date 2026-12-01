@@ -4210,7 +4210,135 @@ def chk_image_signatures(row=None):
                    f"{age:.1f} hours ago. These are this platform's own signatures against a digest, not publisher "
                    f"signatures: Docker Hub offers none for images pulled by tag")
 
+
+def chk_component_lifecycle(row=None):
+    """CSF ID.AM-08: every component the platform runs has a lifecycle record, and end-of-life is tracked.
+
+    The register is only as good as its coverage, so this measures three things rather than "rows exist": that the
+    record is fresh (the versions it names are the ones running), that no component is past end of life without a
+    recorded migration plan carrying an owner and a target date, and that components whose lifecycle cannot be
+    sourced are COUNTED rather than omitted - a floating `latest` tag is not a version and has no end-of-life date,
+    so hiding those rows would make the inventory look complete while concealing the components nobody can date.
+
+    A component past end of life with a plan still passes, because this control asks whether lifecycle is recorded
+    and tracked, not whether the estate is fully supported. The detail says plainly what is running past end of life
+    so the register cannot be read as a clean bill of health.
+    """
+    if row is None:
+        out = psql(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE lifecycle_status = 'past_eol') || '|' ||
+                   count(*) FILTER (WHERE lifecycle_status = 'past_eol'
+                                      AND (migration_plan IS NULL OR owner IS NULL
+                                           OR migration_target_date IS NULL)) || '|' ||
+                   count(*) FILTER (WHERE lifecycle_status = 'approaching_eol') || '|' ||
+                   count(*) FILTER (WHERE lifecycle_status = 'unknown') || '|' ||
+                   coalesce(round(extract(epoch FROM (now() - max(fetched_at))) / 3600)::text, '999') || '|' ||
+                   coalesce(string_agg(component, ', ' ORDER BY component)
+                            FILTER (WHERE lifecycle_status = 'past_eol'), '')
+              FROM component_lifecycle WHERE tenant_id = {q(TENANT)};""")
+        row = str(out or "").strip()
+    parts = (row.split("|") + [""] * 7)[:7]
+    try:
+        components, past_eol, past_eol_no_plan, approaching, unknown_count = (int(float(x or 0)) for x in parts[:5])
+        age_hours = float(parts[5] or 999)
+    except Exception:
+        return bad({}, f"the lifecycle register could not be read from {row!r}")
+    past_names = parts[6].strip()
+    obs = {"components": components, "past_eol": past_eol, "past_eol_without_plan": past_eol_no_plan,
+           "approaching_eol": approaching, "unknown_lifecycle": unknown_count, "record_age_hours": age_hours,
+           "past_eol_components": past_names}
+    if components == 0:
+        return unknown("the lifecycle register is empty, so no component's support position is recorded")
+    if past_eol_no_plan:
+        return bad(obs, f"{past_eol_no_plan} component(s) are past end of life with no recorded migration plan, "
+                        f"owner and target date")
+    if age_hours > 26:
+        return bad(obs, f"the lifecycle register is {age_hours:.0f} hours old, so the versions it names may no longer "
+                        f"be the ones running")
+    detail = (f"{components} component(s) tracked against sourced end-of-life dates, register {age_hours:.1f} hours "
+              f"old")
+    if past_eol:
+        detail += (f". STILL PAST END OF LIFE: {past_names}, each with a recorded migration plan, owner and target "
+                   f"date - tracked is not fixed")
+    if approaching:
+        detail += f". {approaching} approaching end of life"
+    if unknown_count:
+        detail += (f". {unknown_count} carry no sourceable lifecycle because they are floating tags or unpublished "
+                   f"cycles, counted rather than omitted")
+    return ok(obs, detail)
+
+
+def chk_network_flows(row=None):
+    """CSF ID.AM-03: network communication is inventoried and authorised, and the map is enforced.
+
+    The authorised map is the network_flows table; the measurement is scripts/ops/network_map.py, which reads the
+    host's actual listening sockets and the egress destinations named in runtime code. A listener that is not in the
+    map is an unauthorised flow and fails - a map generated from whatever is running would authorise everything and
+    enforce nothing.
+
+    Egress is inventoried but not enforced, and that asymmetry is deliberate: a URL literal in source is not proof
+    that the platform calls it, so failing on one would assert something never measured. Inbound is different: a
+    listening socket is unambiguous evidence that something is reachable.
+    """
+    if row is None:
+        from pathlib import Path as _P
+        import json as _json
+        rec = _P("/var/lib/gds-network-map.json")
+        if not rec.exists():
+            return unknown("no network map measurement has been recorded, so nothing shows which flows exist")
+        try:
+            d = _json.loads(rec.read_text())
+        except Exception as exc:
+            return bad({}, f"the network map record is unreadable: {exc}")
+        # egress_documented and egress_unlisted are LISTS in the record. A list stringified into a pipe row makes every
+        # field after it unparseable, so the row carries their lengths and the names go in the last field.
+        unauthorised = d.get("unauthorised") or []
+        row = "|".join([
+            str(d.get("authorised_inbound", "")),
+            str(d.get("listening", "")),
+            str(d.get("matched", "")),
+            str(d.get("checked_at", "")),
+            str(len(d.get("egress_documented") or [])),
+            str(len(d.get("egress_unlisted") or [])),
+            str(len(unauthorised)),
+            str(len(d.get("public_listeners") or [])),
+            str(len(d.get("firewalled_wildcard_listeners") or [])),
+            ", ".join(f"{u.get('bind_address')}:{u.get('port')} {u.get('process', '')}" for u in unauthorised),
+        ])
+    parts = (row.split("|") + [""] * 10)[:10]
+    try:
+        authorised_n, listening, matched = (int(float(x or 0)) for x in parts[:3])
+        checked_at = parts[3]
+        egress_doc = int(float(parts[4] or 0))
+        egress_unlisted = int(float(parts[5] or 0))
+        unauthorised = int(float(parts[6] or 0))
+        public = int(float(parts[7] or 0))
+        firewalled = int(float(parts[8] or 0))
+    except Exception:
+        return bad({}, f"the network map row could not be read from {row!r}")
+    names = parts[9].strip()
+    obs = {"authorised_inbound": authorised_n, "listening": listening, "matched": matched,
+           "unauthorised": unauthorised, "public_listeners": public, "firewalled_wildcard": firewalled,
+           "egress_documented": egress_doc, "egress_unlisted": egress_unlisted, "checked_at": checked_at}
+    if listening == 0:
+        return unknown("the measurement found no listening sockets, which cannot be true of a running host")
+    if unauthorised:
+        return bad(obs, f"{unauthorised} listening socket(s) are not in the authorised map: {names}")
+    try:
+        from datetime import datetime, timezone
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(checked_at)).total_seconds() / 3600
+    except Exception:
+        return bad(obs, f"the map's check time {checked_at!r} cannot be read, so its freshness is unknown")
+    if age > 26:
+        return bad(obs, f"the network map is {age:.0f} hours old, so it does not describe what is listening now")
+    return ok(obs, f"all {listening} listening socket(s) match an authorised flow ({public} public, {firewalled} "
+                   f"wildcard-bound but firewalled), measured {age:.1f} hours ago; {egress_doc} egress destination(s) "
+                   f"inventoried from runtime code, {egress_unlisted} not yet documented")
+
 COLLECTORS = {
+    "network_flows": chk_network_flows,
+    "component_lifecycle": chk_component_lifecycle,
     "image_signatures": chk_image_signatures,
     "gov_ai_risk_process": chk_gov_ai_risk_process,
     "gov_ai_resourcing": chk_gov_ai_resourcing,

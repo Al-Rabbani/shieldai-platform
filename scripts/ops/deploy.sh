@@ -345,7 +345,7 @@ stamp_release "$NEW"
 # /usr/local/bin silently keeps running an older backup/watcher/drill than the repo holds - the
 # failure mode where a fix is committed, reviewed and deployed, and the scheduled job never sees it.
 echo "  installing ops scripts..."
-for script in gds-backup.sh gds-backup-watch.sh gds-restore-drill.sh gds-offhost-restore-drill.sh gds-pitr-rehearsal.sh gds-wal-prune.sh gds-service-watch.sh gds-temporal-probe.py gds-b2-upload.py run_cloud_scan.py assess_compliance.py build_risk_register.py gds-os-update.sh onboard_tenant.py gds-page.py gds-raise-alert.py gds-webhook-dispatch.py enforce_retention.py ci_status.py test_isolation.py audit_impact.py derive_corrective_actions.py ai_risk_cycle.py correlate_findings.py verify_image_signatures.py; do
+for script in gds-backup.sh gds-backup-watch.sh gds-restore-drill.sh gds-offhost-restore-drill.sh gds-pitr-rehearsal.sh gds-wal-prune.sh gds-service-watch.sh gds-temporal-probe.py gds-b2-upload.py run_cloud_scan.py assess_compliance.py build_risk_register.py gds-os-update.sh onboard_tenant.py gds-page.py gds-raise-alert.py gds-webhook-dispatch.py enforce_retention.py ci_status.py test_isolation.py audit_impact.py derive_corrective_actions.py ai_risk_cycle.py correlate_findings.py verify_image_signatures.py lifecycle_register.py network_map.py; do
   if [ -f "scripts/ops/$script" ]; then
     install -m 750 -o root -g root "scripts/ops/$script" "/usr/local/bin/$script" \
       && echo "    installed $script" || fail "could not install $script"

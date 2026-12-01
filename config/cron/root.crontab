@@ -47,6 +47,10 @@
 0 */6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/ci_status.py >> /var/log/gds-ci-status.log 2>&1
 # What the tests actually reference, audited daily: no production state writes, secrets or production DSN.
 58 5 * * * cd /opt/gds-os && ./apps/api/venv/bin/python scripts/ops/test_isolation.py >> /var/log/gds-test-isolation.log 2>&1
+# Actual listening sockets compared to the authorised network map (CSF ID.AM-03).
+10 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/network_map.py --apply >> /var/log/gds-network-map.log 2>&1
+# Component lifecycle and end-of-life tracking, sourced from endoflife.date (CSF ID.AM-08).
+20 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/lifecycle_register.py --apply >> /var/log/gds-lifecycle.log 2>&1
 # Every running image is verified against its signed digest, and the result recorded for ID.RA-09.
 40 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/verify_image_signatures.py >> /var/log/gds-image-signatures.log 2>&1
 # Findings are correlated across scanners and against threat intel, and open incidents are analysed.
