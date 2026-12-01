@@ -33,7 +33,9 @@ from urllib.parse import urlsplit
 
 LISTEN_PORT = int(os.environ.get("GDS_EGRESS_PORT", "8100"))
 MAX_HEADER_BYTES = 16 * 1024
-CONNECT_TIMEOUT = 10.0
+# A filtered port costs the whole connect timeout, so this bounds a port scan: 36 ports at 10s
+# is 360s and the task is killed at 300s, which reads as a tool failure rather than a slow target.
+CONNECT_TIMEOUT = float(os.environ.get("GDS_EGRESS_CONNECT_TIMEOUT", "3.0"))
 
 # Ranges a task may never reach, whatever the allowlist says. The allowlist is a permission to
 # reach the internet, never a permission to reach the platform or the cloud control plane.
@@ -239,6 +241,29 @@ class Handler(socketserver.StreamRequestHandler):
     def _decide(self, host: str, port: int, method: str) -> tuple[str, str | None]:
         return decide(self.server.allowed, host, port)  # type: ignore[attr-defined]
 
+    def _transport_failure(self, host: str, port: int, address: str, exc: OSError,
+                           method: str, code: int = 502) -> None:
+        """Record an ALLOWED connection that nobody answered.
+
+        decision=allow because the policy permitted it; connected=false and transport=connect_failed
+        because the port was closed or filtered. Calling this a denial made a port scan of a
+        firewalled host look like the proxy blocking the tool from its own authorised target.
+        """
+        _log({"decision": "allow", "connected": False, "transport": "connect_failed",
+              "host": host, "port": port, "pinned_ip": address, "method": method,
+              "reason": f"connect to {address}:{port} failed: {exc}"})
+        if method == "SOCKS":
+            return
+        body = f"gds-egress: connect to {address}:{port} failed: {exc}".encode()
+        try:
+            self.wfile.write(
+                b"HTTP/1.1 " + str(code).encode() + b" Bad Gateway\r\n"
+                b"Content-Type: text/plain\r\nContent-Length: " + str(len(body)).encode() +
+                b"\r\nConnection: close\r\n\r\n" + body
+            )
+        except OSError:
+            pass
+
     def _refuse(self, code: int, reason: str, host: str, port: int) -> None:
         _log({"decision": "deny", "host": host, "port": port, "reason": reason})
         body = f"gds-egress: {reason}".encode()
@@ -269,7 +294,7 @@ class Handler(socketserver.StreamRequestHandler):
             try:
                 upstream = socket.create_connection((address, port), timeout=CONNECT_TIMEOUT)
             except OSError as exc:
-                self._refuse(502, f"connect to {address}:{port} failed: {exc}", host, port)
+                self._transport_failure(host, port, address, exc, "CONNECT")
                 return
             _log({"decision": "allow", "host": host, "port": port, "pinned_ip": address,
                   "method": "CONNECT"})
@@ -302,7 +327,7 @@ class Handler(socketserver.StreamRequestHandler):
         try:
             upstream = socket.create_connection((address, port), timeout=CONNECT_TIMEOUT)
         except OSError as exc:
-            self._refuse(502, f"connect to {address}:{port} failed: {exc}", parts.hostname, port)
+            self._transport_failure(parts.hostname, port, address, exc, method)
             return
         _log({"decision": "allow", "host": parts.hostname, "port": port, "pinned_ip": address,
               "method": method})
@@ -514,7 +539,10 @@ class SocksHandler(socketserver.BaseRequestHandler):
         try:
             upstream = socket.create_connection((address, port), timeout=CONNECT_TIMEOUT)
         except OSError as exc:
-            _log({"decision": "deny", "host": host, "port": port, "method": f"SOCKS{version}",
+            # Allowed by policy, unanswered by the target: a port scan result, not a refusal.
+            _log({"decision": "allow", "connected": False, "transport": "connect_failed",
+                  "host": host, "port": port, "pinned_ip": address,
+                  "method": f"SOCKS{version}",
                   "reason": f"connect to {address}:{port} failed: {exc}"})
             _socks_reply(sock, version, False)
             return
