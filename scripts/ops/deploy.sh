@@ -372,6 +372,8 @@ if [ -d /opt/tools/bin ] && [ -x /opt/tools/bin/nuclei ]; then
     [ -d /root/nuclei-templates ] && mv /root/nuclei-templates /opt/tools/nuclei-templates
   fi
   if [ -d /opt/tools/nuclei-templates ]; then
+    install -m 644 -o root -g root deploy/docker/pentest-toolset/semgrep_compact.py /opt/tools/semgrep_compact.py
+    install -m 644 -o root -g root deploy/docker/pentest-toolset/trivy_compact.py /opt/tools/trivy_compact.py
     if ! docker build -q -t gds/pentest-toolset:local -f deploy/docker/pentest-toolset/Dockerfile /opt/tools >/dev/null; then
       fail "the pentest toolset image could not be built"
     fi
