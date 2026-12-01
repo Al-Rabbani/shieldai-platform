@@ -268,6 +268,13 @@ async def container_images(
 #: The platform's own lifecycle, not a locally invented vocabulary. EDP-007 Part 9 defines exactly
 #: fifteen states and finding_lifecycle asserts that count, so this route validates against it rather
 #: than accepting any string that looks reasonable.
+# A pentest finding may not reach a status that asserts it was real, or that it is fixed, without
+# stored proof that re-hashes. Container and cloud findings are proven by their scanner's own
+# output and are deliberately not gated here - gating them would freeze a working flow to satisfy
+# a rule that was never about them.
+_PROOF_REQUIRED_STATUSES = frozenset({"validated", "remediated", "closed"})
+_PENTEST_SOURCES = frozenset({"owasp_pentest", "api_pentest", "pentest", "pentest_scan"})
+
 _TERMINAL_STATUSES = {"closed", "remediated", "rejected"}
 
 
@@ -311,6 +318,26 @@ async def set_finding_status(
             current, requested, reopen_reason=(payload or {}).get("reopen_reason"))
     except InvalidFindingTransition as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    if requested in _PROOF_REQUIRED_STATUSES:
+        source = (await db.execute(text(
+            "SELECT source FROM findings WHERE id = CAST(:id AS uuid) AND tenant_id = :tenant_id"),
+            {"id": finding_id, "tenant_id": current_user.tenant_id})).scalar() or ""
+        if source in _PENTEST_SOURCES:
+            # The proof gate: stored request/response, re-hashed from the blob, or no transition.
+            from gds_api.pentest.evidence_capture import (
+                MissingEvidenceProof,
+                require_evidence_proof,
+            )
+            try:
+                await require_evidence_proof(
+                    db,
+                    tenant_id=current_user.tenant_id,
+                    store="findings",
+                    finding_id=finding_id,
+                )
+            except MissingEvidenceProof as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     row = (await db.execute(text("""
         UPDATE findings
