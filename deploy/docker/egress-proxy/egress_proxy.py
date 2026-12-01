@@ -337,7 +337,8 @@ class Handler(socketserver.StreamRequestHandler):
         allowed, spent = spend_action()
         if not allowed:
             self._refuse(429, f"action budget exhausted: {spent} of {MAX_ACTIONS} authorised "
-                              f"actions already spent", parts.hostname, port)
+                              f"actions already spent", parts.hostname, port,
+                         limit="action_budget")
             return
         try:
             upstream = socket.create_connection((address, port), timeout=CONNECT_TIMEOUT)
