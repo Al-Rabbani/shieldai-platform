@@ -83,9 +83,7 @@ _ID_RA = [
      "the collector proves it end to end: three hostnames serve a valid RFC 9116 security.txt over TLS, its Policy "
      "URL resolves to the published page, and the Expires date is at least 30 days out. Stated limitation: intake is "
      "a mailbox read by a person, so a missed mail is not detected."),
-    ("ID.RA-09", "The authenticity and integrity of hardware and software are assessed prior to acquisition and use",
-     "supplychain", None, "high",
-     "Not evidenced: images are not signature-verified before use."),
+    ('ID.RA-09', 'The authenticity and integrity of hardware and software are assessed prior to acquisition and use', 'supplychain', 'image_signatures', 'high', "Measured from the signed digest record: scripts/ops/verify_image_signatures.py re-derives each running container's image identity from docker, checks the digest against the one that was approved, and verifies a cosign signature over the exact identity bytes; the daily record at /var/lib/gds-image-signatures.json must show every running container verified and be under 26 hours old, and an image whose digest changed under the same tag fails. Stated limitation: the signatures are this platform's own key against a digest, not publisher signatures, because the registries offer none for images pulled by tag."),
     ('ID.RA-10', 'Critical suppliers are assessed prior to acquisition', 'supplychain', 'supplier_pre_assessment', 'high', 'A critical supplier must have been assessed before it was relied on, and the assessment is the classification: a risk tier with the date it was decided, a rationale for why it is critical, a security-terms reference, and a concentration assessment saying what happens if it is lost. A critical supplier missing any of those was adopted rather than assessed. Measured 30 Nov 2026: 5 critical suppliers, all five complete.'),
 ]
 

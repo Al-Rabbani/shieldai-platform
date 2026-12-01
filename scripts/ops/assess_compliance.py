@@ -4154,7 +4154,64 @@ def chk_threat_intel_joined(row=None):
                    f"finding(s), {corr_with_intel} correlation(s) cite intel, newest fetch {fetch_days} day(s) ago")
 
 
+
+def chk_image_signatures(row=None):
+    """CSF ID.RA-09: the images this host runs are signed and unchanged since they were approved.
+
+    Measured from /var/lib/gds-image-signatures.json, written by scripts/ops/verify_image_signatures.py, which
+    re-derives each running container's identity from docker and verifies the signature over the exact bytes. The
+    record's own limitation is repeated in every passing verdict on purpose: these are signatures made by this
+    platform's key against an exact digest, NOT publisher signatures, because the registries offer none for images
+    pulled by tag. A missing record is unknown, never a pass, and a record older than 26 hours is stale because the
+    containers it describes may since have changed.
+    """
+    if row is None:
+        from pathlib import Path as _P
+        import json as _json
+        rec = _P("/var/lib/gds-image-signatures.json")
+        if not rec.exists():
+            return unknown("no signature verification has been recorded, so nothing shows the running images were "
+                           "signed before use")
+        try:
+            d = _json.loads(rec.read_text())
+        except Exception as exc:
+            return bad({}, f"the signature record is unreadable: {exc}")
+        if not d.get("containers"):
+            return unknown("the signature record covers no containers, so it evidences nothing")
+        row = "|".join(str(d.get(k, "")) for k in
+                       ("containers", "verified", "unverified", "mismatched", "checked_at", "public_key_in_repo"))
+    parts = (row.split("|") + [""] * 6)[:6]
+    containers, verified, unverified, mismatched = (int(float(x or 0)) for x in parts[:4])
+    checked_at, pub_in_repo = parts[4], parts[5].strip().lower() in ("true", "t", "1")
+    obs = {"containers": containers, "verified": verified, "unverified": unverified, "mismatched": mismatched,
+           "checked_at": checked_at, "public_key_in_repo": pub_in_repo,
+           "limitation": ("Signatures are this platform's own, against an exact image digest; publisher signatures "
+                          "are not verifiable for images pulled by tag from Docker Hub.")}
+    if not containers:
+        return unknown("the signature record covers no containers, so it evidences nothing")
+    if not pub_in_repo:
+        return bad(obs, "the public key that verifies the images is not versioned in the repository, so the verifier "
+                        "itself cannot be audited")
+    if mismatched:
+        return bad(obs, f"{mismatched} running image(s) have a different digest than the one approved, so what is "
+                        f"running is not what was signed")
+    if unverified:
+        return bad(obs, f"{unverified} of {containers} running image(s) carry no valid signature for their current "
+                        f"digest")
+    try:
+        from datetime import datetime, timezone
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(checked_at)).total_seconds() / 3600
+    except Exception:
+        return bad(obs, f"the record's check time {checked_at!r} cannot be read, so its freshness is unknown")
+    if age > 26:
+        return bad(obs, f"the last verification is {age:.0f} hours old, so the running images may have changed since "
+                        f"they were checked")
+    return ok(obs, f"all {containers} running image(s) carry a valid signature over their exact digest, verified "
+                   f"{age:.1f} hours ago. These are this platform's own signatures against a digest, not publisher "
+                   f"signatures: Docker Hub offers none for images pulled by tag")
+
 COLLECTORS = {
+    "image_signatures": chk_image_signatures,
     "gov_ai_risk_process": chk_gov_ai_risk_process,
     "gov_ai_resourcing": chk_gov_ai_resourcing,
     "gov_ai_benefit_cost": chk_gov_ai_benefit_cost,
