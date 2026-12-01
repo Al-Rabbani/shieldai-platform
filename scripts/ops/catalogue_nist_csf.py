@@ -193,16 +193,11 @@ _DE_CM = [
 ]
 
 _DE_AE = [
-    ("DE.AE-02", "Potentially adverse events are analyzed to better understand associated activities", "incident",
-     None, "high",
-     "Not evidenced: alerts are raised, but no analysis record states what activity was associated with them."),
-    ("DE.AE-03", "Information is correlated from multiple sources", "incident", None, "high",
-     "Not evidenced: no correlation rule set is recorded as an artefact, so correlation cannot be evidenced."),
+    ('DE.AE-02', 'Potentially adverse events are analyzed to better understand associated activities', 'incident', 'detection_analysis', 'high', "Every open correlation carries a written analysis naming the sources that observed the activity and citing the findings behind it, and every open incident has a completed analysis built from its own linked findings. This measures this platform's own detections, not a customer's."),
+    ('DE.AE-03', 'Information is correlated from multiple sources', 'incident', 'siem_correlation', 'high', "Three correlation rules are recorded with what each detects, and they produce open correlations that span independent scanners over the findings register and the threat-intel advisories. The ten alert-stream rules need an event stream this host does not have, so they are not counted as correlation. This measures this platform's own sources."),
     ('DE.AE-04', 'The estimated impact and scope of adverse events are understood', 'incident', 'incident_analysis', 'high', 'chk_incident_analysis requires an impact summary on every incident and counts the ones without one. The incidents table carried no such column until 30 Nov 2026, so impact could not be evidenced at all. Stated limitation: impact states exposure rather than measured loss, because no incident has produced a measured loss.'),
     ('DE.AE-06', 'Information on adverse events is provided to authorized staff and tools', 'incident', 'incident_notification', 'medium', 'Measured as delivery to a named recipient: every incident notification must name a user, be tied to an incident and require acknowledgement, and the count acknowledged is recorded either way. Composing a message is not informing anybody.'),
-    ("DE.AE-07", "Cyber threat intelligence and other contextual information are integrated into the analysis",
-     "incident", None, "medium",
-     "Not evidenced: threat intel is ingested but not joined to event analysis."),
+    ('DE.AE-07', 'Cyber threat intelligence and other contextual information are integrated into the analysis', 'incident', 'threat_intel_joined', 'medium', "Intel is not merely received: each advisory is evaluated against the open findings, the matches are counted, and correlations cite the advisory they were joined to. This measures this platform's own estate and its own intel feeds."),
     ("DE.AE-08", "Incidents are declared when adverse events meet the defined incident criteria", "incident",
      "incident_register", "high",
      "Measures the incident register: whether incidents are recorded, contained and closed with times attached."),

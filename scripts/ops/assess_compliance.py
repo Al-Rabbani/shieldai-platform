@@ -4034,11 +4034,134 @@ def chk_gov_ai_privacy_assessment(row=None):
                    f"document it adopts exists ({doc_path})")
 
 
+def chk_siem_correlation(row=None):
+    """NIST CSF DE.AE-03: information is correlated from multiple sources.
+
+    The platform held ten SIEM rules and no correlation had ever been produced, because every one of those rules
+    needs alert_events and alert_events is empty. This measures the correlation that IS produced, from the findings
+    register: three named rules over eight scanners and the threat-intel advisories. A rule set with no output, or
+    output that never spans two independent sources, is not correlation.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT coalesce((SELECT count(*) FROM siem_correlation_rules r
+                              WHERE r.tenant_id = {q(TENANT)} AND r.rule_type = 'findings_correlation'
+                                AND r.is_active), 0) || '|' ||
+                   count(*) FILTER (WHERE status = 'open') || '|' ||
+                   coalesce((SELECT count(DISTINCT s) FROM detection_correlations c, unnest(c.scanner_names) s
+                              WHERE c.tenant_id = {q(TENANT)} AND c.status = 'open'), 0) || '|' ||
+                   coalesce(round(extract(epoch FROM (now() - max(last_seen))) / 3600), 0) || '|' ||
+                   count(*) FILTER (WHERE status = 'open' AND jsonb_array_length(finding_ids) = 0) || '|' ||
+                   count(DISTINCT rule_name) FILTER (WHERE status = 'open')
+              FROM detection_correlations WHERE tenant_id = {q(TENANT)};""", "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    rules, open_corr, scanners, age_hours, without_ids, rules_fired = (int(float(x)) for x in parts)
+    obs = {"rules_recorded": rules, "open_correlations": open_corr, "distinct_scanners": scanners,
+           "hours_since_last_run": age_hours, "open_without_finding_ids": without_ids,
+           "rules_that_produced_a_correlation": rules_fired}
+    if rules < 3:
+        return bad(obs, f"only {rules} findings-correlation rule(s) are recorded as active; the rule set is not an "
+                        f"artefact until each rule states what it detects")
+    if open_corr == 0:
+        return bad(obs, f"{rules} rule(s) are recorded but no correlation has been produced, so correlation is a "
+                        f"definition rather than an activity")
+    if scanners < 2:
+        return bad(obs, f"{open_corr} correlation(s) exist but they span only {scanners} source, so nothing has been "
+                        f"correlated ACROSS sources")
+    if without_ids:
+        return bad(obs, f"{without_ids} correlation(s) cite no finding ids, so the correlation cannot be checked "
+                        f"against the evidence it claims")
+    if age_hours > 35:
+        return bad(obs, f"the newest correlation is {age_hours}h old; correlation is not running")
+    return ok(obs, f"{rules} findings-correlation rule(s) are recorded and active, {rules_fired} of them produced "
+                   f"{open_corr} open correlation(s) across {scanners} independent scanners, newest {age_hours}h ago, "
+                   f"every one citing the findings it was built from. A rule that currently matches nothing is still "
+                   f"a rule that ran and found nothing.")
+
+
+def chk_detection_analysis(row=None):
+    """NIST CSF DE.AE-02: adverse events are analysed to understand the activity associated with them.
+
+    Two things must be true, and the second is the one that was missing: a correlation must carry an analysis that
+    names what was associated with it, and every OPEN incident must have a completed analysis. Before this, both open
+    critical incidents had findings attached and no investigation row at all.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) FILTER (WHERE status = 'open') || '|' ||
+                   count(*) FILTER (WHERE status = 'open' AND length(btrim(summary)) >= 120) || '|' ||
+                   count(*) FILTER (WHERE status = 'open' AND jsonb_array_length(finding_ids) > 0) || '|' ||
+                   count(*) FILTER (WHERE status = 'open' AND coalesce(array_length(scanner_names, 1), 0) > 0) || '|' ||
+                   (SELECT count(*) FROM incidents WHERE tenant_id = {q(TENANT)} AND status = 'open') || '|' ||
+                   (SELECT count(*) FROM incidents i WHERE i.tenant_id = {q(TENANT)} AND i.status = 'open'
+                      AND EXISTS (SELECT 1 FROM incident_investigations v
+                                   WHERE v.incident_id = i.id AND v.completed_at IS NOT NULL))
+              FROM detection_correlations WHERE tenant_id = {q(TENANT)};""", "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    open_corr, substantive, with_ids, with_scanners, open_inc, analysed = (int(float(x)) for x in parts)
+    obs = {"open_correlations": open_corr, "with_a_substantive_analysis": substantive,
+           "with_finding_ids": with_ids, "naming_their_sources": with_scanners,
+           "open_incidents": open_inc, "open_incidents_analysed": analysed}
+    if open_corr == 0 and open_inc == 0:
+        return bad(obs, "there is nothing to analyse: no correlation and no open incident exists")
+    if substantive < open_corr:
+        return bad(obs, f"{open_corr - substantive} open correlation(s) carry no substantive analysis, so what was "
+                        f"associated with them is not written down")
+    if with_ids < open_corr:
+        return bad(obs, f"{open_corr - with_ids} open correlation(s) cite no findings, so their analysis cannot be "
+                        f"traced to the events behind it")
+    if with_scanners < open_corr:
+        return bad(obs, f"{open_corr - with_scanners} open correlation(s) name no source, so the analysis does not "
+                        f"say where the activity was observed")
+    if analysed < open_inc:
+        return bad(obs, f"{open_inc - analysed} open incident(s) have no completed analysis; an adverse event "
+                        f"without an analysis record is a ticket, not an incident")
+    return ok(obs, f"every one of {open_corr} open correlation(s) carries an analysis naming its sources and citing "
+                   f"the findings behind it, and all {open_inc} open incident(s) have a completed analysis")
+
+
+def chk_threat_intel_joined(row=None):
+    """NIST CSF DE.AE-07: threat intelligence is received AND used in the analysis of events.
+
+    Receiving intel was already true: 1,816 advisories. Joining it was not - exactly 4 of those 1,816 had ever been
+    evaluated against the estate. This measures the join and its use, not the subscription.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE affects_our_estate) || '|' ||
+                   coalesce(sum(affected_finding_count) FILTER (WHERE affects_our_estate), 0) || '|' ||
+                   coalesce((SELECT count(*) FROM detection_correlations c
+                              WHERE c.tenant_id = {q(TENANT)} AND c.status = 'open'
+                                AND jsonb_array_length(c.intel_refs) > 0), 0) || '|' ||
+                   coalesce(round(extract(epoch FROM (now() - max(fetched_at))) / 86400), 9999)
+              FROM threat_intel_advisories WHERE tenant_id = {q(TENANT)};""", "0|0|0|0|9999")
+    parts = (row.split("|") + ["0"] * 5)[:5]
+    advisories, joined, affected, corr_with_intel, fetch_days = (int(float(x)) for x in parts)
+    obs = {"advisories": advisories, "joined_to_the_estate": joined, "affected_findings": affected,
+           "correlations_citing_intel": corr_with_intel, "days_since_intel_fetch": fetch_days}
+    if advisories == 0:
+        return bad(obs, "no threat intelligence is recorded at all")
+    if joined == 0:
+        return bad(obs, f"{advisories} advisor(ies) are held but none has been evaluated against the estate, so the "
+                        f"intel is received and never applied")
+    if corr_with_intel == 0:
+        return bad(obs, f"{joined} advisor(ies) match the estate but no correlation cites intel, so intel is not "
+                        f"part of the analysis")
+    if fetch_days > 8:
+        return bad(obs, f"the newest advisory is {fetch_days} day(s) old; intel that is not refreshed is history")
+    return ok(obs, f"{advisories} advisor(ies) held, {joined} evaluated against the estate covering {affected} open "
+                   f"finding(s), {corr_with_intel} correlation(s) cite intel, newest fetch {fetch_days} day(s) ago")
+
+
 COLLECTORS = {
     "gov_ai_risk_process": chk_gov_ai_risk_process,
     "gov_ai_resourcing": chk_gov_ai_resourcing,
     "gov_ai_benefit_cost": chk_gov_ai_benefit_cost,
     "gov_ai_privacy_assessment": chk_gov_ai_privacy_assessment,
+    "siem_correlation": chk_siem_correlation,
+    "detection_analysis": chk_detection_analysis,
+    "threat_intel_joined": chk_threat_intel_joined,
     "ai_risk_over_time": chk_ai_risk_over_time,
     "ai_evaluation_recorded": chk_ai_evaluation_recorded,
     "sdlc_documented": chk_sdlc_documented,
