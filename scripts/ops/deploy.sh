@@ -359,6 +359,29 @@ if ! docker build -q -t gds/egress-proxy:local -f deploy/docker/egress-proxy/Doc
   fail "the egress proxy image could not be built"
 fi
 install -m 644 -o root -g root deploy/systemd/gds-pentest-runner.service /etc/systemd/system/gds-pentest-runner.service
+# The toolset image is built from the host's own verified scanner binaries, and nuclei needs its
+# templates beside them. Without this stage a rebuild would leave the loop unable to start a task,
+# because the runner's allowlist names an image nobody built.
+if [ -d /opt/tools/bin ] && [ -x /opt/tools/bin/nuclei ]; then
+  if [ ! -d /opt/tools/nuclei-templates ]; then
+    [ -d /root/nuclei-templates ] && mv /root/nuclei-templates /opt/tools/nuclei-templates
+  fi
+  if [ ! -d /opt/tools/nuclei-templates ]; then
+    echo "    fetching nuclei templates (first run)..."
+    nuclei -update-templates -silent >/dev/null 2>&1 || true
+    [ -d /root/nuclei-templates ] && mv /root/nuclei-templates /opt/tools/nuclei-templates
+  fi
+  if [ -d /opt/tools/nuclei-templates ]; then
+    if ! docker build -q -t gds/pentest-toolset:local -f deploy/docker/pentest-toolset/Dockerfile /opt/tools >/dev/null; then
+      fail "the pentest toolset image could not be built"
+    fi
+  else
+    echo "    toolset image skipped: no nuclei templates available"
+  fi
+else
+  echo "    toolset image skipped: the scanner fleet is not installed"
+fi
+
 if [ -f /etc/gds/pentest-runner.env ]; then
   systemctl daemon-reload
   systemctl enable gds-pentest-runner >/dev/null 2>&1 || true

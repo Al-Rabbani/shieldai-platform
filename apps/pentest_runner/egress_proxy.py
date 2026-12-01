@@ -25,6 +25,7 @@ import json
 import os
 import socket
 import socketserver
+import struct
 import sys
 import threading
 import time
@@ -178,6 +179,17 @@ class Handler(socketserver.StreamRequestHandler):
         if not parts.hostname:
             self._refuse(400, "absolute URI required for plain HTTP", target, 0)
             return
+        # The default port follows the SCHEME. Defaulting an https:// URI to 80 denied a host that
+        # was on the allowlist for 443, and would have sent a TLS request to a cleartext port if 80
+        # had been allowed - the log said "not in this task's egress allowlist" for port 80 and the
+        # allowlist looked correct.
+        if parts.scheme.lower() == "https":
+            self._refuse(
+                400,
+                "an https URL was sent without CONNECT, so it cannot be tunnelled; "
+                "use CONNECT for TLS or an http:// URL for cleartext",
+                parts.hostname, parts.port or 443)
+            return
         port = parts.port or 80
         address, reason = self._decide(parts.hostname, port, method)
         if reason:
@@ -236,6 +248,101 @@ class Handler(socketserver.StreamRequestHandler):
         up.join(timeout=120)
         down.join(timeout=120)
 
+# --- DNS ---------------------------------------------------------------------------------------
+#
+# Docker gives an internal network NO external resolver, and `dns=` cannot fix it: the embedded
+# resolver forwards nothing out of an internal network. A tool that resolves locally therefore never
+# starts a request - nuclei reported "no address found for host" and completed in microseconds while
+# sending nothing at all, which reads like "the target is clean".
+#
+# So the proxy answers DNS itself, and only for names on the task's allowlist. That both makes
+# resolution work and keeps the allowlist meaningful: without it, the only way to give a tool DNS
+# would be to hand it a public resolver, which turns DNS queries into an egress channel the allowlist
+# does not cover.
+
+DNS_PORT = int(os.environ.get("GDS_EGRESS_DNS_PORT", "53"))
+QTYPE_A, QTYPE_AAAA, QTYPE_ANY = 1, 28, 255
+
+
+def parse_dns_question(data: bytes):
+    """Return (name, qtype, qclass, question_bytes) for a single-question query."""
+    if len(data) < 12:
+        return None
+    if struct.unpack("!H", data[4:6])[0] != 1:
+        return None
+    offset, labels = 12, []
+    while offset < len(data):
+        length = data[offset]
+        if length == 0:
+            offset += 1
+            break
+        if length & 0xC0:
+            return None
+        labels.append(data[offset + 1:offset + 1 + length].decode("latin-1"))
+        offset += 1 + length
+    if offset + 4 > len(data):
+        return None
+    qtype, qclass = struct.unpack("!HH", data[offset:offset + 4])
+    return ".".join(labels), qtype, qclass, data[12:offset + 4]
+
+
+def build_dns_response(query_id: int, question: bytes, answers: list, rcode: int = 0) -> bytes:
+    flags = 0x8180 | (rcode & 0x0F)  # QR + RD + RA, plus the rcode
+    header = struct.pack("!HHHHHH", query_id, flags, 1, len(answers), 0, 0)
+    body = question
+    for rtype, rdata in answers:
+        body += b"\xc0\x0c" + struct.pack("!HHIH", rtype, 1, 60, len(rdata)) + rdata
+    return header + body
+
+
+class DNSHandler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        data, sock = self.request
+        parsed = parse_dns_question(data)
+        if not parsed:
+            return
+        name, qtype, _qclass, question = parsed
+        query_id = struct.unpack("!H", data[:2])[0]
+        allowed_hosts = {host for host, _port in self.server.allowed}  # type: ignore[attr-defined]
+
+        if name.lower() not in allowed_hosts:
+            _log({"decision": "deny", "dns": name, "reason": "not in this task's egress allowlist"})
+            sock.sendto(build_dns_response(query_id, question, [], 3), self.client_address)
+            return
+
+        try:
+            infos = socket.getaddrinfo(name, None)
+        except socket.gaierror as exc:
+            _log({"decision": "deny", "dns": name, "reason": f"resolution failed: {exc}"})
+            sock.sendto(build_dns_response(query_id, question, [], 3), self.client_address)
+            return
+
+        answers: list[tuple[int, bytes]] = []
+        for info in infos:
+            ip = info[4][0]
+            # A name that resolves into a blocked range answers with nothing, so resolution cannot
+            # be used to discover or reach the platform's own network.
+            if blocked_reason(ip):
+                continue
+            if info[0] == socket.AF_INET and qtype in (QTYPE_A, QTYPE_ANY):
+                answers.append((QTYPE_A, socket.inet_aton(ip)))
+            elif info[0] == socket.AF_INET6 and qtype in (QTYPE_AAAA, QTYPE_ANY):
+                answers.append((QTYPE_AAAA, socket.inet_pton(socket.AF_INET6, ip)))
+
+        # NOERROR with an empty answer, NOT NXDOMAIN, when the name exists but has no address of
+        # the requested type. NXDOMAIN asserts the name does not exist, and answering that for the
+        # AAAA query of an IPv4-only host is a false statement a resolver is entitled to act on.
+        _log({"decision": "allow" if answers else "deny", "dns": name, "qtype": qtype,
+              "answers": len(answers),
+              "reason": "" if answers else "no permitted address of this type"})
+        sock.sendto(build_dns_response(query_id, question, answers, 0), self.client_address)
+
+
+class DNSServer(socketserver.ThreadingUDPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 class Proxy(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -245,6 +352,15 @@ def main() -> int:
     allowed = load_allowlist()
     server = Proxy(("0.0.0.0", LISTEN_PORT), Handler)
     server.allowed = allowed  # type: ignore[attr-defined]
+    try:
+        dns = DNSServer(("0.0.0.0", DNS_PORT), DNSHandler)
+        dns.allowed = allowed  # type: ignore[attr-defined]
+        threading.Thread(target=dns.serve_forever, daemon=True).start()
+        _log({"event": "dns-start", "port": DNS_PORT})
+    except OSError as exc:
+        # Binding 53 needs NET_BIND_SERVICE; without it the proxy still proxies, and the log says
+        # DNS is unavailable rather than leaving a tool to fail with "no address found for host".
+        _log({"event": "dns-unavailable", "port": DNS_PORT, "error": str(exc)})
     _log({"event": "start", "port": LISTEN_PORT, "allowed": sorted(f"{h}:{p}" for h, p in allowed),
           "blocked_ranges": len(BLOCKED_V4) + len(BLOCKED_V6)})
     if not allowed:
