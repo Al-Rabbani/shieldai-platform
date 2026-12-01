@@ -119,6 +119,40 @@ def resolve_pinned(host: str, port: int) -> tuple[str, str | None]:
     return seen[0], None
 
 
+def permits(allowed, host: str, port: int) -> bool:
+    """True when this host:port is on the task's allowlist.
+
+    A (host, None) entry means "this host on every port", which is what a port scan legitimately
+    needs; everything else must match host AND port. A request that names an ADDRESS instead of a
+    name (SOCKS4 always does) is permitted only when an allowlisted host resolved to that address.
+    """
+    def entry_permits(entry_host: str) -> bool:
+        return any(h == entry_host and (p is None or p == port) for h, p in allowed)
+
+    if entry_permits(host):
+        return True
+    if not hosts_for_address(host):
+        # The name may simply not have been asked for yet; pin once, then decide.
+        for entry_host, _port in allowed:
+            pin_host(entry_host)
+    return any(entry_permits(entry_host) for entry_host in hosts_for_address(host))
+
+
+def decide(allowed, host: str, port: int) -> tuple[str, str | None]:
+    """One decision, whichever transport asked: HTTP CONNECT, plain HTTP, or SOCKS.
+
+    This lives at module level because the SOCKS listener had no access to the HTTP handler's copy.
+    It called a method on the SERVER object that never existed, so every SOCKS connection raised
+    AttributeError and was closed without a reply: curl reported "connection to proxy closed" and
+    nmap reported every port closed, in 0.04 seconds, with exit 0. Nothing was logged, because the
+    exception happened before the decision was recorded - the same silent nothing as an unproxied
+    nuclei, one layer deeper.
+    """
+    if not permits(allowed, host.lower(), port):
+        return "", f"{host}:{port} is not in this task's egress allowlist"
+    return resolve_pinned(host, port)
+
+
 def _log(entry: dict) -> None:
     entry["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     sys.stdout.write(json.dumps(entry, sort_keys=True) + "\n")
@@ -149,6 +183,44 @@ def relay_pair(client: socket.socket, upstream: socket.socket) -> None:
     pump(upstream, client)
 
 
+# --- pinned addresses ---------------------------------------------------------------------------
+#
+# nmap speaks SOCKS4, and SOCKS4 carries an ADDRESS, not a name: the tool resolves the target itself
+# and then asks the proxy to connect to 203.0.113.10:443. An allowlist of HOSTNAMES therefore refused
+# every port of a scan that had correctly resolved the one host it was allowed to reach - the run
+# exited 0 with "0 open ports", which reads exactly like a closed host.
+#
+# The fix is to make the allowlist's own resolution the permitted address set. A host on the allowlist
+# is PINNED to the addresses it resolves to, and an address is permitted only while it is one of them.
+# Blocked ranges are still checked on the address itself, so a host that resolves into loopback still
+# reaches nothing. The pin is refreshed whenever the DNS responder answers a name, so it tracks the
+# allowlist rather than a snapshot taken at startup, and it is only ever widened by an allowlisted
+# name resolving - never by a client asking for an address.
+
+_pinned: dict[str, set[str]] = {}
+_pin_lock = threading.Lock()
+
+
+def pin_host(host: str) -> set[str]:
+    """Resolve an allowlisted host and remember which addresses it stands for."""
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        return set()
+    addresses = {info[4][0] for info in infos if not blocked_reason(info[4][0])}
+    if addresses:
+        with _pin_lock:
+            for address in addresses:
+                _pinned.setdefault(address, set()).add(host)
+    return addresses
+
+
+def hosts_for_address(address: str) -> set[str]:
+    """Which allowlisted hosts this address belongs to, if any."""
+    with _pin_lock:
+        return set(_pinned.get(address, set()))
+
+
 class Handler(socketserver.StreamRequestHandler):
     timeout = 30
 
@@ -162,18 +234,10 @@ class Handler(socketserver.StreamRequestHandler):
         return data
 
     def _permitted(self, host: str, port: int) -> bool:
-        """True when this host:port is on the task's allowlist.
-
-        A (host, None) entry means "this host on every port", which is what a port scan legitimately
-        needs; everything else must match host AND port.
-        """
-        return any(h == host and (p is None or p == port) for h, p in self.server.allowed)
+        return permits(self.server.allowed, host.lower(), port)  # type: ignore[attr-defined]
 
     def _decide(self, host: str, port: int, method: str) -> tuple[str, str | None]:
-        allowed = self.server.allowed  # type: ignore[attr-defined]
-        if not self._permitted(host.lower(), port):
-            return "", f"{host}:{port} is not in this task's egress allowlist"
-        return resolve_pinned(host, port)
+        return decide(self.server.allowed, host, port)  # type: ignore[attr-defined]
 
     def _refuse(self, code: int, reason: str, host: str, port: int) -> None:
         _log({"decision": "deny", "host": host, "port": port, "reason": reason})
@@ -350,6 +414,9 @@ class DNSHandler(socketserver.BaseRequestHandler):
             sock.sendto(build_dns_response(query_id, question, [], 3), self.client_address)
             return
 
+        # Answering a name is also the moment its addresses become reachable by address, so the pin
+        # follows the allowlist's own resolution rather than a snapshot taken at startup.
+        pin_host(name)
         try:
             infos = socket.getaddrinfo(name, None)
         except socket.gaierror as exc:
@@ -372,9 +439,10 @@ class DNSHandler(socketserver.BaseRequestHandler):
         # NOERROR with an empty answer, NOT NXDOMAIN, when the name exists but has no address of
         # the requested type. NXDOMAIN asserts the name does not exist, and answering that for the
         # AAAA query of an IPv4-only host is a false statement a resolver is entitled to act on.
-        _log({"decision": "allow" if answers else "deny", "dns": name, "qtype": qtype,
-              "answers": len(answers),
-              "reason": "" if answers else "no permitted address of this type"})
+        # NOERROR with zero answers is a correct ANSWER, not a denial: logging it as a deny made a
+        # healthy IPv4-only name look like a blocked one in the run's decision log.
+        _log({"decision": "allow", "dns": name, "qtype": qtype, "answers": len(answers),
+              "note": "" if answers else "no record of this type; NOERROR with an empty answer"})
         sock.sendto(build_dns_response(query_id, question, answers, 0), self.client_address)
 
 
@@ -496,7 +564,7 @@ class SocksHandler(socketserver.BaseRequestHandler):
         return ip, port
 
     def _decide(self, host: str, port: int) -> tuple[str, str | None]:
-        return self.server.decide(host, port)  # type: ignore[attr-defined]
+        return decide(self.server.allowed, host, port)  # type: ignore[attr-defined]
 
 
 class Proxy(socketserver.ThreadingTCPServer):
@@ -506,11 +574,15 @@ class Proxy(socketserver.ThreadingTCPServer):
 
 def main() -> int:
     allowed = load_allowlist()
+    # Pin every allowlisted name before serving, so an address-based client is decided on from its
+    # first connection rather than after a warm-up request. A name that will not resolve is simply
+    # not pinned; it fails closed and the DNS responder will pin it if the task asks for it.
+    for pinned_host, _pinned_port in sorted(allowed):
+        pin_host(pinned_host)
     server = Proxy(("0.0.0.0", LISTEN_PORT), Handler)
     server.allowed = allowed  # type: ignore[attr-defined]
     socks = SocksServer(("0.0.0.0", SOCKS_PORT), SocksHandler)
     socks.allowed = allowed  # type: ignore[attr-defined]
-    socks.decide = lambda host, port: server._decide(host, port, 'SOCKS')  # type: ignore[attr-defined]
     threading.Thread(target=socks.serve_forever, daemon=True).start()
     _log({"event": "socks-start", "port": SOCKS_PORT})
 
