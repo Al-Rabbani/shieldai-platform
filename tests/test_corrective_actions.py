@@ -65,3 +65,14 @@ def test_the_register_is_derived_daily_and_installed():
     assert "derive_corrective_actions.py" in CRON.read_text()
     assert "35 4 * * *" in CRON.read_text()
     assert "derive_corrective_actions.py" in DEPLOY.read_text()
+
+
+def test_the_register_does_not_require_a_corrective_action_against_itself():
+    """Found 1 Dec 2026: closing eight controls left one failing row - the corrective-action control itself - and the
+    register asked itself for an action. Once tripped, it could never recover, because its own failure counted as a gap.
+    The exclusion is by collector name, not control id, so it stays correct if the mapping moves."""
+    src = (Path(__file__).resolve().parents[1] / "scripts/ops/assess_compliance.py").read_text()
+    body = src[src.index("def chk_corrective_actions"):]
+    body = body[:body.index("\n\ndef ")]
+    assert "coalesce(a.collector, '') <> 'corrective_actions'" in body, \
+        "the failing-control count must exclude the control this collector evidences"

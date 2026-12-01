@@ -232,6 +232,41 @@ it, so the basis now records his statement and names the weaker basis it superse
 Register moved from 233 pass / 1 fail / 52 not tested to **238 pass / 1 fail / 47 not tested**; NIST AI RMF is 11 pass /
 8 not tested.
 
+## Radar gate closed, and the governance register (1 Dec 2026)
+
+**The radar gate decision is closed.** ISO 27001 8.31 was the last failing control and it failed for one reason: the
+branch workflow posted each commit to an external verdict service that had never scanned it, so every run ended with "no
+completed security assessment". Its URL and API key exist only as GitHub Actions secrets and cannot be read back from the
+host, so the step was not repairable from this side. The owner authorised replacing it with the platform's own scanners.
+The gate now runs gitleaks over the commit range, semgrep against the base commit, and trivy against the dependency
+manifest. All four workflows pass on the deployed commit and 8.31 passes on measurement.
+
+Two details worth keeping. Semgrep is run with `--baseline-commit` because the platform's own code carries pre-existing
+`avoid-sqlalchemy-text` findings: an unbounded `--error` would have made the gate permanently red on debt that predates
+it, and a gate everyone learns to ignore is worse than no gate. The existing debt is a real finding and belongs in the
+register, not behind a red build. And `.trivyignore` carries exactly one exception, CVE-2026-102268 in pyjwt, with its
+reason: the fix cannot be installed without removing semgrep, which pins `pyjwt[crypto]~=2.13.0`. The host release gate
+does not read that file and still records the critical, so the exception is scoped to CI.
+
+**Seven governance controls closed on a real register.** Forty-seven controls were unevidenced because the decision or
+organisational record they ask for was held nowhere: who approved the framework, who is the accountable owner, who holds
+the security function, what the crisis roles are, what the governing body mandated. `governance_records` (m123) now holds
+them as decisions with an author, a date, the authorising basis and a review date. Closed: DORA Art.5, NIS2
+Art.20.1, 20.1.b, 20.3, 20.4, Art.21.2.c.6 and ISO 8.30.
+
+The line this table must not cross, and a guard now enforces it: a DECISION is something the owner can make; a RECORD of
+something that must first happen is not. Nothing in the seed records training, awareness delivery, a social-engineering
+exercise or a penetration test, because those are events. The governance review (Art.20.4) was actually conducted against
+the registers, and its minutes cite the measured position: 239 passing, 0 failing, 47 not evidenced, 47 risks with
+decisions, 48 corrective actions, 3 incidents, 615 open findings.
+
+**A self-referential defect found by closing controls.** With eight controls closed, exactly one row still failed: the
+corrective-action control itself. It counted every failing control as a gap needing an action, including its own row, so
+once it tripped it could never recover. The count now excludes any control evidenced by that collector, by collector name
+rather than control id, and a guard pins it.
+
+Register moved from 239 pass / 1 fail / 47 not tested to **246 pass / 0 fail / 40 not tested**. Suite 1,536 green.
+
 ## Progress after writing
 
 **Updated 30 November 2026, same day.** The incident and detection cluster was built. Six of the 32 buildable controls

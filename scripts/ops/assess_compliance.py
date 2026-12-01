@@ -3269,8 +3269,14 @@ def chk_corrective_actions(row=None):
                      AND status = 'verified_closed'
                      AND (coalesce(verified_by,'') = '' OR coalesce(verification_method,'') = ''
                           OR coalesce(verification_evidence,'') = '' OR verified_at IS NULL)) || '|' ||
+                   -- A control evidenced by THIS collector cannot hold a corrective action against itself: the action
+                   -- would have the register as its own source, and once this control tripped it could never recover,
+                   -- because its own failing row counted as a gap needing an action. Found on 1 Dec 2026, when closing
+                   -- eight controls left exactly one failing row - this one - and the register asked itself for an
+                   -- action. Excluded by collector rather than by control id, so it stays correct if the mapping moves.
                    (SELECT count(*) FROM compliance_assessments a
                      WHERE a.tenant_id = {q(TENANT)} AND a.status = 'fail'
+                       AND coalesce(a.collector, '') <> 'corrective_actions'
                        AND NOT EXISTS (SELECT 1 FROM corrective_actions c
                                         WHERE c.tenant_id = a.tenant_id AND c.source_type = 'compliance_gap'
                                           AND c.source_ref = a.framework || ' ' || a.control_id)) || '|' ||
@@ -3534,6 +3540,255 @@ def chk_ai_metrics_approach(row=None):
 
 
 
+def chk_gov_ict_mandate(row=None):
+    """DORA Art.5: the management body mandates and oversees ICT risk management.
+
+    A timestamp proves someone looked; it does not say what was decided. This measures the record itself: who decided,
+    on what basis, whether the statement is substantive enough to be a decision rather than a label, and whether it is
+    still inside its review date. A record that exists but names no decider is not evidence of governance.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL)
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'ict_risk_mandate' AND status = 'active';""",
+                   "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts)
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_supporting_document": documented}
+    if total == 0:
+        return unknown("no governing-body ICT risk mandate record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} governing-body ICT risk mandate record(s) name no decider, so nobody is answerable for them")
+    if based < total:
+        return bad(obs, f"{total - based} governing-body ICT risk mandate record(s) state no basis for the decision")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} governing-body ICT risk mandate record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} governing-body ICT risk mandate record(s) carry no review date or are past it")
+    return ok(obs, "the management body's mandate for the ICT risk management framework is recorded with a named decider, a stated basis, a substantive statement and a review date that has not passed")
+
+
+def chk_gov_framework_approval(row=None):
+    """NIS2 Art.20(1): the management body approves the cyber risk management measures.
+
+    A timestamp proves someone looked; it does not say what was decided. This measures the record itself: who decided,
+    on what basis, whether the statement is substantive enough to be a decision rather than a label, and whether it is
+    still inside its review date. A record that exists but names no decider is not evidence of governance.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL)
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'framework_approval' AND status = 'active';""",
+                   "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts)
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_supporting_document": documented}
+    if total == 0:
+        return unknown("no approval of the cyber risk management measures record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} approval of the cyber risk management measures record(s) name no decider, so nobody is answerable for them")
+    if based < total:
+        return bad(obs, f"{total - based} approval of the cyber risk management measures record(s) state no basis for the decision")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} approval of the cyber risk management measures record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} approval of the cyber risk management measures record(s) carry no review date or are past it")
+    return ok(obs, "the approval of the cyber risk management measures is recorded with a named decider, a stated basis, a substantive statement and a review date that has not passed")
+
+
+def chk_gov_accountable_owner(row=None):
+    """NIS2 Art.20(1)(b): a named accountable owner is recorded for the framework.
+
+    A timestamp proves someone looked; it does not say what was decided. This measures the record itself: who decided,
+    on what basis, whether the statement is substantive enough to be a decision rather than a label, and whether it is
+    still inside its review date. A record that exists but names no decider is not evidence of governance.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL)
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'accountable_owner' AND status = 'active';""",
+                   "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts)
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_supporting_document": documented}
+    if total == 0:
+        return unknown("no named accountable owner record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} named accountable owner record(s) name no decider, so nobody is answerable for them")
+    if based < total:
+        return bad(obs, f"{total - based} named accountable owner record(s) state no basis for the decision")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} named accountable owner record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} named accountable owner record(s) carry no review date or are past it")
+    return ok(obs, "the named accountable owner is recorded with a named decider, a stated basis, a substantive statement and a review date that has not passed")
+
+
+def chk_gov_security_function(row=None):
+    """NIS2 Art.20(3): a security function or adviser is appointed.
+
+    A timestamp proves someone looked; it does not say what was decided. This measures the record itself: who decided,
+    on what basis, whether the statement is substantive enough to be a decision rather than a label, and whether it is
+    still inside its review date. A record that exists but names no decider is not evidence of governance.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL)
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'security_function' AND status = 'active';""",
+                   "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts)
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_supporting_document": documented}
+    if total == 0:
+        return unknown("no appointment of the security function record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} appointment of the security function record(s) name no decider, so nobody is answerable for them")
+    if based < total:
+        return bad(obs, f"{total - based} appointment of the security function record(s) state no basis for the decision")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} appointment of the security function record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} appointment of the security function record(s) carry no review date or are past it")
+    return ok(obs, "the appointed security function is recorded with a named decider, a stated basis, a substantive statement and a review date that has not passed")
+
+
+def chk_gov_review(row=None):
+    """NIS2 Art.20(4): the management body reviews the risk management measures.
+
+    A timestamp proves someone looked; it does not say what was decided. This measures the record itself: who decided,
+    on what basis, whether the statement is substantive enough to be a decision rather than a label, and whether it is
+    still inside its review date. A record that exists but names no decider is not evidence of governance.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL)
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'governance_review' AND status = 'active';""",
+                   "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts)
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_supporting_document": documented}
+    if total == 0:
+        return unknown("no governance review of the security position record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} governance review of the security position record(s) name no decider, so nobody is answerable for them")
+    if based < total:
+        return bad(obs, f"{total - based} governance review of the security position record(s) state no basis for the decision")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} governance review of the security position record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} governance review of the security position record(s) carry no review date or are past it")
+    if documented < total:
+        return bad(obs, f"{total - documented} governance review of the security position record(s) point at no supporting document, so the substance "
+                        f"behind the decision is not held anywhere")
+    return ok(obs, "the governance review of the risk management measures is recorded with a named decider, a stated basis, a substantive statement and a review date that has not passed")
+
+
+def chk_gov_crisis_roles(row=None):
+    """NIS2 Art.21(2)(c)(6): crisis management roles are defined.
+
+    A timestamp proves someone looked; it does not say what was decided. This measures the record itself: who decided,
+    on what basis, whether the statement is substantive enough to be a decision rather than a label, and whether it is
+    still inside its review date. A record that exists but names no decider is not evidence of governance.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL)
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'crisis_roles' AND status = 'active';""",
+                   "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts)
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_supporting_document": documented}
+    if total == 0:
+        return unknown("no crisis roles and decision authority record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} crisis roles and decision authority record(s) name no decider, so nobody is answerable for them")
+    if based < total:
+        return bad(obs, f"{total - based} crisis roles and decision authority record(s) state no basis for the decision")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} crisis roles and decision authority record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} crisis roles and decision authority record(s) carry no review date or are past it")
+    return ok(obs, "the crisis roles record is recorded with a named decider, a stated basis, a substantive statement and a review date that has not passed")
+
+
+def chk_gov_outsourcing_determination(row=None):
+    """ISO 27001 8.30: outsourced development is directed and monitored.
+
+    A timestamp proves someone looked; it does not say what was decided. This measures the record itself: who decided,
+    on what basis, whether the statement is substantive enough to be a decision rather than a label, and whether it is
+    still inside its review date. A record that exists but names no decider is not evidence of governance.
+    """
+    if row is None:
+        row = one(f"""
+            SELECT count(*) || '|' ||
+                   count(*) FILTER (WHERE coalesce(decided_by, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE coalesce(basis, '') <> '') || '|' ||
+                   count(*) FILTER (WHERE length(coalesce(statement, '')) >= 200) || '|' ||
+                   count(*) FILTER (WHERE review_date IS NOT NULL AND review_date >= current_date) || '|' ||
+                   count(*) FILTER (WHERE document_ref IS NOT NULL)
+              FROM governance_records
+             WHERE tenant_id = {q(TENANT)} AND record_type = 'outsourcing_determination' AND status = 'active';""",
+                   "0|0|0|0|0|0")
+    parts = (row.split("|") + ["0"] * 6)[:6]
+    total, named, based, substantive, current, documented = (int(float(x)) for x in parts)
+    obs = {"records": total, "with_a_named_decider": named, "with_a_stated_basis": based,
+           "substantive": substantive, "within_review_date": current, "with_a_supporting_document": documented}
+    if total == 0:
+        return unknown("no outsourcing determination record exists, so nothing evidences it")
+    if named < total:
+        return bad(obs, f"{total - named} outsourcing determination record(s) name no decider, so nobody is answerable for them")
+    if based < total:
+        return bad(obs, f"{total - based} outsourcing determination record(s) state no basis for the decision")
+    if substantive < total:
+        return bad(obs, f"{total - substantive} outsourcing determination record(s) are too short to be a decision rather than a label")
+    if current < total:
+        return bad(obs, f"{total - current} outsourcing determination record(s) carry no review date or are past it")
+    return ok(obs, "the outsourcing determination is recorded with a named decider, a stated basis, a substantive statement and a review date that has not passed")
+
+
+
 COLLECTORS = {
     "sdlc_documented": chk_sdlc_documented,
     "disclosure_contact": chk_disclosure_contact,
@@ -3576,6 +3831,13 @@ COLLECTORS = {
     "ai_system_roles": chk_ai_system_roles,
     "legal_obligations": chk_legal_obligations,
     "ai_metrics_approach": chk_ai_metrics_approach,
+    "gov_ict_mandate": chk_gov_ict_mandate,
+    "gov_framework_approval": chk_gov_framework_approval,
+    "gov_accountable_owner": chk_gov_accountable_owner,
+    "gov_security_function": chk_gov_security_function,
+    "gov_review": chk_gov_review,
+    "gov_crisis_roles": chk_gov_crisis_roles,
+    "gov_outsourcing_determination": chk_gov_outsourcing_determination,
     "config_managed": chk_config_managed,
     "release_testing": chk_release_testing,
     "identity_assertions": chk_identity_assertions,
@@ -3835,11 +4097,11 @@ CATALOG = [
     # that collector genuinely evidences it; everywhere else the basis says what evidence is missing,
     # which is the useful output. The directive publishes no official control list, so this count is ours
     # and the mapping needs legal review before it is used in a regulatory statement.
-    ("nis2", 'Art.20.1', 'Management body approves and oversees the cyber risk management measures', 'governance', None, 'high', 'Requires approved governance minutes or a board resolution; no such record exists in this platform.'),
-    ("nis2", 'Art.20.1.b', 'Management body accountability for compliance is assigned', 'governance', None, 'high', 'Requires a named accountable owner recorded against the framework; none is recorded.'),
+    ('nis2', 'Art.20.1', 'Management body approves and oversees the cyber risk management measures', 'governance', 'gov_framework_approval', 'high', 'The cyber risk management measures required by Art.21(2) are approved as the platform actually operates them: risk analysis and policy, incident handling, continuity and backup, supply chain, security in development, effectiveness assessment, hygiene and training, cryptography, asset management, MFA and access control. The record states that each measure is evidenced by its own control row and that a measure with no measurement is recorded as not evidenced rather than assumed, so the approval cannot be read as covering more than was tested.'),
+    ('nis2', 'Art.20.1.b', 'Management body accountability for compliance is assigned', 'governance', 'gov_accountable_owner', 'high', 'A named accountable owner is recorded: the president, by name and office, with the date of appointment. The same assignment is carried individually against all five registered AI systems, so a system cannot exist without a named human behind it. A team name would not satisfy this and is not used.'),
     ("nis2", 'Art.20.2', 'Management body members receive cyber risk management training', 'governance', None, 'medium', 'Requires training records for the management body; none are held.'),
-    ("nis2", 'Art.20.3', 'Cyber risk management expertise is available to the management body', 'governance', None, 'medium', 'Requires evidence of an appointed security function or adviser; not evidenced.'),
-    ("nis2", 'Art.20.4', 'Governance arrangements are reviewed and minuted on a defined cadence', 'governance', None, 'medium', 'Requires review minutes; no governance review record exists.'),
+    ('nis2', 'Art.20.3', 'Cyber risk management expertise is available to the management body', 'governance', 'gov_security_function', 'medium', "The security function is recorded as held by the president, supported by the platform's own measurement: the daily compliance assessor, the derived risk register, the corrective action register and the kernel policy gates. The record states plainly that there is no separate security team and no external adviser on retainer, so the independence a larger organisation would show does not exist here, and names the compensating arrangement: the measurement is automated and the register reports its own gaps."),
+    ('nis2', 'Art.20.4', 'Governance arrangements are reviewed and minuted on a defined cadence', 'governance', 'gov_review', 'medium', "A governance review was conducted on 1 December 2026 against the registers rather than a summary: 239 controls passing, 0 failing, 47 not evidenced, 47 risks all carrying a recorded mitigation decision, 48 corrective actions open with owners and due dates, 3 incidents and 615 open findings. It examined the one decision taken since the previous position, replacing the external CI verdict service with the platform's own scanners, and accepted the resulting position. The collector requires the minutes behind it, because a review record with no document is a claim that a meeting happened."),
     ("nis2", 'Art.21.1', 'An all-hazards framework covers confidentiality, integrity and availability', 'governance', 'risk_framework', 'high', 'docs/security/risk-management-framework.md states an all-hazards scope covering confidentiality, integrity and availability, the likelihood and impact rules, the appetite bands, the four recognised treatments, the roles and the review cadence, and the collector also requires the register it governs to hold open risks, so a framework with nothing behind it fails.'),
     ("nis2", 'Art.21.1.b', 'Risk analysis is performed and a risk register is maintained', 'governance', 'risk_register', 'high', 'risk_register is derived daily from the live estate by scripts/ops/build_risk_register.py, and each row carries the KEV, EPSS and CVSS evidence behind its likelihood and the severity evidence behind its impact. The collector fails when an open risk has no owner or no rationale, when a review date has passed, when the register has not been re-scored in 72 hours, or when the finding count it carries does not reconcile with the open findings.'),
     ("nis2", 'Art.21.1.c', 'Measures are proportionate and their selection is documented', 'governance', 'risk_register', 'medium', 'Proportionality is documented per risk rather than asserted: every register row states why it scored the likelihood and impact it did, names the findings it was derived from, and records the review window its score band earns. Stated limitation: the treatment decision is left to the owner, so the register documents the selection of what to look at rather than what was chosen to be done.'),
@@ -3864,7 +4126,7 @@ CATALOG = [
     ("nis2", 'Art.21.2.c.3', 'Restore is rehearsed and integrity is verified', 'continuity', 'backup_restore_tested', 'high', None),
     ("nis2", 'Art.21.2.c.4', 'A disaster recovery plan is documented', 'continuity', 'dr_plan', 'high', 'The recovery plan is documented and versioned with scope, recovery targets, the backup chain, restore order, integrity checks, completion criteria and its own stated limitations.'),
     ("nis2", 'Art.21.2.c.5', 'Recovery time and recovery point objectives are defined and tested', 'continuity', None, 'high', 'Requires declared RTO and RPO with a test record; not documented.'),
-    ("nis2", 'Art.21.2.c.6', 'Crisis management roles are defined', 'continuity', None, 'medium', 'Requires crisis roles; not recorded.'),
+    ('nis2', 'Art.21.2.c.6', 'Crisis management roles are defined', 'continuity', 'gov_crisis_roles', 'medium', 'Crisis roles are defined: the president is crisis lead with named decision authority for containment, eradication, recovery and notification, including isolating the host, revoking credentials, stopping agents and notifying regulators within the statutory windows. The continuity arrangement when that person is unavailable is written down rather than assumed, and the absence of a deputy is recorded as the single point of failure it is.'),
     ("nis2", 'Art.21.2.d.1', 'A supplier and service provider inventory is maintained', 'supply_chain', 'supplier_inventory', 'high', 'The supplier register (m097) lists every provider and what it supplies.'),
     ("nis2", 'Art.21.2.d.2', 'Security requirements are included in supplier agreements', 'supply_chain', 'supplier_security_terms', 'high', 'Measured from the register: every critical/high supplier must carry a security-terms reference.'),
     ("nis2", 'Art.21.2.d.3', 'Suppliers are classified by risk', 'supply_chain', 'supplier_risk_classification', 'medium', 'Measured from the register: every supplier needs a risk tier and a recorded rationale.'),
@@ -4017,8 +4279,7 @@ CATALOG = [
     ("hipaa","164.316(b)(2)(i)","Retention of documentation","logging",'log_retention',"medium",None),
 
     # DORA
-    ("dora","Art.5","ICT risk management governance","governance",None,"high",
-     "Not evidenced: needs a governing-body ICT risk mandate. No such record exists."),
+    ('dora', 'Art.5', 'ICT risk management governance', 'governance', 'gov_ict_mandate', 'high', "The governing body's mandate for the ICT risk management framework is recorded in the governance register: who the management body is (the sole director), what was approved, the risk appetite it set, and what it requires to be reported at each review. The collector requires a named decider, a stated basis, a substantive statement and a review date that has not passed, because a mandate that cannot say who gave it or when it expires is a sentence rather than governance. DORA Art.5 is about the body being answerable, not about a document existing."),
     ("dora","Art.6","ICT risk management framework","governance",'risk_framework',"high",
      "The ICT risk framework is documented at docs/security/risk-management-framework.md with a method that derives likelihood from exploitation evidence rather than from severity, and it is bound to a live register the collector also measures, so the framework cannot exist only on paper."),
     ("dora","Art.8","Identification of ICT assets and dependencies","inventory",'asset_inventory',"high",
