@@ -264,8 +264,13 @@ class Handler(socketserver.StreamRequestHandler):
         except OSError:
             pass
 
-    def _refuse(self, code: int, reason: str, host: str, port: int) -> None:
-        _log({"decision": "deny", "host": host, "port": port, "reason": reason})
+    def _refuse(self, code: int, reason: str, host: str, port: int,
+                limit: str | None = None) -> None:
+        entry = {"decision": "deny", "host": host, "port": port, "reason": reason}
+        if limit:
+            # WHY it refused, so the reader can tell the authorised ceiling from a policy refusal.
+            entry["limit"] = limit
+        _log(entry)
         body = f"gds-egress: {reason}".encode()
         self.wfile.write(
             b"HTTP/1.1 " + str(code).encode() + b" Denied\r\n"
@@ -290,6 +295,11 @@ class Handler(socketserver.StreamRequestHandler):
             address, reason = self._decide(host, port, "CONNECT")
             if reason:
                 self._refuse(403, reason, host, port)
+                return
+            allowed, spent = spend_action()
+            if not allowed:
+                self._refuse(429, f"action budget exhausted: {spent} of {MAX_ACTIONS} authorised "
+                                  f"actions already spent", host, port, limit="action_budget")
                 return
             try:
                 upstream = socket.create_connection((address, port), timeout=CONNECT_TIMEOUT)
@@ -323,6 +333,11 @@ class Handler(socketserver.StreamRequestHandler):
         address, reason = self._decide(parts.hostname, port, method)
         if reason:
             self._refuse(403, reason, parts.hostname, port)
+            return
+        allowed, spent = spend_action()
+        if not allowed:
+            self._refuse(429, f"action budget exhausted: {spent} of {MAX_ACTIONS} authorised "
+                              f"actions already spent", parts.hostname, port)
             return
         try:
             upstream = socket.create_connection((address, port), timeout=CONNECT_TIMEOUT)
@@ -492,6 +507,24 @@ class DNSServer(socketserver.ThreadingUDPServer):
 
 SOCKS_PORT = int(os.environ.get("GDS_EGRESS_SOCKS_PORT", "1080"))
 
+# THE ACTION BUDGET IS ENFORCED HERE because this is the only process that sees every connection a
+# tool makes. 0 means no budget was set (a substrate task that is not a governed scan).
+MAX_ACTIONS = int(os.environ.get("GDS_EGRESS_MAX_ACTIONS", "0"))
+_actions_lock = threading.Lock()
+_actions_spent = 0
+
+
+def spend_action() -> tuple[bool, int]:
+    """Claim one action from the task's budget. Returns (allowed, spent_after)."""
+    global _actions_spent
+    if MAX_ACTIONS <= 0:
+        return True, 0
+    with _actions_lock:
+        if _actions_spent >= MAX_ACTIONS:
+            return False, _actions_spent
+        _actions_spent += 1
+        return True, _actions_spent
+
 
 def _socks_reply(sock, version: int, granted: bool, bind_ip: str = "0.0.0.0") -> None:
     if version == 5:
@@ -534,6 +567,14 @@ class SocksHandler(socketserver.BaseRequestHandler):
         if reason:
             _log({"decision": "deny", "host": host, "port": port, "method": f"SOCKS{version}",
                   "reason": reason})
+            _socks_reply(sock, version, False)
+            return
+        allowed, spent = spend_action()
+        if not allowed:
+            _log({"decision": "deny", "limit": "action_budget", "host": host, "port": port,
+                  "method": f"SOCKS{version}",
+                  "reason": (f"action budget exhausted: {spent} of {MAX_ACTIONS} authorised "
+                             f"actions already spent")})
             _socks_reply(sock, version, False)
             return
         try:
@@ -623,7 +664,8 @@ def main() -> int:
         # Binding 53 needs NET_BIND_SERVICE; without it the proxy still proxies, and the log says
         # DNS is unavailable rather than leaving a tool to fail with "no address found for host".
         _log({"event": "dns-unavailable", "port": DNS_PORT, "error": str(exc)})
-    _log({"event": "start", "port": LISTEN_PORT, "allowed": sorted(f"{h}:{p}" for h, p in allowed),
+    _log({"event": "start", "port": LISTEN_PORT, "max_actions": MAX_ACTIONS,
+          "allowed": sorted(f"{h}:{p}" for h, p in allowed),
           "blocked_ranges": len(BLOCKED_V4) + len(BLOCKED_V6)})
     if not allowed:
         _log({"event": "warning",
