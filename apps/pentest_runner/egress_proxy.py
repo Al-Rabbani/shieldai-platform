@@ -289,6 +289,17 @@ class Handler(socketserver.StreamRequestHandler):
             self._refuse(400, "malformed request line", "", 0)
             return
 
+        # THE COUNTER IS THE PROXY'S OWN. Answered before the allowlist because it is not a request to
+        # the target - it is the runner asking what this proxy charged. Logged without a "decision" key
+        # so it can never be read as an allow or a deny.
+        if target.rstrip("/") == "/__gds_stats":
+            body = json.dumps({"spent": _actions_spent, "max": MAX_ACTIONS}).encode()
+            self.wfile.write(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                + str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body
+            )
+            return
+
         if method.upper() == "CONNECT":
             host, _, port_text = target.partition(":")
             port = int(port_text or 443)
