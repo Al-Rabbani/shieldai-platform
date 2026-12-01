@@ -349,6 +349,19 @@ async def set_finding_status(
             except MissingEvidenceProof as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+            # M8: evidence proves the finding was REAL. It never proved the finding was FIXED, so a
+            # pentest finding could be closed on the strength of the very evidence that opened it.
+            if requested in {"remediated", "closed"}:
+                from gds_api.pentest.retest_binding import (
+                    MissingRetestProof,
+                    require_retest_proof,
+                )
+                try:
+                    await require_retest_proof(
+                        db, tenant_id=current_user.tenant_id, finding_id=finding_id)
+                except MissingRetestProof as exc:
+                    raise HTTPException(status_code=409, detail=str(exc)) from exc
+
     row = (await db.execute(text("""
         UPDATE findings
            SET status = :status,
