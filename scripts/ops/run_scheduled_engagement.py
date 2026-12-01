@@ -56,6 +56,8 @@ async def main() -> int:
               f"(cooldown {plan['cooldown_hours']:g}h, cap {plan['max_engagements']})")
         if plan.get("reason"):
             print(f"  nothing to do: {plan['reason']}")
+        for item in result.get("reaped") or []:
+            print(f"  reaped  {item[target]} (abandoned since {item[started_at]})")
         for item in plan.get("running") or []:
             print(f"  already running: {item['target']} since {item['started_at']}")
         for item in plan["engage"]:
