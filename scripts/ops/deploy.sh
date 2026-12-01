@@ -341,6 +341,32 @@ if ! apps/api/venv/bin/python scripts/ops/migrate.py; then
 fi
 stamp_release "$NEW"
 
+# ---- Pentest isolation runner (M2) ------------------------------------------------------------
+# The runner holds the Docker socket so the API never does. Its code, its egress proxy image and its
+# unit are all versioned here: without this stage a fix to the runner would be committed and
+# deployed while the host kept running the old copy, which is exactly the failure this prevents.
+echo "  installing the pentest isolation runner..."
+install -d -m 755 /opt/gds-runner
+install -m 644 -o root -g root apps/pentest_runner/runner.py /opt/gds-runner/runner.py
+if [ ! -x /opt/gds-runner/venv/bin/python ]; then
+  python3 -m venv /opt/gds-runner/venv
+  /opt/gds-runner/venv/bin/pip install -q --upgrade pip
+  /opt/gds-runner/venv/bin/pip install -q "docker==7.1.0"
+fi
+id gds-runner >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin gds-runner
+usermod -aG docker gds-runner >/dev/null 2>&1 || true
+if ! docker build -q -t gds/egress-proxy:local -f deploy/docker/egress-proxy/Dockerfile deploy/docker/egress-proxy >/dev/null; then
+  fail "the egress proxy image could not be built"
+fi
+install -m 644 -o root -g root deploy/systemd/gds-pentest-runner.service /etc/systemd/system/gds-pentest-runner.service
+if [ -f /etc/gds/pentest-runner.env ]; then
+  systemctl daemon-reload
+  systemctl enable gds-pentest-runner >/dev/null 2>&1 || true
+  systemctl restart gds-pentest-runner || fail "the pentest isolation runner did not start"
+else
+  echo "    runner not started: /etc/gds/pentest-runner.env is absent, so it has no token"
+fi
+
 # Install the ops scripts that now live in version control. Without this the host copy in
 # /usr/local/bin silently keeps running an older backup/watcher/drill than the repo holds - the
 # failure mode where a fix is committed, reviewed and deployed, and the scheduled job never sees it.
