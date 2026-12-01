@@ -1,0 +1,10 @@
+# Vulnerability-gate exceptions.
+#
+# An entry with no reason is a suppressed critical, which is worse than a failing build: it looks clean and is not.
+# Every line below names the advisory, why it cannot be fixed here, and where it is tracked.
+#
+# CVE-2026-102268 — pyjwt 2.13.0, fixed in 2.14.0. The fix CANNOT be installed without removing the static analyser
+# this gate depends on: semgrep declares pyjwt[crypto]~=2.13.0, and that constraint excludes 2.14.x. It is recorded as a
+# known critical by the host release gate, which does NOT ignore it, and it is carried in the compliance register. This
+# exception covers only the CI dependency step; it does not hide the vulnerability from the release gate.
+CVE-2026-102268
