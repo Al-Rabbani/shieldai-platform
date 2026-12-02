@@ -11,6 +11,16 @@ CRON = ROOT / "config/cron/root.crontab"
 DEPLOY = ROOT / "scripts/ops/deploy.sh"
 
 
+def _fresh(hours_ago=1):
+    """A timestamp DERIVED from the clock.
+
+    These rows carried fixed 2026-12-01 dates while the collector refuses a record older than 26 hours, so
+    the guards were time bombs that would go red the morning after they were written.
+    """
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
+
+
 def collector():
     import importlib.util
     spec = importlib.util.spec_from_file_location("ac", str(ASSESS))
@@ -20,28 +30,28 @@ def collector():
 
 
 def test_a_fully_authorised_host_passes_and_states_exposure():
-    r = collector()("29|29|29|2026-12-01T02:00:00+00:00|30|0|0|3|8|")
+    r = collector()(f"29|29|29|{_fresh()}|30|0|0|3|8|")
     assert r["verdict"] == "pass"
     assert "3 public" in r["detail"]
     assert "firewalled" in r["detail"]
 
 
 def test_an_unauthorised_listener_fails_and_names_it():
-    r = collector()("29|30|29|2026-12-01T02:00:00+00:00|30|0|1|3|8|0.0.0.0:4444 nc")
+    r = collector()(f"29|30|29|{_fresh()}|30|0|1|3|8|0.0.0.0:4444 nc")
     assert r["verdict"] == "fail"
     assert "not in the authorised map" in r["detail"]
     assert "4444" in r["detail"]
 
 
 def test_a_stale_map_fails():
-    r = collector()("29|29|29|2026-11-28T00:00:00+00:00|30|0|0|3|8|")
+    r = collector()(f"29|29|29|{_fresh(hours_ago=24 * 40)}|30|0|0|3|8|")
     assert r["verdict"] == "fail"
     assert "hours old" in r["detail"]
 
 
 def test_no_listeners_is_not_evidence():
     """A running host always has listening sockets; zero means the measurement failed, not that the host is closed."""
-    r = collector()("0|0|0|2026-12-01T02:00:00+00:00|0|0|0|0|0|")
+    r = collector()(f"0|0|0|{_fresh()}|0|0|0|0|0|")
     assert r["verdict"] == "not_tested"
 
 

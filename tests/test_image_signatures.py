@@ -27,7 +27,22 @@ def collector():
 GOOD = "5|5|0|0|{ts}|True"
 
 
-def _row(ts="2026-12-01T01:30:00+00:00"):
+def _fresh(hours_ago=1):
+    """A timestamp DERIVED from the clock, so a guard fails only for the reason it names."""
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
+
+
+def _row(ts=None):
+    """A record checked an hour ago. The date is DERIVED, never written down.
+
+    This row previously carried a fixed 2026-12-01 timestamp while the collector fails a record older than 26
+    hours, so the guard passed on the day it was written and went red the next morning: a time bomb, not a test.
+    What it asserts is "a fresh record passes", and that does not depend on what day it is.
+    """
+    if ts is None:
+        from datetime import datetime, timedelta, timezone
+        ts = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
     return GOOD.format(ts=ts)
 
 
@@ -38,14 +53,14 @@ def test_every_running_image_verified_passes():
 
 
 def test_one_unverified_image_fails():
-    r = collector()("5|4|1|0|2026-12-01T01:30:00+00:00|True")
+    r = collector()(f"5|4|1|0|{_fresh()}|True")
     assert r["verdict"] == "fail"
     assert "no valid signature" in r["detail"]
 
 
 def test_an_image_whose_digest_changed_fails():
     """The whole point of signing a digest: the same tag resolving to different content must not pass."""
-    r = collector()("5|4|0|1|2026-12-01T01:30:00+00:00|True")
+    r = collector()(f"5|4|0|1|{_fresh()}|True")
     assert r["verdict"] == "fail"
     assert "different digest" in r["detail"]
 
@@ -58,14 +73,14 @@ def test_a_stale_record_fails():
 
 def test_an_unversioned_public_key_fails():
     """If the key that verifies the images is not in the repository, the verifier cannot be audited."""
-    r = collector()("5|5|0|0|2026-12-01T01:30:00+00:00|False")
+    r = collector()(f"5|5|0|0|{_fresh()}|False")
     assert r["verdict"] == "fail"
     assert "not versioned" in r["detail"]
 
 
 def test_a_record_covering_no_containers_is_not_evidence():
     """The platform's word for "cannot be measured" is not_tested, and an empty record must land there."""
-    r = collector()("0|0|0|0|2026-12-01T01:30:00+00:00|True")
+    r = collector()(f"0|0|0|0|{_fresh()}|True")
     assert r["verdict"] == "not_tested"
 
 

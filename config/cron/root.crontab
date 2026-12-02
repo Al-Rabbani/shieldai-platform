@@ -131,3 +131,14 @@
 55 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/score_asset_criticality.py --apply >> /var/log/gds/asset-criticality.log 2>&1
 10 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/intel_sync.py >> /var/log/gds/intel-sync.log 2>&1
 30 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/classify_data.py --apply >> /var/log/gds/data-classification.log 2>&1
+
+# Hardcoded-secret scan of the tree AND its history, nightly. The scan existed on one branch only, and the tool it
+# calls (gitleaks) had never been in this gateway at all, so nothing here looked for a committed credential. Two
+# historical findings are open on purpose: a key that an earlier version of the onboarding runbook carried, and the
+# bridge key a deploy script used. Both need a decision (rotate or accept), not a suppression.
+45 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api ./apps/api/venv/bin/python scripts/ops/secrets_scan.py >> /var/log/gds/secrets-scan.log 2>&1
+
+# The coverage ratchet, weekly on Sunday. It runs the whole suite under coverage (about 23 minutes measured 2 Dec 2026),
+# which is why it is not nightly, and it fails when the measured figure drops below the committed floor. A ratchet that
+# nothing runs is a number nobody defends.
+30 1 * * 0 cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api ./apps/api/venv/bin/python scripts/ops/coverage_gate.py --run >> /var/log/gds/coverage-gate.log 2>&1

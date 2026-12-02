@@ -1,0 +1,32 @@
+# Suppressions for the platform's own secret scan, reviewable here rather than hidden inside the scanner.
+#
+# _gitleaks_config_args() passes this file to gitleaks whenever it scans this tree, so every suppression is in the
+# repository where it can be argued with. Entries are EXACT VALUES, not file paths: allowlisting a path would blind the
+# scanner to a real credential committed to that same file later, which is the failure mode a secret scan exists to
+# prevent.
+#
+# Each entry was read at the commit that produced it before being written here, not inferred from a masked value.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholder strings the repository itself contains. None is a credential."
+regexes = [
+  # apps/api/deploy/kernel_phase4_stress_test.sh: the bridge call demonstrates the header with the variable's NAME as
+  # its value, so the script can be read without anyone pasting a live key into it.
+  '''REDACTED_SET_BRIDGE_API_KEY''',
+  # docs/runbooks/customer-onboarding.md: the runbook shows a customer what an issued key looks like and says in the
+  # value itself that it is not one.
+  '''gds_EXAMPLE_this_is_not_a_real_key_see_notes''',
+  # tests/test_secrets_scanner.py: the example PAT published in GitHub's own documentation, used to prove the scanner
+  # detects a PAT. The file is no longer in the tree; it survives only in history.
+  '''ghp_16C7e42F292c6912E7710c838347Ae178B4a''',
+  # apps/api/gds_api/autofix/engine.py: a deleted scaffold whose test fixture is a sequential fake.
+  '''sk-1234567890abcdef''',
+]
+
+# Compiled bytecode of a scanned source file. A secret in a .pyc is a copy of one in a .py, and the .py is scanned, so
+# reading the bytecode only multiplies the same finding (and gitleaks cannot report a useful line inside it).
+paths = [
+  '''__pycache__''',
+]

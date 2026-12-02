@@ -135,7 +135,14 @@ def scan_secrets(base, head):
         return {"status": "not_run", "count": 0, "detail": "gitleaks is not installed"}
     report = Path(tempfile.mkstemp(suffix=".json")[1])
     log_opts = f"--log-opts={base}..{head}" if base and base != head else "--no-git"
+    # The repository's own allowlist, so one declared policy governs this scan and the nightly secrets_scan. Without it
+    # the gate read .gitleaks.toml's own fixture strings as secrets and blocked the release that ADDED the allowlist.
+    # The bypass this creates is stated in that file's header: a suppression added in the same change as a secret hides
+    # that secret here, so suppressions belong in their own reviewed change.
+    cfg = Path(".gitleaks.toml")
+    cfg_args = ["--config", str(cfg)] if cfg.is_file() else []
     rc, out, err, secs = run(["gitleaks", "detect", "--source", ".", log_opts, "--redact",
+                              *cfg_args,
                               "--report-format", "json", "--report-path", str(report)], timeout=300)
     leaks = []
     try:
