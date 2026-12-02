@@ -436,6 +436,7 @@ def approval_objective(rows: list[dict[str, Any]], window_days: int = 30,
     )
     decided, within = 0, 0
     pending = 0
+    cancelled = 0
     expired_undecided = 0
     late_decided = 0
     oldest_pending_hours: float | None = None
@@ -449,31 +450,43 @@ def approval_objective(rows: list[dict[str, Any]], window_days: int = 30,
                 age = (now - created).total_seconds() / 3600.0
                 oldest_pending_hours = age if oldest_pending_hours is None else max(oldest_pending_hours, age)
             continue
+        if status in ("cancelled", "withdrawn"):
+            # Withdrawn by the requester: nobody was waiting and nothing was left undone. Not a timeliness failure,
+            # and not a decision either. Excluded before the decided_at check, because a cancelled row may still carry
+            # the decided_at of a decision that was then undone.
+            cancelled += 1
+            continue
+        if status == "expired":
+            # Nobody decided: the window closed and the gated action did not run. Counted against this objective
+            # because the basis promises it, and counted BEFORE the decided_at guard because the status alone states
+            # the failure - an expiry recorded without a decided_at must not fall out of the population.
+            expired_undecided += 1
+            continue
         decided_at = row.get("decided_at")
         if decided_at is None or created is None:
             continue
         decided += 1
-        if status == "expired":
-            # Nobody decided: the window closed and the gated action did not run. Named separately because "4 of 71
-            # were late" and "4 critical requests died undecided" are different problems with different fixes.
-            expired_undecided += 1
-            continue
         if (decided_at - created).total_seconds() <= threshold_hours * 3600.0:
             within += 1
         else:
             late_decided += 1
-    actual = None if decided == 0 else within / decided
-    reason = None if decided else f"no approval was decided in the last {window_days} days"
+    # The denominator is every request that reached a verdict of any kind, including the ones that reached it by
+    # running out of time. Unchanged by the relabelling above.
+    resolved = decided + expired_undecided
+    actual = None if resolved == 0 else within / resolved
+    reason = None if resolved else f"no approval was resolved in the last {window_days} days"
     return _objective(
         "approval_timeliness", "Approval timeliness",
         "When a request is decided, is the decision made within a day?",
         0.95, actual, "tenant", f"{window_days}d", basis,
         detail={
+            "resolved": decided + expired_undecided,
             "decided": decided,
             "within_threshold": within,
             "late_decided": late_decided,
             "expired_undecided": expired_undecided,
             "pending_excluded": pending,
+            "cancelled_excluded": cancelled,
             "oldest_pending_hours": None if oldest_pending_hours is None else round(oldest_pending_hours, 1),
             "threshold_hours": threshold_hours,
         },

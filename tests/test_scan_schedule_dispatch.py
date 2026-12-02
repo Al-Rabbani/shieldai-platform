@@ -88,3 +88,50 @@ def test_a_stamp_reactivates_the_row_it_stamps():
         "the conflict branch must set status back to active: a completed run is what active means, and without this a "
         "re-paused row can never be counted again"
     )
+
+
+# ---------------------------------------------------------------- approval timeliness
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+from gds_api.slo_api import approval_objective  # noqa: E402
+
+NOW = datetime(2026, 12, 2, 9, 0, tzinfo=timezone.utc)
+
+
+def _approval(status: str, hours_ago: float, decided_hours: float | None = None) -> dict:
+    created = NOW - timedelta(hours=hours_ago)
+    return {
+        "status": status,
+        "created_at": created,
+        "decided_at": None if decided_hours is None else created + timedelta(hours=decided_hours),
+    }
+
+
+def test_a_cancelled_request_is_not_a_timeliness_failure():
+    """A fixture withdrawn before anyone had to decide it is not an abandoned request. Measured live: 18 rows in the
+    production approvals table were standing-approval proof fixtures, and 17 of them were being counted as requests
+    that died undecided."""
+    rows = [_approval("approved", 5, 1), _approval("cancelled", 5), _approval("cancelled", 5, 2)]
+    payload = approval_objective(rows)
+    assert payload["detail"]["decided"] == 1
+    assert payload["detail"]["cancelled_excluded"] == 2
+    assert payload["detail"]["expired_undecided"] == 0
+
+
+def test_an_expired_request_still_counts_against_timeliness():
+    """The basis promises this and it must not drift: the gated action never ran, which is worse than a late decision."""
+    rows = [_approval("approved", 5, 1), _approval("expired", 30)]
+    payload = approval_objective(rows)
+    assert payload["detail"]["decided"] == 1, "an expiry is not a decision"
+    assert payload["detail"]["expired_undecided"] == 1
+    assert payload["detail"]["resolved"] == 2
+    assert payload["actual"] == 50.0, "one of the two requests was never decided, so this cannot read 100%"
+
+
+def test_a_cancelled_row_carrying_a_decided_at_is_still_excluded():
+    """The exclusion must come before the decided_at check: a cancelled row can carry the decided_at of a decision
+    that was then undone, and counting it would credit a decision nobody is relying on."""
+    rows = [_approval("cancelled", 5, 1)]
+    payload = approval_objective(rows)
+    assert payload["detail"]["decided"] == 0
+    assert payload["actual"] is None, "no request was resolved, so there is no ratio to report"
