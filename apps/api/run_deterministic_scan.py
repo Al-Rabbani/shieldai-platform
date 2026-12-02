@@ -299,8 +299,12 @@ async def main():
 
         before = (await db.execute(text("SELECT count(*) FROM security_findings"))).scalar()
 
+        header_new = 0
+        header_failed = 0
         for url in TARGETS_HTTP:
             r = await check_headers(db, tenant_id, url)
+            header_new += r["new"]
+            header_failed += r["failed"]
             for k in totals:
                 totals[k] += r[k]
 
@@ -339,6 +343,27 @@ async def main():
             log(f"schedule stamp returned {r.returncode}: {(r.stderr or r.stdout or '').strip()[:160]}")
     except Exception as exc:  # noqa: BLE001 - bookkeeping must never fail the scan itself
         log(f"schedule stamp skipped: {type(exc).__name__}: {exc}")
+
+    # The header loop above IS the security_headers scan under another name: HEADER_RULES and check_headers fetch real
+    # response headers and record only what is genuinely absent. Nothing connected that work to the register row, so
+    # "Estate sweep: security_headers" read 105 hours silent while the measurement ran every six hours, and the
+    # freshness objective - which reads the register, not the code - counted it as a silent scanner.
+    # The count is the header findings, not totals["new"], because this row names one check and the row should not
+    # claim the port inventory's findings as its own.
+    try:
+        import subprocess
+        cmd = [sys.executable,
+               "/opt/gds-os/scripts/ops/scan_schedule_record.py",
+               "--name", "Estate sweep: security_headers",
+               "--tenant", str(tenant_id),
+               "--findings", str(header_new),
+               "--ok" if header_failed == 0 else "--fail"]
+        r = subprocess.run(cmd, check=False, timeout=120, capture_output=True, text=True)
+        if r.returncode != 0:
+            log(f"security_headers stamp returned {r.returncode}: "
+                f"{(r.stderr or r.stdout or '').strip()[:160]}")
+    except Exception as exc:  # noqa: BLE001 - bookkeeping must never fail the scan itself
+        log(f"security_headers stamp skipped: {type(exc).__name__}: {exc}")
     return 0
 
 

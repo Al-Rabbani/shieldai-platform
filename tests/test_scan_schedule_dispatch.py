@@ -159,3 +159,21 @@ def test_the_slo_checker_passes_no_flag_the_raiser_rejects():
         f"the checker passes flags the raiser rejects: {unknown}. argparse exits 2 and the alert is never raised, so "
         "the breach is detected and silently goes nowhere"
     )
+
+
+def test_the_deterministic_scan_stamps_both_rows_it_measures():
+    """The scan performs two register rows' work (headers and ports) and must stamp both. It stamped only its own row,
+    so "Estate sweep: security_headers" read 105 hours silent while the header check ran four times a day, and the
+    freshness objective - which reads the register, not the code - counted a working scanner as a dead one."""
+    src = (ROOT / "apps" / "api" / "run_deterministic_scan.py").read_text()
+
+    assert '"Deterministic estate scan (headers + ports)"' in src
+    assert '"Estate sweep: security_headers"' in src, "the header check no longer stamps the row that names it"
+
+    # The header row must report the header findings, not every finding the run produced: this row names one check.
+    # The --findings argument follows the name in the command list, so read forward from it.
+    # Anchor on the argument, not the first mention: the comment above the call names the row too.
+    at = src.index('"--name", "Estate sweep: security_headers"')
+    stamp = src[at:at + 300]
+    assert "header_new" in stamp, "the security_headers row is claiming the port inventory's findings as its own"
+    assert 'totals["new"]' not in stamp
