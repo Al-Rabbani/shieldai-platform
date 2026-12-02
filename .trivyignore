@@ -1,10 +1,19 @@
 # Vulnerability-gate exceptions.
 #
-# An entry with no reason is a suppressed critical, which is worse than a failing build: it looks clean and is not.
+# An entry with no reason is a suppressed advisory, which is worse than a failing build: it looks clean and is not.
 # Every line below names the advisory, why it cannot be fixed here, and where it is tracked.
 #
-# CVE-2026-102268 — pyjwt 2.13.0, fixed in 2.14.0. The fix CANNOT be installed without removing the static analyser
-# this gate depends on: semgrep declares pyjwt[crypto]~=2.13.0, and that constraint excludes 2.14.x. It is recorded as a
-# known critical by the host release gate, which does NOT ignore it, and it is carried in the compliance register. This
-# exception covers only the CI dependency step; it does not hide the vulnerability from the release gate.
-CVE-2026-102268
+# REMOVED 2 Dec 2026: CVE-2026-102268 (pyjwt 2.13.0) used to sit here with the reason that semgrep pinned
+# pyjwt[crypto]~=2.13.0 and so the fix could not be installed. That was true of semgrep 1.172.0 and false of
+# semgrep 1.187.0, which declares pyjwt[crypto]<3,>=2.15.0. Upgrading the analyser and the library together
+# dissolved the conflict instead of trading a static analyser for a JWT fix: pyjwt is now 2.15.1, and all six
+# advisories it carried, including the empty-HMAC-key authentication bypass, are closed. Proved at runtime, not
+# from a version string: decoding a token against an empty key now raises InvalidKeyError instead of succeeding.
+#
+# CVE-2026-115563 - mcp 1.29.0, fixed in 1.30.0 or 2.2.0. This one is a genuine pin, not a stale one: semgrep
+# 1.187.0 (the latest release) declares mcp==1.29.0 exactly, so mcp 1.30.0 cannot be installed alongside the static
+# analyser the release gate depends on. The advisory is an OAuth client that can send credentials to the wrong
+# endpoint; this platform does not run an MCP OAuth client, so it is not reachable here, but that is a statement
+# about our usage and not a fix. The host release gate still records it (it does NOT read this file), and the
+# compliance register carries it. Tracked until a semgrep release accepts mcp >= 1.30.0.
+CVE-2026-115563
