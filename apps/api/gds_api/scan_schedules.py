@@ -44,6 +44,9 @@ async def stamp_schedule(
             "CAST(:at AS timestamptz), CAST(:at AS timestamptz) + make_interval(mins => :interval), "
             ":new, 1, :new, :err) "
             "ON CONFLICT (tenant_id, name) DO UPDATE SET "
+            # A completed run IS the definition of active. Without this a row paused while its subject was absent
+            # stays paused forever after the subject returns, so the scan runs and the objective still ignores it.
+            "  status = 'active', "
             "  last_run_at = CAST(:at AS timestamptz), "
             "  next_run_at = CAST(:at AS timestamptz) + make_interval(mins => scan_schedules.interval_minutes), "
             "  last_run_findings = :new, "

@@ -76,3 +76,15 @@ def test_the_reaped_loop_does_not_index_with_bare_identifiers():
     assert "item[target]" not in src and "item[started_at]" not in src, (
         "the reaped loop must index with string keys, not bare names"
     )
+
+
+def test_a_stamp_reactivates_the_row_it_stamps():
+    """The upsert advanced last_run_at and never touched status, so a row paused while its subject was absent stayed
+    paused after the subject returned: the scan ran, the row recorded it, and the objective still ignored it."""
+    src = (ROOT / "apps" / "api" / "gds_api" / "scan_schedules.py").read_text()
+    start = src.index("ON CONFLICT (tenant_id, name) DO UPDATE SET")
+    block = src[start:start + 700]
+    assert "status = 'active'" in block, (
+        "the conflict branch must set status back to active: a completed run is what active means, and without this a "
+        "re-paused row can never be counted again"
+    )
