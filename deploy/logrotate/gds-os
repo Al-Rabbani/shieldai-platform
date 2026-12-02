@@ -2,7 +2,10 @@
 # The compliance collector log_retention reads this file and requires >= 7 days;
 # it lived only on the old disk and was lost with the rebuild, so it now ships in
 # the repo and deploy.sh installs it.
-/var/log/gds-*.log /opt/gds-os/logs/*.log {
+# /var/log/gds/*.log is a SUBDIRECTORY and was never covered: seven cron jobs write there (paging,
+# webhooks, the pentest chain and now the restored jobs) and nothing rotated them, so they grew without
+# bound on a 4-core host. Measured 2 Dec 2026: gds-paging.log 188KB and rising.
+/var/log/gds-*.log /var/log/gds/*.log /opt/gds-os/logs/*.log {
     daily
     rotate 30
     missingok

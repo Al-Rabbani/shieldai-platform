@@ -90,3 +90,44 @@
 # a whole interval late, and clears it when the scanner runs again. Runs as postgres because both
 # scan_schedules and notifications are FORCE RLS.
 15 * * * * cd /opt/gds-os && sudo -u postgres /opt/gds-os/apps/api/venv/bin/python /opt/gds-os/scripts/ops/check_scanner_silence.py --apply >> /var/log/gds-scanner-silence.log 2>&1
+
+# -------------------------------------------------------------------------------------------------------------------
+# JOBS THAT EXISTED ONLY IN A CRONTAB CRON REFUSED (added 2 Dec 2026)
+#
+# /etc/cron.d/gds held 44 active lines and cron ignored the WHOLE FILE: its lines have five time fields and then the
+# command, but /etc/cron.d/ requires a sixth field naming the user, so cron logged "bad username; while reading
+# /etc/cron.d/gds" and "this crontab file will be ignored". Nine of those jobs point at scripts that exist in this repo
+# and had therefore NEVER RUN on a schedule: agent liveness, approval reminders, stale-execution reaping, the nightly
+# semgrep scan, container CVE watch, OSV package scanning, asset criticality scoring, threat-intel sync and data
+# classification. Two compliance collectors read the freshness of the last two, so a schedule that never fired was
+# measuring a record that only ever existed because someone ran the script by hand.
+#
+# They are here because this file is installed by deploy.sh and /etc/cron.d/gds is not.
+# -------------------------------------------------------------------------------------------------------------------
+
+# Liveness. An agent that cannot be observed alive cannot be operated; the fleet status endpoint reported "unknown"
+# for 22 of 23 roles because nothing ever wrote a beat. Every 2 minutes as originally written would be 16,560 rows a
+# day for 23 roles, so this is every 15 minutes - still inside the 30-minute window the status reader treats as fresh.
+*/15 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api ./apps/api/venv/bin/python scripts/ops/agent_heartbeat.py >> /var/log/gds/heartbeat.log 2>&1
+
+# A reminder while the decision is still possible. The only thing that ever told a human about a pending approval was
+# the expiry job, which fires at 24 hours - after the window closed - and notifies the requester rather than the people
+# holding approvals:decide. Four critical scheduled exposure scans expired undecided before this existed.
+5,20,35,50 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api ./apps/api/venv/bin/python scripts/ops/approval_reminders.py >> /var/log/gds/approval-reminders.log 2>&1
+
+# Capability decisions claimed before a tool runs and resolved after it returns. A process that dies mid-call leaves
+# the claim standing, and nine decisions once sat in "executing", the oldest for 247 hours.
+*/30 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api ./apps/api/venv/bin/python scripts/ops/reap_stale_executions.py >> /var/log/gds/stale-executions.log 2>&1
+
+# Nightly static analysis of this platform's own code. semgrep had not been scheduled since 1 August, and when it was
+# investigated the semgrep in the app venv had been broken by dependency upgrades for four months: it exited 1, which
+# semgrep's contract defines as "findings found", and empty stdout was parsed as a clean codebase.
+20 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api ./apps/api/venv/bin/python scripts/ops/code_scan.py >> /var/log/gds/code-scan.log 2>&1
+
+# Container CVEs, OSV package scanning, asset criticality, threat intel and data classification. The last two are read
+# by ID.AM-05 and ID.AM-07 for freshness, so they belong on a clock rather than on someone remembering.
+30 4 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/gds-container-cve-watch.py >> /var/log/gds-container-cve.log 2>&1
+40 4 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/osv_check.py >> /var/log/gds-osv.log 2>&1
+55 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/score_asset_criticality.py --apply >> /var/log/gds/asset-criticality.log 2>&1
+10 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/intel_sync.py >> /var/log/gds/intel-sync.log 2>&1
+30 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=/opt/gds-os/apps/api ./apps/api/venv/bin/python scripts/ops/classify_data.py --apply >> /var/log/gds/data-classification.log 2>&1
