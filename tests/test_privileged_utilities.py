@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path("/opt/gds-os/scripts/ops/privileged_utilities.py")
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/ops/privileged_utilities.py"
 
 
 @pytest.fixture(scope="module")
