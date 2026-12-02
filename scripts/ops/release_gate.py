@@ -69,10 +69,20 @@ def psql(query, variables=None, timeout=120):
     return run(["sudo", "-u", "postgres"] + cmd, timeout=timeout, stdin_text=query)
 
 
-def previous_release(tenant):
+def previous_release(tenant, current_sha):
+    """The last PROMOTED release other than the one being gated.
+
+    The exclusion is not cosmetic. Without it, a re-run of the gate on a release that already has a record returns
+    that same sha, base == head, and the secret step falls back to --no-git, which scans the WHOLE WORKING TREE
+    instead of the change. Measured 2 Dec 2026: the SLO port scanned 6 changed files and was blocked on "12
+    secret(s) in the release diff" - twelve findings that exist elsewhere in the repository and predate the release
+    by weeks, none of them in the six files it added. The same range scanned directly (23bae45..3c843f0) returns
+    zero. This is the identical self-reference already fixed for the trivy baseline in baseline_criticals, and it
+    would have blocked every subsequent release, since each one would be compared against the whole tree.
+    """
     rc, out, _, _ = psql(
-        "SELECT sha FROM release_records WHERE promoted ORDER BY promoted_at DESC NULLS LAST LIMIT 1;",
-        timeout=60)
+        "SELECT sha FROM release_records WHERE promoted AND sha <> :'sha' "
+        "ORDER BY promoted_at DESC NULLS LAST LIMIT 1;", {"sha": current_sha}, timeout=60)
     if rc == 0 and out.strip():
         return out.strip().splitlines()[0].strip()
     return None
@@ -302,7 +312,7 @@ def main(argv):
         print("release gate: cannot resolve HEAD")
         return 3
     rc, branch, _ = git("rev-parse", "--abbrev-ref", "HEAD")
-    base = previous_release(tenant) or git("rev-parse", "HEAD~1")[1]
+    base = previous_release(tenant, head) or git("rev-parse", "HEAD~1")[1]
     facts = change_facts(base, head)
     facts.update({"sha": head, "base": base, "branch": branch})
     risk = classify(facts["paths"])
