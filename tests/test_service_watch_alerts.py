@@ -142,7 +142,11 @@ def test_the_raiser_writes_an_acknowledgeable_notification():
     """requires_ack is what makes the 5/15/60 ladder apply; without it the alert is delivered once and forgotten."""
     text = RAISE.read_text()
     assert "requires_ack" in text
-    assert "TRUE, 0, now()" in text, "the notification is not inserted as an unacknowledged level-0 alert"
+    assert "TRUE, 0," in text, "the notification is not inserted as an unacknowledged level-0 alert"
+    assert "action_url" in text, (
+        "an alert must carry the page that shows its evidence: the SLO checker passes --action-url and the raiser "
+        "stores it, which is the whole point of raising an alert rather than logging one"
+    )
 
 
 def test_the_raiser_refuses_to_run_with_nobody_to_page():

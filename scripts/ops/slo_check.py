@@ -133,8 +133,9 @@ def main() -> int:
             ["sudo", "-u", "postgres", "/opt/gds-os/apps/api/venv/bin/python", RAISER,
              "--type", alert["type"], "--severity", alert["severity"],
              "--message", alert["message"], "--dedupe-minutes", DEDUPE_MINUTES,
-             # The page that shows the measurement, so the alert is one click from the evidence.
-             "--action-url", "/operations/slo", "--dedupe-by-type"],
+             # The page that shows the measurement, so the alert is one click from the evidence. There is no
+             # --dedupe-by-type: the raiser already dedupes by type inside the window.
+             "--action-url", "/operations/slo"],
             capture_output=True, text=True,
         )
         output = (result.stdout or "").strip()

@@ -51,6 +51,8 @@ def main() -> int:
     parser.add_argument("--severity", default="high", choices=["info", "low", "medium", "high", "critical"])
     parser.add_argument("--message", required=True)
     parser.add_argument("--dedupe-minutes", type=int, default=DEDUPE_MINUTES)
+    parser.add_argument("--action-url", default=None,
+                        help="where the reader should land to see the evidence behind this alert")
     args = parser.parse_args()
 
     load_env()
@@ -87,9 +89,9 @@ def main() -> int:
 
             cur.execute(
                 "INSERT INTO notifications (id, tenant_id, user_id, type, message, severity, "
-                "requires_ack, escalation_level, created_at) "
-                "VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, TRUE, 0, now()) RETURNING id",
-                (tenant, user_id, args.type, args.message, args.severity),
+                "requires_ack, escalation_level, action_url, created_at) "
+                "VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, TRUE, 0, %s, now()) RETURNING id",
+                (tenant, user_id, args.type, args.message, args.severity, args.action_url),
             )
             new_id = cur.fetchone()[0]
         conn.commit()

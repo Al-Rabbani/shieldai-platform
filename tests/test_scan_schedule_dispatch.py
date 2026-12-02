@@ -135,3 +135,27 @@ def test_a_cancelled_row_carrying_a_decided_at_is_still_excluded():
     payload = approval_objective(rows)
     assert payload["detail"]["decided"] == 0
     assert payload["actual"] is None, "no request was resolved, so there is no ratio to report"
+
+
+def test_the_slo_checker_passes_no_flag_the_raiser_rejects():
+    """The SLO checker detected breaches and called the raiser with --action-url and --dedupe-by-type, neither of which
+    existed. argparse exits 2 before inserting anything, so every breach since the layer went live was found and
+    nobody was told. Comparing the two files is the only way to catch this without running an alert."""
+    import re
+
+    raiser = (ROOT / "scripts" / "ops" / "gds-raise-alert.py").read_text()
+    checker = (ROOT / "scripts" / "ops" / "slo_check.py").read_text()
+
+    accepted = set(re.findall(r'add_argument\("(--[a-z-]+)"', raiser))
+    assert accepted, "could not read the raiser's options at all"
+
+    # Only the argument list of the raiser invocation, not every quoted string in the file.
+    start = checker.index('["sudo", "-u", "postgres"')
+    end = checker.index("],", start)
+    passed = set(re.findall(r'"(--[a-z-]+)"', checker[start:end]))
+
+    unknown = sorted(passed - accepted)
+    assert not unknown, (
+        f"the checker passes flags the raiser rejects: {unknown}. argparse exits 2 and the alert is never raised, so "
+        "the breach is detected and silently goes nowhere"
+    )
