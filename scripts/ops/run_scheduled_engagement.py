@@ -18,9 +18,55 @@ import uuid
 
 sys.path.insert(0, "/opt/gds-os/apps/api")
 
+from sqlalchemy import text
+
 from gds_api.db import async_session_factory
 from gds_api.pentest import engagement_scheduler
+from gds_api.scan_schedules import schedule_name, stamp_schedule, tools_from_task_refs
 from gds_api.tenant_binding import use_tenant
+
+
+async def _stamp_estate_sweeps(tenant: uuid.UUID, results: list[dict]) -> list[str]:
+    """Record the per-tool estate sweeps this engagement actually ran.
+
+    Only tools that really executed are stamped, and only against rows that already exist: stamp_schedule upserts,
+    so stamping a name with no row would INVENT a scanner the platform never registered. The row's own interval is
+    passed through rather than a default, because the upsert advances next_run_at from the interval it is given.
+    """
+    run_ids = [r.get("run_id") for r in results if r.get("run_id") and not r.get("error")]
+    if not run_ids:
+        return []
+
+    stamped: list[str] = []
+    async with async_session_factory() as db:
+        existing = (
+            await db.execute(
+                text("SELECT name, interval_minutes FROM scan_schedules WHERE monitor_type = 'estate_sweep'")
+            )
+        ).all()
+        intervals = {r.name: r.interval_minutes for r in existing}
+
+        refs: list[str] = []
+        for run_id in run_ids:
+            # pentest_task_runs has no tool column; the reference is the only place it is recorded.
+            refs.extend(
+                (
+                    await db.execute(
+                        text("SELECT task_ref FROM pentest_task_runs WHERE task_ref LIKE :pattern"),
+                        {"pattern": f"agent-{str(run_id)[:8]}-%"},
+                    )
+                ).scalars().all()
+            )
+        tools = tools_from_task_refs(refs)
+
+        for tool in sorted(tools):
+            name = schedule_name(tool)
+            if name not in intervals:
+                continue
+            await stamp_schedule(db, str(tenant), name, "estate_sweep", intervals[name])
+            stamped.append(name)
+        await db.commit()
+    return stamped
 
 
 async def main() -> int:
@@ -47,6 +93,9 @@ async def main() -> int:
                 db, tenant_id=tenant, max_engagements=args.max,
                 cooldown_hours=args.cooldown_hours, apply=args.apply,
                 max_steps=args.max_steps)
+        # Inside the binding: scan_schedules is FORCE RLS, so a stamp written after the block would see no rows and
+        # silently record nothing, which is the defect this change exists to remove.
+        stamped = await _stamp_estate_sweeps(tenant, result["results"]) if result.get("applied") else []
 
     if args.json:
         print(json.dumps(result, indent=2, default=str))
@@ -57,7 +106,7 @@ async def main() -> int:
         if plan.get("reason"):
             print(f"  nothing to do: {plan['reason']}")
         for item in result.get("reaped") or []:
-            print(f"  reaped  {item[target]} (abandoned since {item[started_at]})")
+            print(f"  reaped  {item['target']} (abandoned since {item['started_at']})")
         for item in plan.get("running") or []:
             print(f"  already running: {item['target']} since {item['started_at']}")
         for item in plan["engage"]:
@@ -73,6 +122,8 @@ async def main() -> int:
                 print(f"  -> {run['target']} {run['status']} stop={run['stop_reason']} "
                       f"steps={run['steps']} findings={run['findings_created']} "
                       f"triaged={run['triaged']} actions={run['actions_measured']}")
+        for name in stamped:
+            print(f"  stamped {name}")
     return 0
 
 

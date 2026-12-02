@@ -283,7 +283,7 @@ async def _api_objectives() -> tuple[list[dict[str, Any]], dict[str, Any]]:
 
 
 def scanner_objective(schedules: list[dict[str, Any]], last_runs: dict[str, datetime],
-                      now: datetime) -> dict[str, Any]:
+                      now: datetime, not_active: int = 0) -> dict[str, Any]:
     """Share of registered scanners whose last run is recent enough that a dead one would be noticed.
 
     Fresh means the last run is within twice the registered interval. One missed run is normal on a busy host; two in
@@ -325,6 +325,7 @@ def scanner_objective(schedules: list[dict[str, Any]], last_runs: dict[str, date
         1.0, actual, "tenant", "now", basis,
         detail={
             "registered": total,
+            "not_active": not_active,
             "fresh": fresh,
             "overdue": overdue,
             "silent": silent,
@@ -527,9 +528,16 @@ async def build_report(db, tenant_id: str) -> dict[str, Any]:
 
     api_objectives, measurement = await _api_objectives()
 
+    # status = 'active' only: a retired registration is not a scanner the platform claims to run. Counting it would
+    # hold the ratio below its target for a scan that is not supposed to happen, which is the same defect as counting
+    # a broken one as healthy, only quieter. The retired count is reported in the detail so a retirement is visible.
     schedules = (await db.execute(text(
-        "SELECT name, monitor_type, interval_minutes, last_run_at, status FROM scan_schedules ORDER BY name"
+        "SELECT name, monitor_type, interval_minutes, last_run_at, status FROM scan_schedules"
+        " WHERE status = 'active' ORDER BY name"
     ))).mappings().all()
+    not_active_count = (await db.execute(text(
+        "SELECT count(*) FROM scan_schedules WHERE status IS DISTINCT FROM 'active'"
+    ))).scalar() or 0
     run_rows = (await db.execute(text(
         "SELECT scanner, max(started_at) AS last_started FROM scan_runs GROUP BY scanner"
     ))).mappings().all()
@@ -554,7 +562,7 @@ async def build_report(db, tenant_id: str) -> dict[str, Any]:
     ), {"since": now - timedelta(days=30)})).mappings().all()
 
     objectives = list(api_objectives)
-    objectives.append(scanner_objective([dict(r) for r in schedules], last_runs, now))
+    objectives.append(scanner_objective([dict(r) for r in schedules], last_runs, now, not_active_count))
     objectives.append(mission_objective([dict(r) for r in mission_rows]))
     objectives.append(approval_objective([dict(r) for r in approval_rows]))
 

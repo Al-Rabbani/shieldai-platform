@@ -1,0 +1,78 @@
+"""Pin the pieces that decide whether a scanner is recorded as having run.
+
+The defect these guard against is quiet: a scan that runs without stamping looks identical to one that never ran, and
+a registration with no executor depresses the freshness ratio for a scan that is not supposed to happen. Neither
+shows up as an error anywhere, which is why both lived for four days.
+
+The extractor is tested behaviourally because it is a pure function. The rest are source assertions, and they are
+narrow on purpose: they pin the two properties that cannot be observed without a database (the objective filters to
+active rows; the runner stamps through the tested extractor) and the one that would crash a real run.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from gds_api.scan_schedules import schedule_name, tools_from_task_refs
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_tools_are_read_from_the_fourth_field():
+    refs = ["agent-1a2b3c4d-1-nmap", "agent-1a2b3c4d-2-nuclei", "agent-1a2b3c4d-3-nikto"]
+    assert tools_from_task_refs(refs) == {"nmap", "nuclei", "nikto"}
+
+
+def test_a_reference_that_is_not_the_expected_shape_yields_nothing():
+    """A malformed reference must not become a scanner name: stamping a name with no row would INVENT a scanner."""
+    refs = ["manual-run", "agent-1a2b3c4d", "agent-1a2b3c4d-1", "", None]
+    assert tools_from_task_refs(refs) == set()
+
+
+def test_a_step_number_is_never_mistaken_for_a_tool():
+    """Off-by-one here would stamp '2' as a scanner, or miss the tool entirely."""
+    assert tools_from_task_refs(["agent-deadbeef-2-sqlmap"]) == {"sqlmap"}
+
+
+def test_the_same_tool_in_two_runs_is_one_tool():
+    refs = ["agent-aaaaaaaa-1-nmap", "agent-bbbbbbbb-4-nmap"]
+    assert tools_from_task_refs(refs) == {"nmap"}
+
+
+def test_schedule_name_is_stable_and_not_doubled():
+    assert schedule_name("nuclei") == "Estate sweep: nuclei"
+    assert schedule_name("Estate sweep: nuclei") == "Estate sweep: nuclei"
+
+
+def test_the_freshness_objective_counts_only_active_scanners():
+    src = (ROOT / "apps" / "api" / "gds_api" / "slo_api.py").read_text()
+    assert "WHERE status = 'active'" in src, (
+        "the scanner freshness objective must exclude retired registrations, or a scanner the platform does not have "
+        "holds the ratio below its target forever"
+    )
+    assert '"not_active": not_active' in src, (
+        "a scanner that is not live must be visible in the objective detail, so the metric improves for a stated "
+        "reason rather than silently"
+    )
+    assert "not_active_count" in src, (
+        "the count has to come from the caller, which is the only place that can see the rows the query excluded"
+    )
+
+
+def test_the_engagement_runner_stamps_through_the_tested_extractor():
+    src = (ROOT / "scripts" / "ops" / "run_scheduled_engagement.py").read_text()
+    assert "tools_from_task_refs" in src, "the runner must not re-implement the task_ref parsing"
+    assert "stamp_schedule" in src, "the runner must record the sweeps it satisfies"
+    assert "if name not in intervals" in src, (
+        "only rows that already exist may be stamped: stamp_schedule upserts, so an unknown name would create a "
+        "scanner the platform never registered"
+    )
+
+
+def test_the_reaped_loop_does_not_index_with_bare_identifiers():
+    """`item[target]` raised NameError the first time the scheduler reaped an abandoned run, which would have taken
+    the whole unattended run down before it engaged anything. It never fired because nothing scheduled this script."""
+    src = (ROOT / "scripts" / "ops" / "run_scheduled_engagement.py").read_text()
+    assert "item[target]" not in src and "item[started_at]" not in src, (
+        "the reaped loop must index with string keys, not bare names"
+    )

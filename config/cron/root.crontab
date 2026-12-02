@@ -142,3 +142,8 @@
 # which is why it is not nightly, and it fails when the measured figure drops below the committed floor. A ratchet that
 # nothing runs is a number nobody defends.
 30 1 * * 0 cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api ./apps/api/venv/bin/python scripts/ops/coverage_gate.py --run >> /var/log/gds/coverage-gate.log 2>&1
+
+# Unattended pentest: rank the authorised targets, respect the cooldown, engage. This runner existed with no
+# schedule, so the estate was only swept when someone ran it by hand, and the nine 'Estate sweep: <tool>' rows
+# it satisfies were frozen at 28 Nov. flock, because an engagement can outlast the six-hour interval.
+17 */6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && flock -n /opt/gds-os/.scheduled_engagement.lock ./apps/api/venv/bin/python scripts/ops/run_scheduled_engagement.py --apply >> /var/log/gds-scheduled-engagement.log 2>&1

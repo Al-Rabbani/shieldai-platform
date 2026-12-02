@@ -80,6 +80,30 @@ async def main() -> int:
             "SELECT COALESCE(severity,'-') || '=' || count(*) FROM findings "
             "WHERE source = 'cspm' AND status = 'observed' GROUP BY severity ORDER BY 1"))).scalars().all()
     print("cloud findings held (source=cspm, status=observed):", open_cloud, " ".join(by_sev))
+
+    # Record that this ran. The evaluation above is the work; without this line the schedule it belongs to stays
+    # frozen and the freshness objective reports a silent scanner over a scan that completed.
+    try:
+        from gds_api.scan_schedules import stamp_schedule
+
+        async with async_session_factory() as db:
+            await bind_tenant(db, tenant)
+            row = (await db.execute(text(
+                "SELECT name, interval_minutes FROM scan_schedules"
+                " WHERE monitor_type = 'cloud_posture' ORDER BY created_at LIMIT 1"))).first()
+            if row is None:
+                print("WARN no cloud_posture schedule row to stamp")
+            else:
+                await stamp_schedule(
+                    db, str(tenant), row.name, "cloud_posture", row.interval_minutes,
+                    findings=result.get("findings_created") or 0,
+                    error=None if result.get("success") else "posture evaluation reported failure",
+                )
+                await db.commit()
+                print("schedule: stamped", row.name)
+    except Exception as exc:  # noqa: BLE001 - the scan result matters more than the bookkeeping
+        print("WARN could not record schedule: %s" % exc)
+
     return 0 if result.get("success") else 4
 
 

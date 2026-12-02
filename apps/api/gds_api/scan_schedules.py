@@ -57,6 +57,23 @@ async def stamp_schedule(
     )
 
 
+def tools_from_task_refs(refs: list[str]) -> set[str]:
+    """The tool names carried by pentest task references.
+
+    pentest_task_runs records the tool nowhere but the reference, shaped 'agent-<run8>-<step>-<tool>'. Three ways to
+    get this wrong, all silent: splitting on the wrong index names a step number as a tool; accepting any four-part
+    string turns a malformed reference into a scanner name; and case differences ('Nuclei') would stamp a row that
+    does not exist while leaving the real one stale. The shape is checked, not assumed, and a reference that does not
+    match yields nothing rather than a guess.
+    """
+    found: set[str] = set()
+    for ref in refs:
+        parts = (ref or "").split("-")
+        if len(parts) >= 4 and parts[0] == "agent" and parts[3]:
+            found.add(parts[3])
+    return found
+
+
 def schedule_name(scanner: str) -> str:
     """The canonical row name for a scanner, so two scripts reporting the same scanner land on one row."""
     return f"Estate sweep: {scanner}" if not scanner.startswith("Estate sweep:") else scanner
