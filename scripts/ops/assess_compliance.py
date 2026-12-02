@@ -1946,35 +1946,37 @@ def chk_risk_register(row=None):
             "(SELECT count(*) FROM security_findings WHERE status = 'open') || '|' || "
             "(SELECT count(*) FROM findings WHERE status NOT IN ('closed','remediated','rejected')) "
             "FROM risk_register;").strip()
+
+        # RECONCILIATION IS A SET COMPARISON, NOT A COUNT. Measured 2 Dec 2026: the register carried 619 findings
+        # against 696 open and the control failed, while every one of the 77 missing had been written AFTER the last
+        # scoring run. A live pentest writes findings hourly and the register is a snapshot, so count equality can
+        # only hold for an instant - it tests timing, not coverage. What the control must catch is a finding the
+        # register NEVER scored, so it compares identities: every open finding older than the last scoring must be
+        # carried by an open risk. A class of findings nobody scores still fails; a finding written five minutes ago
+        # does not. Proved on the live estate: 696 live, 619 carried, 0 uncovered before scoring.
+        unc_row = psql(
+            "WITH s AS (SELECT max(last_scored_at) AS ts FROM risk_register), "
+            "carried AS (SELECT DISTINCT v AS k FROM risk_register r, "
+            "jsonb_array_elements_text(r.source_ids) v WHERE r.status <> 'closed'), "
+            "live AS (SELECT 'sf:'||id::text AS k, detected_at AS born, 'security_findings' AS store "
+            "FROM security_findings WHERE status='open' "
+            "UNION ALL SELECT 'f:'||id::text, created_at, 'findings' FROM findings "
+            "WHERE status NOT IN ('closed','remediated','rejected')) "
+            "SELECT coalesce(count(*),0) || '|' || coalesce(string_agg(DISTINCT store, ','), '') "
+            "FROM live l WHERE NOT EXISTS (SELECT 1 FROM carried c WHERE c.k=l.k) "
+            "AND l.born <= (SELECT ts FROM s);").strip()
+    else:
+        unc_row = ""
     (open_risks, no_owner, thin, overdue, covered, undecided, outside, no_author, no_when, no_basis,
      no_plan, age_h, sf_open, f_open) = (int(x) for x in row.split("|"))
     live_findings = sf_open + f_open
 
-    # RECONCILIATION IS A SET COMPARISON, NOT A COUNT. Measured 2 Dec 2026: the register carried 619 findings
-    # against 696 open and the control failed, while every one of the 77 missing had been written AFTER the last
-    # scoring run. A live pentest writes findings every hour and the register is a snapshot, so count equality can
-    # only ever hold for an instant, which makes it a test of timing rather than of coverage. What the control must
-    # catch is a finding the register NEVER scored, so it compares identities: every open finding older than the
-    # last scoring must be carried by an open risk. A class of findings nobody scores still fails; a finding written
-    # five minutes ago does not. Proved on the live estate: 696 live, 619 carried, 0 uncovered before scoring.
-    injected = row is not None
-    unc_row = "0|" if injected else psql(
-        "WITH s AS (SELECT max(last_scored_at) AS ts FROM risk_register), "
-        "carried AS (SELECT DISTINCT v AS k FROM risk_register r, "
-        "jsonb_array_elements_text(r.source_ids) v WHERE r.status <> 'closed'), "
-        "live AS (SELECT 'sf:'||id::text AS k, detected_at AS born, 'security_findings' AS store "
-        "FROM security_findings WHERE status='open' "
-        "UNION ALL SELECT 'f:'||id::text, created_at, 'findings' FROM findings "
-        "WHERE status NOT IN ('closed','remediated','rejected')) "
-        "SELECT coalesce(count(*),0) || '|' || coalesce(string_agg(DISTINCT store, ','), '') "
-        "FROM live l WHERE NOT EXISTS (SELECT 1 FROM carried c WHERE c.k=l.k) "
-        "AND l.born <= (SELECT ts FROM s);").strip()
-    if injected:
+    if unc_row:
+        uncovered, uncovered_stores = (unc_row.split("|") + ["", ""])[:2]
+    else:
         # A row was supplied (a test, or a recorded measurement). Keep the old meaning for that shape: any shortfall
         # between what the register carries and what the estate holds is a hole, without touching the database.
         uncovered, uncovered_stores = str(max(0, live_findings - covered)), "supplied row"
-    else:
-        uncovered, uncovered_stores = (unc_row.split("|") + ["", ""])[:2]
 
     obs = {"open_risks": open_risks, "risks_without_owner": no_owner, "risks_without_rationale": thin,
            "risks_past_review": overdue, "findings_carried_by_open_risks": covered,
