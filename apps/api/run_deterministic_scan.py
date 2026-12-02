@@ -269,6 +269,28 @@ async def _execute_port_inventory(db, tid, uid, mission_id, host):
     return {"new": new, "dupe": dupe, "failed": 0}
 
 
+def _stamp_schedule(name: str, tenant_id, findings: int, ok: bool) -> None:
+    """Record that a schedule row ran, so scanner-silence detection reflects reality.
+
+    This script once stamped nothing, so scan_schedules claimed the scan had not run since 28 Nov 06:00 while it ran
+    every 6 hours - which made the silence alert for it impossible to clear and would have paged forever about a
+    scanner that was working. The helper escalates internally (running it AS postgres makes its own sudo fail with
+    "postgres is not in the sudoers file", which it reports as "no schedule row named ..." - a stamp that silently
+    does nothing), so it is NOT wrapped in sudo here.
+    """
+    try:
+        import subprocess
+
+        # tenant_id has already been through uuid.UUID() in main(), so this is a validated UUID and not a command
+        # fragment; the executable and script path are fixed. Bookkeeping must never fail the scan itself.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+        r = subprocess.run([sys.executable, "/opt/gds-os/scripts/ops/scan_schedule_record.py", "--name", name, "--tenant", str(tenant_id), "--findings", str(findings), "--ok" if ok else "--fail"], check=False, timeout=120, capture_output=True, text=True)
+        if r.returncode != 0:
+            log(f"stamp {name!r} returned {r.returncode}: {(r.stderr or r.stdout or '').strip()[:160]}")
+    except Exception as exc:  # noqa: BLE001 - bookkeeping must never fail the scan itself
+        log(f"stamp {name!r} skipped: {type(exc).__name__}: {exc}")
+
+
 async def main():
     from sqlalchemy import text
     from gds_api.db import async_session_factory
@@ -322,48 +344,14 @@ async def main():
     log(f"DONE new={totals['new']} duplicate={totals['dupe']} failed={totals['failed']} "
         f"register {before} -> {after}")
 
-    # Stamp the schedule so scanner-silence detection reflects reality. This script never stamped it,
-    # so scan_schedules still claimed the scan had not run since 28 Nov 06:00 while it was actually
-    # running every 6 hours - which made the silence alert raised for it impossible to clear, and
-    # would have paged forever about a scanner that was working.
-    # Run through sudo -u postgres because scan_schedules is FORCE RLS and an unbound role sees nothing.
-    try:
-        import subprocess
-        # NOT wrapped in sudo -u postgres: the helper escalates internally, and running it AS postgres
-        # makes its own sudo fail with "postgres is not in the sudoers file", which it reports as
-        # "no schedule row named ..." - a stamp that silently does nothing.
-        cmd = [sys.executable,
-               "/opt/gds-os/scripts/ops/scan_schedule_record.py",
-               "--name", "Deterministic estate scan (headers + ports)",
-               "--tenant", str(tenant_id),
-               "--findings", str(totals["new"]),
-               "--ok" if totals["failed"] == 0 else "--fail"]
-        r = subprocess.run(cmd, check=False, timeout=120, capture_output=True, text=True)
-        if r.returncode != 0:
-            log(f"schedule stamp returned {r.returncode}: {(r.stderr or r.stdout or '').strip()[:160]}")
-    except Exception as exc:  # noqa: BLE001 - bookkeeping must never fail the scan itself
-        log(f"schedule stamp skipped: {type(exc).__name__}: {exc}")
-
-    # The header loop above IS the security_headers scan under another name: HEADER_RULES and check_headers fetch real
-    # response headers and record only what is genuinely absent. Nothing connected that work to the register row, so
-    # "Estate sweep: security_headers" read 105 hours silent while the measurement ran every six hours, and the
-    # freshness objective - which reads the register, not the code - counted it as a silent scanner.
-    # The count is the header findings, not totals["new"], because this row names one check and the row should not
-    # claim the port inventory's findings as its own.
-    try:
-        import subprocess
-        cmd = [sys.executable,
-               "/opt/gds-os/scripts/ops/scan_schedule_record.py",
-               "--name", "Estate sweep: security_headers",
-               "--tenant", str(tenant_id),
-               "--findings", str(header_new),
-               "--ok" if header_failed == 0 else "--fail"]
-        r = subprocess.run(cmd, check=False, timeout=120, capture_output=True, text=True)
-        if r.returncode != 0:
-            log(f"security_headers stamp returned {r.returncode}: "
-                f"{(r.stderr or r.stdout or '').strip()[:160]}")
-    except Exception as exc:  # noqa: BLE001 - bookkeeping must never fail the scan itself
-        log(f"security_headers stamp skipped: {type(exc).__name__}: {exc}")
+    # Stamp both rows this scan measures. The header loop above IS the security_headers scan under another name:
+    # HEADER_RULES and check_headers fetch real response headers and record only what is genuinely absent, and nothing
+    # connected that work to the register row - so "Estate sweep: security_headers" read 105 hours silent while the
+    # measurement ran every six hours. It reports header_new, not totals["new"], because the row names one check and
+    # should not claim the port inventory's findings as its own.
+    _stamp_schedule("Deterministic estate scan (headers + ports)", tenant_id, totals["new"],
+                    totals["failed"] == 0)
+    _stamp_schedule("Estate sweep: security_headers", tenant_id, header_new, header_failed == 0)
     return 0
 
 
