@@ -5097,6 +5097,13 @@ def main():
         else:
             verdict, collector = "not_tested", None
             observed, detail = unevidenced(basis)
+        if verdict == "not_tested" and not observed.get("reason"):
+            # EVERY untested control must say why, in the field readers actually ask for. Some collectors explain
+            # themselves only through unknown()'s detail, which is stored as _detail, so a reader querying
+            # observed->>'reason' found four controls that looked unexplained while the explanation sat one key away
+            # (incident_review on iso 5.27 and nis2 b.6, post_incident_baseline on RC.RP-04, incident_eradication on
+            # RS.MI-02). Set it once here rather than asking every collector to remember a second time.
+            observed = {**observed, "reason": detail}
         sha = hashlib.sha256(json.dumps(observed, sort_keys=True, default=str).encode()).hexdigest()
         obs = dict(observed)
         obs["_detail"] = detail
