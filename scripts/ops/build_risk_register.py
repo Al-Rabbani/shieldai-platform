@@ -75,6 +75,28 @@ def risk_ref(category, asset):
     return "RR-" + hashlib.sha256(f"{category}|{asset}".encode()).hexdigest()[:12]
 
 
+def merge_group(groups, category, source_type, asset, counts, ids):
+    """Add a (source, asset) group to the plan, merging with any group that hashes to the same risk reference.
+
+    A risk is keyed on a hash of (category, asset), so two sources on one asset collide. Letting the UPSERT decide
+    which one survives lost nine findings on 2 Dec 2026 while the register looked complete, so the merge is explicit
+    and the id list is the union of both.
+    """
+    ref = risk_ref(category, asset)
+    g = groups.get(ref)
+    if g is None:
+        groups[ref] = {"category": category, "source_type": source_type, "asset": asset,
+                       "counts": dict(counts), "ids": list(ids)}
+        return groups[ref]
+    for k in ("crit", "high", "med", "low", "info", "kev"):
+        g["counts"][k] = int(g["counts"].get(k) or 0) + int(counts.get(k) or 0)
+    for k in ("max_cvss", "max_epss"):
+        a, b = g["counts"].get(k), counts.get(k)
+        g["counts"][k] = max([x for x in (a, b) if x is not None], default=None)
+    g["ids"].extend(ids)
+    return g
+
+
 def build_row(category, source_type, asset, counts, ids, owner, today):
     crit = int(counts["crit"] or 0)
     high = int(counts["high"] or 0)
@@ -183,9 +205,17 @@ async def main(apply):
             GROUP BY 1
         """))).all()
 
+        # THE ASSET, NOT THE SCANNER. This store carries no asset column, and the first version grouped by `source`,
+        # so 93 container and pentest findings were recorded as "risks on trivy_pentest" and "risks on
+        # semgrep_pentest" - a scanner name where a risk belongs to an asset. Measured 2 Dec 2026, the store does
+        # carry the asset in three places, so it is derived in a stated precedence and only falls back to the
+        # scanner when the store genuinely does not say: the endpoint a pentest reached, the path a semgrep rule
+        # matched, the target file in a trivy external_id (trivy:<target>:<cve>:<package>), then the external_id, and
+        # CSPM policy findings are attributed to the cloud account they describe. The path is checked BEFORE the
+        # external_id because a semgrep id is semgrep:<check_id>:<path>:<line>, so segment 2 is the RULE, not the
+        # file - measured 2 Dec 2026, the wrong order filed 30 findings against a rule name.
         fd = (await db.execute(text("""
-            SELECT coalesce(source, '(unattributed)') AS asset,
-                   count(*) AS n,
+            SELECT asset, source, count(*) AS n,
                    max(cvss) AS max_cvss,
                    max(epss) AS max_epss,
                    count(*) FILTER (WHERE kev_listed) AS kev,
@@ -195,23 +225,46 @@ async def main(apply):
                    count(*) FILTER (WHERE severity = 'low') AS low,
                    count(*) FILTER (WHERE severity = 'info') AS info,
                    string_agg(id::text, ',') AS ids
-            FROM findings
-            WHERE status NOT IN ('closed', 'remediated', 'rejected')
-            GROUP BY 1
+            FROM (
+                SELECT source, cvss, epss, kev_listed, severity, id,
+                       CASE
+                         WHEN source = 'cspm' THEN 'AWS account (cspm policies)'
+                         ELSE coalesce(
+                           nullif(split_part(split_part(regexp_replace(
+                             coalesce(raw_data->'finding'->>'endpoint', ''),
+                             '^[a-zA-Z][a-zA-Z0-9+.-]*://', ''), '/', 1), ':', 1), ''),
+                           nullif(raw_data->>'path', ''),
+                           nullif(split_part(nullif(external_id, ''), ':', 2), ''),
+                           nullif(external_id, ''),
+                           '(unattributed: ' || coalesce(source, 'unknown') || ')'
+                         )
+                       END AS asset
+                FROM findings
+                WHERE status NOT IN ('closed', 'remediated', 'rejected')
+            ) x
+            GROUP BY 1, 2
         """))).all()
 
-        plan = []
+        # GROUPS ARE MERGED BY RISK REFERENCE BEFORE ANY ROW IS BUILT. A risk is keyed on a hash of
+        # (category, asset), so two sources landing on the same asset produced the same reference and the UPSERT
+        # overwrote the first with the second - measured 2 Dec 2026, nine findings were carried by no risk at all
+        # while the register looked complete. Accumulating the counts and the id list first makes the merge explicit
+        # instead of letting a database write decide which group survives.
+        groups: dict[str, dict] = {}
+
         for asset, n, max_cvss, max_epss, kev, crit, high, med, low, info, ids in sf:
-            counts = {"max_cvss": max_cvss, "max_epss": max_epss, "kev": kev, "crit": crit,
-                      "high": high, "med": med, "low": low, "info": info}
-            plan.append(build_row("vulnerability", "security_findings", asset, counts,
-                                  [f"sf:{i}" for i in str(ids).split(",") if i], owner, today))
-        for asset, n, max_cvss, max_epss, kev, crit, high, med, low, info, ids in fd:
-            counts = {"max_cvss": max_cvss, "max_epss": max_epss, "kev": kev, "crit": crit,
-                      "high": high, "med": med, "low": low, "info": info}
-            category = "cloud" if str(asset) == "cspm" else "vulnerability"
-            plan.append(build_row(category, "findings", asset, counts,
-                                  [f"f:{i}" for i in str(ids).split(",") if i], owner, today))
+            merge_group(groups, "vulnerability", "security_findings", asset,
+                       {"max_cvss": max_cvss, "max_epss": max_epss, "kev": kev, "crit": crit,
+                        "high": high, "med": med, "low": low, "info": info},
+                       [f"sf:{i}" for i in str(ids).split(",") if i])
+        for asset, source, n, max_cvss, max_epss, kev, crit, high, med, low, info, ids in fd:
+            merge_group(groups, "cloud" if source == "cspm" else "vulnerability", "findings", asset,
+                       {"max_cvss": max_cvss, "max_epss": max_epss, "kev": kev, "crit": crit,
+                        "high": high, "med": med, "low": low, "info": info},
+                       [f"f:{i}" for i in str(ids).split(",") if i])
+
+        plan = [build_row(g["category"], g["source_type"], g["asset"], g["counts"],
+                          sorted(set(g["ids"])), owner, today) for g in groups.values()]
 
         if not plan:
             print("no open findings, so the register has nothing to carry")
@@ -251,15 +304,37 @@ async def main(apply):
         container_open = (await db.execute(text(
             "SELECT count(*) FROM findings WHERE status NOT IN ('closed', 'remediated', 'rejected')"))).scalar()
 
+        # THE SELF-CHECK COMPARES IDENTITIES, NOT COUNTS. Counting cannot hold while the estate is being written to:
+        # measured 2 Dec 2026 a run carried 687 of 696 because nine findings landed mid-run, and the count test
+        # called a correct register broken. This asks the only question that matters - is any finding that existed
+        # BEFORE this run carried by no open risk - and names the ones that are not.
+        uncovered = (await db.execute(text("""
+            WITH carried AS (
+                SELECT DISTINCT v AS k FROM risk_register r, jsonb_array_elements_text(r.source_ids) v
+                WHERE r.status <> 'closed'
+            ), live AS (
+                SELECT 'sf:'||id::text AS k, detected_at AS born FROM security_findings WHERE status='open'
+                UNION ALL
+                SELECT 'f:'||id::text, created_at FROM findings
+                WHERE status NOT IN ('closed','remediated','rejected')
+            )
+            SELECT count(*) || '|' || coalesce(string_agg(l.k, ','), '')
+            FROM (SELECT * FROM live WHERE born <= CAST(:rs AS timestamptz)) l
+            WHERE NOT EXISTS (SELECT 1 FROM carried c WHERE c.k = l.k)
+        """), {"rs": run_start})).one()
+        unc_n, unc_ids = int(str(uncovered[0]).split("|")[0]), (str(uncovered[0]).split("|") + [""])[1]
+
         await db.commit()
 
         print(f"written: {stats[0]} open risk(s) carrying {stats[1]} finding(s); "
               f"{stats[2]} awaiting a treatment decision; {stats[3]} scored 12 or above")
         print(f"closed: {closed.rowcount} risk(s) whose findings are gone")
-        print(f"coverage: register carries {stats[1]} of {open_findings + container_open} open finding(s)")
-        if stats[1] != open_findings + container_open:
-            print("MISMATCH: the register does not reconcile with the estate")
+        print(f"estate at scoring: {open_findings + container_open} open finding(s), register carries {stats[1]}")
+        if unc_n:
+            print(f"MISMATCH: {unc_n} finding(s) that existed before this run are carried by no open risk: "
+                  f"{unc_ids[:200]}")
             return 1
+        print("coverage: every open finding that existed before this run is carried by an open risk")
         return 0
 
 

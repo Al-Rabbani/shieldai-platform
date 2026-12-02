@@ -184,3 +184,51 @@ def test_the_builder_cannot_write_a_decision_record():
     for column in ("treatment_decided_by", "treatment_decided_at", "treatment_basis"):
         assert column not in insert, f"{column} is written by the builder"
         assert column not in update, f"{column} is rewritten by a re-score"
+
+
+# ---------------------------------------------------------------- the merge and the reconciliation
+def test_two_sources_on_one_asset_merge_into_one_risk_and_lose_nothing():
+    """A risk is keyed on (category, asset), so two sources on one asset collide. Measured 2 Dec 2026, letting the
+    UPSERT decide lost nine findings while the register looked complete."""
+    groups = {}
+    builder.merge_group(
+        groups, "vulnerability", "findings", "apps/api/requirements.txt",
+        {"crit": 1, "high": 2, "med": 0, "low": 0, "info": 0, "kev": 1, "max_cvss": 9.8, "max_epss": None},
+        ["f:a", "f:b"])
+    builder.merge_group(
+        groups, "vulnerability", "security_findings", "apps/api/requirements.txt",
+        {"crit": 0, "high": 0, "med": 3, "low": 0, "info": 0, "kev": 0, "max_cvss": 7.5, "max_epss": 0.4},
+        ["sf:c"])
+    assert len(groups) == 1, "one asset is one risk"
+    g = next(iter(groups.values()))
+    assert g["counts"]["crit"] == 1 and g["counts"]["high"] == 2 and g["counts"]["med"] == 3
+    assert g["counts"]["max_cvss"] == 9.8, "the worst CVSS survives the merge"
+    assert g["counts"]["max_epss"] == 0.4, "a null EPSS must not erase a measured one"
+    assert sorted(g["ids"]) == ["f:a", "f:b", "sf:c"], "no finding may be dropped by the merge"
+
+
+def test_the_merge_keeps_different_assets_apart():
+    empty = {"crit": 0, "high": 1, "med": 0, "low": 0, "info": 0, "kev": 0, "max_cvss": None, "max_epss": None}
+    groups = {}
+    builder.merge_group(groups, "vulnerability", "findings", "a.example", empty, ["f:1"])
+    builder.merge_group(groups, "vulnerability", "findings", "b.example", empty, ["f:2"])
+    assert len(groups) == 2
+
+
+def test_the_reconciliation_compares_identities_not_totals():
+    src = ASSESS.read_text()
+    assert "jsonb_array_elements_text" in src, "reconciliation must compare carried ids, not a total"
+    assert "findings_never_scored" in src
+
+
+def test_a_finding_written_after_the_scoring_run_does_not_fail_the_control():
+    """The register is a snapshot and a live pentest writes findings hourly; only an unscored finding is a hole."""
+    r = mod.chk_risk_register(row="62|0|0|0|696|0|0|0|0|0|0|1|615|81")
+    assert r["verdict"] == "pass", r["detail"]
+    assert r["observed"]["findings_never_scored"] == 0
+
+
+def test_a_hole_in_the_register_still_fails_after_the_change():
+    r = mod.chk_risk_register(row="62|0|0|0|600|0|0|0|0|0|0|1|615|81")
+    assert r["verdict"] == "fail"
+    assert "reconcile" in r["detail"]

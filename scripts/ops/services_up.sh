@@ -34,6 +34,11 @@ if ! docker image inspect gds/qdrant-patched:local >/dev/null 2>&1; then
   docker build -q -t gds/qdrant-patched:local deploy/docker/qdrant-patched >/dev/null
 fi
 
+# IMAGES ARE PINNED BY DIGEST, NOT TAG. `nats:latest` is a pointer that can resolve to different content
+# tomorrow, and CSF ID.RA-09 verifies a signature over the DIGEST. Measured 2 Dec 2026: two of seven running
+# images carried no approval for exactly this reason - they were pulled by tag and the tag had moved since the
+# last approval. A digest is the identity; update it deliberately, then re-run verify_image_signatures.py
+# --approve so the approval names the new content.
 # nats is DELIBERATELY left without a container healthcheck. Its image is scratch-based: there is no
 # shell and no curl, only the nats-server binary, so any in-container check would have to fake it.
 # Switching to nats:alpine purely to gain a shell would add an OS package layer and real CVE surface
@@ -43,7 +48,7 @@ fi
 replace nats
 docker run -d --name nats --restart unless-stopped \
   -p 127.0.0.1:4222:4222 -p 127.0.0.1:8222:8222 \
-  nats:latest
+  nats@sha256:4b83414183aa5fb87cd164962c47eaffd214e84668dc4fa4f1d4c44a3e765ee8
 
 # ---------------------------------------------------------------------------
 # Neo4j — the probe reads the credentials the container already holds rather than
@@ -95,7 +100,7 @@ docker run -d --name seaweedfs --restart unless-stopped \
   -v /var/lib/seaweedfs:/data \
   --health-cmd 'nc -z 127.0.0.1 9000 || exit 1' \
   --health-interval 30s --health-timeout 10s --health-retries 3 --health-start-period 30s \
-  chrislusf/seaweedfs:latest \
+  chrislusf/seaweedfs@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9 \
   server -dir=/data -s3 -s3.port=9000 -s3.config=/data/s3.json
 
 # ---------------------------------------------------------------------------

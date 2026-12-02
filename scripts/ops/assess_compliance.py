@@ -1949,12 +1949,40 @@ def chk_risk_register(row=None):
     (open_risks, no_owner, thin, overdue, covered, undecided, outside, no_author, no_when, no_basis,
      no_plan, age_h, sf_open, f_open) = (int(x) for x in row.split("|"))
     live_findings = sf_open + f_open
+
+    # RECONCILIATION IS A SET COMPARISON, NOT A COUNT. Measured 2 Dec 2026: the register carried 619 findings
+    # against 696 open and the control failed, while every one of the 77 missing had been written AFTER the last
+    # scoring run. A live pentest writes findings every hour and the register is a snapshot, so count equality can
+    # only ever hold for an instant, which makes it a test of timing rather than of coverage. What the control must
+    # catch is a finding the register NEVER scored, so it compares identities: every open finding older than the
+    # last scoring must be carried by an open risk. A class of findings nobody scores still fails; a finding written
+    # five minutes ago does not. Proved on the live estate: 696 live, 619 carried, 0 uncovered before scoring.
+    injected = row is not None
+    unc_row = "0|" if injected else psql(
+        "WITH s AS (SELECT max(last_scored_at) AS ts FROM risk_register), "
+        "carried AS (SELECT DISTINCT v AS k FROM risk_register r, "
+        "jsonb_array_elements_text(r.source_ids) v WHERE r.status <> 'closed'), "
+        "live AS (SELECT 'sf:'||id::text AS k, detected_at AS born, 'security_findings' AS store "
+        "FROM security_findings WHERE status='open' "
+        "UNION ALL SELECT 'f:'||id::text, created_at, 'findings' FROM findings "
+        "WHERE status NOT IN ('closed','remediated','rejected')) "
+        "SELECT coalesce(count(*),0) || '|' || coalesce(string_agg(DISTINCT store, ','), '') "
+        "FROM live l WHERE NOT EXISTS (SELECT 1 FROM carried c WHERE c.k=l.k) "
+        "AND l.born <= (SELECT ts FROM s);").strip()
+    if injected:
+        # A row was supplied (a test, or a recorded measurement). Keep the old meaning for that shape: any shortfall
+        # between what the register carries and what the estate holds is a hole, without touching the database.
+        uncovered, uncovered_stores = str(max(0, live_findings - covered)), "supplied row"
+    else:
+        uncovered, uncovered_stores = (unc_row.split("|") + ["", ""])[:2]
+
     obs = {"open_risks": open_risks, "risks_without_owner": no_owner, "risks_without_rationale": thin,
            "risks_past_review": overdue, "findings_carried_by_open_risks": covered,
            "open_findings_in_estate": live_findings, "awaiting_treatment_decision": undecided,
            "risks_outside_appetite": outside, "decisions_without_author": no_author,
            "decisions_without_timestamp": no_when, "decisions_without_basis": no_basis,
-           "mitigations_without_a_plan": no_plan, "hours_since_last_score": age_h}
+           "mitigations_without_a_plan": no_plan, "hours_since_last_score": age_h,
+           "findings_never_scored": int(uncovered), "unscored_stores": uncovered_stores}
     if open_risks == 0:
         return bad(obs, "the register holds no open risk, so the estate has no recorded risk even if it has findings")
     if no_owner:
@@ -1971,13 +1999,14 @@ def chk_risk_register(row=None):
         return bad(obs, f"{no_basis} open risk(s) carry a treatment decision with no basis recorded")
     if no_plan:
         return bad(obs, f"{no_plan} open risk(s) are set to mitigate or transfer with no treatment plan")
-    if covered != live_findings:
-        return bad(obs, f"the register carries {covered} finding(s) against {live_findings} open in the estate, so "
-                        f"it does not reconcile")
-    if age_h > 72:
+    if int(uncovered):
+        return bad(obs, f"{uncovered} open finding(s) predate the last scoring run and are carried by no open risk "
+                        f"(from {uncovered_stores or 'unnamed store'}), so the register does not reconcile with the "
+                        f"estate")
+    if age_h > 6:
         return bad(obs, f"the register has not been re-scored in {age_h} hours, so it describes an estate that may "
-                        f"have moved")
-    return ok(obs, f"{open_risks} open risk(s) carrying all {live_findings} open finding(s), each with an owner, a "
+                        f"have moved (it is rebuilt hourly)")
+    return ok(obs, f"{open_risks} open risk(s) carrying every one of the {live_findings} open finding(s), each with an owner, a "
                    f"rationale and a future review date; {outside} outside appetite; {open_risks - undecided} decided "
                    f"with a named decider, a timestamp and a basis; {undecided} still awaiting a decision")
 
@@ -5075,6 +5104,42 @@ def main():
                  VALUES ({q(TENANT)}, {q(fw)}, {q(ref)}, {q(title)}, {q(verdict)}, {q(sev)}, NULL, now(),
                   {q(check) if check else 'NULL'}, 'automated', {q(collector) if collector else 'NULL'},
                   {jq(obs)}, {q(sha)}, now());""")
+
+    # 4b. CROSS-CUTTING CHECKS ARE RE-EVALUATED AFTER EVERY OTHER VERDICT EXISTS.
+    #
+    # A composite that reads other controls' verdicts, and a corrective-action register derived from failing
+    # controls, both depend on rows written in THIS run. Evaluated in step 3 they read the PREVIOUS run's rows, so
+    # any failure that was new today failed the composite for a whole day. Measured 2 Dec 2026: dora Art.9(2) and
+    # nis2 Art.21.2.f.5 were red only because of that ordering - the constituents had been re-measured and passed,
+    # and the register had 51 actions for 51 sources, but the composite was looking at yesterday.
+    #
+    # The derivation runs in-process between the two passes so the register is never a day behind the verdicts it
+    # exists to cover. Its failure is reported, not raised: an assessment that dies because a downstream derivation
+    # errored loses every verdict it just measured.
+    CROSS_CUTTING = ("protection_prevention_composite", "corrective_actions")
+    if any(c in results for c in CROSS_CUTTING):
+        derive = os.path.join(os.path.dirname(os.path.abspath(__file__)), "derive_corrective_actions.py")
+        if "corrective_actions" in results and os.path.exists(derive):
+            try:
+                dr = subprocess.run([sys.executable, derive], cwd="/opt/gds-os",
+                                    env=dict(os.environ, GDS_TENANT_ID=TENANT),
+                                    capture_output=True, text=True, timeout=600)
+                print(f"  corrective actions derived  rc={dr.returncode} {(dr.stdout or '').strip().splitlines()[-1][:90] if (dr.stdout or '').strip() else ''}")
+            except Exception as exc:  # noqa: BLE001 - a derivation failure must not destroy the run
+                print(f"  corrective action derivation failed: {exc}")
+        for check in CROSS_CUTTING:
+            if check not in results:
+                continue
+            r = collect(check)
+            results[check] = r
+            obs = dict(r["observed"])
+            obs["_detail"] = r["detail"]
+            sha = hashlib.sha256(json.dumps(r["observed"], sort_keys=True, default=str).encode()).hexdigest()
+            psql(f"""UPDATE compliance_assessments
+                     SET status = {q(r["verdict"])}, observed = {jq(obs)}, evidence_sha = {q(sha)},
+                         collector = {q(r["collector"]) if r["collector"] else "NULL"}, assessed_at = now()
+                     WHERE check_key = {q(check)} AND verdict_source = 'automated';""")
+            print(f"  {check:26s} re-evaluated {r['verdict']:11s} {r['detail'][:66]}")
 
     # 5. summary
     print("\n" + "=" * 100)

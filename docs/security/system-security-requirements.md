@@ -120,6 +120,27 @@ Every component, without exception, must satisfy all of the following:
   `deploy/docker/`, not applied inside a running container.
 - Its database is separate from the application schema and is created with the privileges it needs and no more.
 
+### gds-pentest-runner — isolated pentest tool executor
+
+- **Loopback only, on 127.0.0.1:8099**, and it is the only process on this host that holds the Docker socket. The API
+  calls it over that socket and never touches Docker itself, so a flaw in the API cannot become control of the
+  container runtime.
+- **It holds no platform secrets.** It reads `/etc/gds/pentest-runner.env` (its own token, the image allowlist, the
+  proxy image and the egress network) and never `/opt/.env`, so the process with the Docker socket has no database
+  password and no API keys.
+- **Every task runs in a disposable container**: read-only root filesystem, all capabilities dropped, no new
+  privileges, a non-root uid, a pid limit, memory and CPU quotas, a tmpfs `/tmp`, and no mounts, devices or host
+  namespaces. Those keys are not read from the request, so they cannot be smuggled in.
+- **Egress is deny-by-default.** A task joins an internal Docker network with no route out; the only path is a
+  per-task egress proxy that resolves once, checks every resolved address, and refuses loopback, private,
+  link-local, metadata and reserved ranges whatever the allowlist says.
+- **The image allowlist is the real control.** An empty allowlist refuses every task rather than defaulting to
+  anything, and an image outside it is refused before a container is created.
+- **A task that was not isolated is recorded as failed** even if its tool exited 0, because a run that escaped its
+  isolation is not a successful run.
+- **Its listener is in the authorised network map** (`network_flows`, `in-pentest-runner`), so the control that asks
+  whether every listening socket is expected has an answer for it.
+
 ### prometheus — metrics collection
 
 - Loopback scrape endpoint only. No public exposure and no remote write to a third party.

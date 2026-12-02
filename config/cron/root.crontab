@@ -26,7 +26,10 @@
 15 4 * * * cd /opt/gds-os/apps/api && set -a && . /opt/.env && set +a && PYTHONPATH=/opt/gds-os/apps/api ./venv/bin/python reconcile_findings.py --apply >> /var/log/gds-reconcile.log 2>&1
 50 * * * * cd /opt/gds-os/apps/api && PYTHONPATH=. /opt/gds-os/apps/api/venv/bin/python3.11 reap_stale_missions.py >> /var/log/gds-reaper.log 2>&1
 */5 * * * * /opt/gds-os/scripts/ops/gds-container-watch.sh >/dev/null 2>&1
-50 2 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/build_risk_register.py --apply >> /var/log/gds-risk-register.log 2>&1
+# Hourly, not nightly: a live pentest writes findings every hour and the register is a snapshot of the estate, so a
+# daily rebuild left 77 findings unscored by morning and the reconciliation control read that as a broken register.
+# Measured 2 Dec 2026: 696 open, 619 carried, 0 of the missing ones older than the last scoring run.
+50 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && ./apps/api/venv/bin/python scripts/ops/build_risk_register.py --apply >> /var/log/gds-risk-register.log 2>&1
 15 3 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && nice -n 19 ionice -c 3 ./apps/api/venv/bin/python scripts/ops/assess_compliance.py >> /var/log/gds-compliance.log 2>&1
 # The baseline is only a standard if it is compared. Nothing scheduled drift_scan, so config_baselines held
 # an approved reference and configuration_drift never gained a row - a zero that reads as a clean host.

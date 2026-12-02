@@ -5,6 +5,13 @@ A setuid binary is a privilege boundary written into the filesystem. Forty-two o
 FORTY-THIRD appearing without anyone noticing is how a host is kept after an intrusion. So this records the set, its
 digest and its sudo surface, and compares against an accepted baseline.
 
+CONTAINER STORAGE IS EXCLUDED, AND -xdev IS NOT ENOUGH. An overlay snapshot lives on the SAME device as /, so -xdev
+does not stop find descending into it; measured 2 Dec 2026, a single image pull added 8 "new" setuid binaries under
+/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/<id>/fs/usr/bin and failed this control while
+the host itself was unchanged. A setuid binary inside an image is a container-image concern (image scanning, ISO 8.8),
+not a host privilege boundary, so those roots are pruned explicitly and any path under them is dropped from the result
+even if the prune misses.
+
 The baseline is established once and then only moves when a person accepts the change:
 
   python3 privileged_utilities.py                    # measure and compare
@@ -25,17 +32,40 @@ BASELINE = Path("/var/lib/gds-privileged-utilities.baseline.json")
 SUDOERS = ["/etc/sudoers", "/etc/sudoers.d"]
 
 
+# Container storage roots hold image layers, not host binaries. They sit on the SAME device as /, so -xdev does not
+# exclude them and every image pull rewrites the set.
+CONTAINER_ROOTS = ("/var/lib/containerd", "/var/lib/docker", "/run/containerd", "/run/docker")
+
+
+def find_command(flag: str) -> list[str]:
+    """The find invocation, built as a value so a test can assert what is pruned instead of trusting a comment."""
+    cmd = ["find", "/", "-xdev"]
+    for root in CONTAINER_ROOTS:
+        cmd += ["-path", root, "-prune", "-o"]
+    cmd += ["-type", "f", "-perm", flag, "-printf", "%m %p\n"]
+    return cmd
+
+
+def in_container_storage(path: str) -> bool:
+    """Belt and braces: a prune that missed (a bind mount, a renamed root) still cannot pollute the host inventory."""
+    return any(path == r or path.startswith(r + "/") for r in CONTAINER_ROOTS)
+
+
 def find_mode(flag: str) -> list[str]:
-    """find with -perm, not a python walk: the kernel's own answer, and it crosses mount boundaries the same way."""
-    out = subprocess.run(
-        ["find", "/", "-xdev", "-type", "f", "-perm", flag, "-printf", "%m %p\n"],
-        capture_output=True, text=True,
-    )
+    """find with -perm, not a python walk: the kernel's own answer. Container storage is pruned BY PATH, not by
+    device, because an overlay snapshot shares the device with /."""
+    out = subprocess.run(find_command(flag), capture_output=True, text=True)
     paths = []
+    excluded = 0
     for line in out.stdout.splitlines():
         parts = line.split(" ", 1)
         if len(parts) == 2:
+            if in_container_storage(parts[1]):
+                excluded += 1
+                continue
             paths.append({"mode": parts[0], "path": parts[1]})
+    if excluded:
+        print(f"  excluded {excluded} path(s) under container storage (image layers, not host binaries)")
     return sorted(paths, key=lambda p: p["path"])
 
 
@@ -119,6 +149,7 @@ def main() -> int:
         "sudo_nopasswd": sudo["nopasswd"],
         "sudo_group_members": sudo["sudo_group_members"],
         "setuid": setuid,
+        "container_roots_excluded": list(CONTAINER_ROOTS),
     }
     RECORD.write_text(json.dumps(record, indent=2) + "\n")
     print(f"setuid {len(setuid)} (added {len(added)}, removed {len(removed)}), setgid {len(setgid)}, "
