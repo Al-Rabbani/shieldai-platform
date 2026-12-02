@@ -481,6 +481,15 @@ from gds_api.admin_identity import router as admin_identity_router  # noqa: E402
 app.include_router(tenant_branding_router)
 app.include_router(admin_identity_router)
 
+# --- SLO layer --------------------------------------------------------------------------------
+# Service-level objectives over what the platform already records: approvals within the approval
+# window, mission success, and per-schedule scan liveness. It reads approvals/missions/scan_runs/
+# scan_schedules and creates no tables of its own, so it is a measurement of existing evidence
+# rather than a new register that could drift from the ones it summarises.
+from gds_api.slo_api import router as slo_router  # noqa: E402
+
+app.include_router(slo_router)
+
 # --- OpenAPI security declarations (P4 / B21) ------------------------------------------------
 # The API had no securitySchemes at all: 0 of 324 operations declared how they are authenticated,
 # so generated clients and the docs could not tell a public endpoint from a protected one. These
