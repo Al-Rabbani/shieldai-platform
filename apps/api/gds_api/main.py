@@ -490,6 +490,17 @@ from gds_api.slo_api import router as slo_router  # noqa: E402
 
 app.include_router(slo_router)
 
+# --- Co-Pilot ---------------------------------------------------------------------------------
+# The conversational surface and its mission orchestration. Ported from the gdsa-radar-live line after
+# proving every dependency already exists on main: ai_guard, rate_limit, reasoning.mission_orchestrator,
+# reasoning.routes, and all six tables it reads (conversation_threads, copilot_memory, cost_records,
+# capability_decisions, knowledge_documents, missions). Nothing here needed rewriting to fit main.
+from gds_api.copilot_api import router as copilot_router  # noqa: E402
+from gds_api.copilot_orchestrate_api import router as copilot_orchestrate_router  # noqa: E402
+
+app.include_router(copilot_router)
+app.include_router(copilot_orchestrate_router)
+
 # --- OpenAPI security declarations (P4 / B21) ------------------------------------------------
 # The API had no securitySchemes at all: 0 of 324 operations declared how they are authenticated,
 # so generated clients and the docs could not tell a public endpoint from a protected one. These
