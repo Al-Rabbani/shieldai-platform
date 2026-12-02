@@ -41,18 +41,27 @@ def sh(args: list[str], env: dict | None = None) -> tuple[int, str, str]:
 
 def running_containers() -> list[tuple[str, str, str]]:
     """(container name, image reference, image digest) for every running container."""
-    rc, out, err = sh(["docker", "ps", "--format", "{{.Names}}\t{{.Image}}"])
+    # The image REFERENCE comes from the container's own config, not from `docker ps`. ps prints whatever reference
+    # docker resolves for display, and for a container whose tag has since been re-pointed that is a bare image ID
+    # (seaweedfs reported as "7ca46aeae2f2"), so the approval recorded against "chrislusf/seaweedfs:latest" could never
+    # be found and a correctly signed image read as "no recorded approval". Config.Image is the reference the container
+    # was actually started from, which is the thing an approval is about; the digest beside it pins the content.
+    rc, out, err = sh(["docker", "ps", "--format", "{{.Names}}"])
     if rc != 0:
         raise RuntimeError(f"docker ps failed: {err[:200]}")
     found = []
     for line in out.splitlines():
-        if not line.strip():
+        name = line.strip()
+        if not name:
             continue
-        name, image = (line.split("\t") + [""])[:2]
-        rc2, digest, err2 = sh(["docker", "image", "inspect", "--format", "{{.Id}}", image])
+        rc2, cfg, err2 = sh(["docker", "inspect", "--format",
+                             "{{.Config.Image}}\t{{.Image}}", name])
         if rc2 != 0:
-            raise RuntimeError(f"cannot inspect {image}: {err2[:160]}")
-        found.append((name, image, digest.strip()))
+            raise RuntimeError(f"cannot inspect {name}: {err2[:160]}")
+        image, _, digest = cfg.strip().partition("\t")
+        if not image or not digest:
+            raise RuntimeError(f"cannot resolve image for {name}: {cfg[:120]!r}")
+        found.append((name, image.strip(), digest.strip()))
     return found
 
 

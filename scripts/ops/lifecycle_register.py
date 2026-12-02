@@ -120,9 +120,15 @@ def build() -> list[dict]:
     rows = []
     today = date.today()
     for c in components:
+        # fetched_at is stamped for EVERY row this run examines, not only for the ones whose lifecycle it could
+        # source. It records when the component was last looked at, which is what the ID.AM-08 freshness check reads;
+        # stamping only sourced rows left 14 of 18 with no time at all, so the register's newest stamp aged past the
+        # 26-hour window while the daily job kept running, and the control went red for a reason that was not true.
+        # An unknown outcome is still a measurement, and it has a time.
         row = {"component": c["component"], "kind": c["kind"], "version": c["version"],
                "cycle": None, "support_end": None, "eol_date": None, "days_to_eol": None,
-               "status": "unknown", "source_url": None, "fetched_at": None, "notes": None}
+               "status": "unknown", "source_url": None,
+               "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "notes": None}
         product = c.get("product")
         if c.get("floating_tag"):
             row["notes"] = ("Pulled as a floating tag, which is not a version: it has no release cycle, so no "
@@ -149,7 +155,6 @@ def build() -> list[dict]:
                     row["eol_date"] = eol.isoformat() if eol else None
                     row["support_end"] = support.isoformat() if support else None
                     row["source_url"] = SOURCE.format(product=product)
-                    row["fetched_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
                     if eol:
                         row["days_to_eol"] = (eol - today).days
                         if eol < today:
@@ -197,12 +202,18 @@ def write(rows, apply: bool) -> dict:
             source_url = EXCLUDED.source_url,
             fetched_at = EXCLUDED.fetched_at,
             notes = EXCLUDED.notes,
-            updated_at = now()
-        WHERE component_lifecycle.detected_version IS DISTINCT FROM EXCLUDED.detected_version
-           OR component_lifecycle.lifecycle_status IS DISTINCT FROM EXCLUDED.lifecycle_status
-           OR component_lifecycle.days_to_eol IS DISTINCT FROM EXCLUDED.days_to_eol;""")
+            updated_at = now();""")
+    # The change-detection predicate that used to sit here ("only update when the version, status or days_to_eol
+    # differs") gated the ONE column that proves the register is alive. A component whose lifecycle stays unknown never
+    # differs, so its fetched_at was never written at all - 14 of 18 rows had no timestamp - and the ID.AM-08 freshness
+    # check read the newest stamp, watched it age past 26 hours while the daily job ran perfectly, and failed a control
+    # that was being fed every night. Avoiding a pointless write is not worth a control that cannot tell a live register
+    # from a dead one; 18 rows a day is nothing.
     after = int(psql(f"SELECT count(*) FROM component_lifecycle WHERE tenant_id = '{TENANT}';") or 0)
-    return {"written": after - before, "total": after, "rows": len(rows)}
+    # "written" used to be after - before, i.e. rows INSERTED, so a run that refreshed all 18 rows reported
+    # "written: 0" and read like a no-op. Every row above was upserted, and ON_ERROR_STOP means a failure raises
+    # rather than reaching this line, so the count of rows written is the count of rows offered.
+    return {"upserted": len(rows), "inserted": after - before, "total": after}
 
 
 def main() -> int:
