@@ -99,6 +99,55 @@ def close_recovered(tenant_id: str, report: dict) -> list[str]:
                   file=sys.stderr)
     return notes
 
+TEXTFILE = "/var/lib/node_exporter/textfile/gds_slo.prom"
+
+
+def write_metrics(objectives: list[dict]) -> str:
+    """Write the objectives to the node_exporter textfile collector, atomically.
+
+    Atomic because node_exporter reads this file on every scrape: a half-written file would export a truncated series
+    set, which reads as "objectives disappeared" rather than as a write error.
+    """
+    import os as _os
+    import time as _time
+
+    lines = [
+        "# HELP gds_slo_actual Measured value of a service objective.",
+        "# TYPE gds_slo_actual gauge",
+        "# HELP gds_slo_target Target a service objective is measured against.",
+        "# TYPE gds_slo_target gauge",
+        "# HELP gds_slo_state One-hot state of a service objective (met, at_risk, breached).",
+        "# TYPE gds_slo_state gauge",
+        "# HELP gds_slo_measured_timestamp_seconds When the objectives were last measured.",
+        "# TYPE gds_slo_measured_timestamp_seconds gauge",
+    ]
+    counts = {"met": 0, "at_risk": 0, "breached": 0}
+    for o in objectives:
+        oid = str(o.get("id") or "unknown").replace('"', "")
+        status = str(o.get("status") or "unknown").replace('"', "")
+        counts[status] = counts.get(status, 0) + 1
+        for name, key in (("gds_slo_actual", "actual"), ("gds_slo_target", "target")):
+            value = o.get(key)
+            # An objective with no measurement must not export a 0, which would read as "measured and failing".
+            if value is not None:
+                lines.append(f'{name}{{objective="{oid}"}} {float(value)}')
+        for state in ("met", "at_risk", "breached"):
+            lines.append(f'gds_slo_state{{objective="{oid}",state="{state}"}} {1 if status == state else 0}')
+    for state, count in counts.items():
+        lines.append(f'gds_slo_state{{objective="__all__",state="{state}"}} {count}')
+    lines.append(f"gds_slo_measured_timestamp_seconds {_time.time():.0f}")
+
+    try:
+        _os.makedirs(_os.path.dirname(TEXTFILE), exist_ok=True)
+        tmp = f"{TEXTFILE}.tmp.{_os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        _os.replace(tmp, TEXTFILE)
+        return f"wrote {len(objectives)} objectives to {TEXTFILE}"
+    except Exception as exc:  # noqa: BLE001 - a metrics write must never fail the check itself
+        return f"could not write metrics: {type(exc).__name__}: {exc}"
+
+
 def main() -> int:
     _load_env()
     tenant_id = os.environ.get("GDS_TENANT_ID")
@@ -117,6 +166,7 @@ def main() -> int:
     objectives = report.get("objectives") or []
     summary = ", ".join(f"{o.get('id')}={o.get('status')}" for o in objectives)
     print(f"slo_check: {len(objectives)} objectives: {summary}")
+    print(f"slo_check: {write_metrics(objectives)}")
 
     closed = close_recovered(tenant_id, report)
     for note in closed:
