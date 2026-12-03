@@ -170,6 +170,18 @@ done
 if [ -f config/prometheus/prometheus.default ]; then
   install -m 644 config/prometheus/prometheus.default /etc/default/prometheus
 fi
+# The rules directory must exist and be populated BEFORE promtool validates prometheus.yml: a rule_files glob that
+# matches nothing fails the check, and the old code would then leave the previous config in place while reporting a
+# reload. These files used to live only on the host, so a rebuild came back with zero alert rules.
+if [ -d config/prometheus/rules ]; then
+  install -d -m 0755 /etc/prometheus/rules
+  for f in config/prometheus/rules/*.yml; do
+    [ -f "$f" ] || continue
+    install -m 644 "$f" "/etc/prometheus/rules/$(basename "$f")"
+    chown prometheus:prometheus "/etc/prometheus/rules/$(basename "$f")"
+  done
+  echo "  prometheus rules installed"
+fi
 if [ -f config/prometheus/prometheus.yml ]; then
   install -m 644 config/prometheus/prometheus.yml /etc/prometheus/prometheus.yml
   chown prometheus:prometheus /etc/prometheus/prometheus.yml

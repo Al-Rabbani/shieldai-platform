@@ -1,0 +1,66 @@
+groups:
+  - name: gds-slo
+    interval: 60s
+    rules:
+      # The measurement is the only thing that knows whether the platform is meeting its objectives, so a rule on the
+      # objective and a rule on the measurement itself are both needed: if the cron job stops writing, every series
+      # freezes at its last value and a frozen "met" looks exactly like a healthy platform.
+      - alert: GdsSloBreached
+        expr: gds_slo_state{state="breached"} == 1
+        for: 10m
+        labels:
+          severity: critical
+          team: gds
+        annotations:
+          summary: "Service objective {{ $labels.objective }} is breached"
+          description: >-
+            {{ $labels.objective }} has been in breach for more than 10 minutes. Evidence and history:
+            https://app.globaldigitalsecurity.io/operations/slo
+
+      - alert: GdsSloAtRisk
+        expr: gds_slo_state{state="at_risk"} == 1
+        for: 6h
+        labels:
+          severity: warning
+          team: gds
+        annotations:
+          summary: "Service objective {{ $labels.objective }} has been at risk for 6 hours"
+          description: >-
+            {{ $labels.objective }} has been at risk since before 6 hours ago. At risk means it still passes but the
+            margin is thin, so this is the point to fix it rather than the point to page.
+
+      - alert: GdsSloMeasurementStale
+        expr: (time() - gds_slo_measured_timestamp_seconds) > 7200
+        for: 15m
+        labels:
+          severity: warning
+          team: gds
+        annotations:
+          summary: "SLO measurement has not run for over 2 hours"
+          description: >-
+            The objectives were last measured {{ $value | humanizeDuration }} ago, so the exported values are frozen
+            and cannot be trusted as current. Check /var/log/gds/slo-check.log and the root crontab entry.
+
+      - alert: GdsSloMetricsAbsent
+        expr: absent(gds_slo_actual)
+        for: 30m
+        labels:
+          severity: critical
+          team: gds
+        annotations:
+          summary: "No SLO metrics are being exported at all"
+          description: >-
+            Prometheus can see no gds_slo_actual series. Either node_exporter stopped reading the textfile collector
+            or the file is gone. Absence must page, because it reads as "nothing wrong" on every dashboard.
+
+      - alert: GdsSloTargetDrift
+        expr: count(count by (objective) (gds_slo_target)) != 5
+        for: 30m
+        labels:
+          severity: warning
+          team: gds
+        annotations:
+          summary: "Expected 5 service objectives, found a different number"
+          description: >-
+            The platform defines five objectives. A different count means one silently stopped being measured, which
+            no per-objective rule can detect because a missing objective has no series to alert on.
