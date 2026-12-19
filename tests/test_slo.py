@@ -266,11 +266,19 @@ def test_approvals_decided_within_the_threshold_meet_the_objective():
     assert payload["actual"] == 100.0
 
 
-def test_a_late_decision_breaches_and_a_pending_one_is_reported_not_counted():
+def test_a_late_decision_breaches_and_a_pending_one_is_reported_not_counted(monkeypatch):
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz) if tz is not None else now.replace(tzinfo=None)
+
+    monkeypatch.setattr("gds_api.slo_api.datetime", FixedDateTime)
     rows = [
-        {"status": "approved", "created_at": NOW - timedelta(hours=40), "decided_at": NOW - timedelta(hours=10)},
-        {"status": "approved", "created_at": NOW - timedelta(hours=3), "decided_at": NOW - timedelta(hours=2)},
-        {"status": "pending", "created_at": NOW - timedelta(hours=6), "decided_at": None},
+        {"status": "approved", "created_at": now - timedelta(hours=40), "decided_at": now - timedelta(hours=10)},
+        {"status": "approved", "created_at": now - timedelta(hours=3), "decided_at": now - timedelta(hours=2)},
+        {"status": "pending", "created_at": now - timedelta(hours=6), "decided_at": None},
     ]
     payload = approval_objective(rows)
     assert payload["detail"]["decided"] == 2
