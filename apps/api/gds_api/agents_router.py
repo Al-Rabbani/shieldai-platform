@@ -10,14 +10,23 @@ everything here stays read-only and reuses missions:read, matching the existing 
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from gds_api.agents.manifest import AgentManifest
 from gds_api.agents.registry import AGENT_REGISTRY, PLANNED_AGENTS
 from gds_api.db import get_db
-from gds_api.models import MissionTask
-from gds_api.schemas import AgentActivityOut, AgentOut, PlannedAgentOut
+from gds_api.models import CapabilityDecisionRecord, MissionTask, PurpleMissionMessage
+from gds_api.schemas import (
+    AgentActivityOut,
+    AgentOut,
+    BotDecisionOut,
+    BotMessageOut,
+    BotOperationsOut,
+    BotTaskOut,
+    PlannedAgentOut,
+)
+from gds_api.tenant_binding import bind_tenant
 from gds_api.security import CurrentUser, require_permission
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -29,6 +38,7 @@ def _to_agent_out(manifest: AgentManifest) -> AgentOut:
         name=manifest.name,
         stable_key=manifest.stable_key,
         display_name=manifest.display_name,
+        bot_display_name=f"{manifest.display_name.removesuffix(' Agent')} Bot",
         description=manifest.description,
         tool_names=list(manifest.tool_names),
         team=manifest.team.value,
@@ -162,6 +172,68 @@ async def get_agent_activity(
         )
         for task in tasks
     ]
+
+
+@router.get("/{agent_name}/operations", response_model=BotOperationsOut)
+async def get_bot_operations(
+    agent_name: str,
+    current_user: CurrentUser = Depends(require_permission("missions:read")),
+    db: AsyncSession = Depends(get_db),
+) -> BotOperationsOut:
+    """Read persisted evidence for a registered bot in the caller's organisation."""
+    if agent_name not in AGENT_REGISTRY:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bot not registered")
+
+    tenant_id = current_user.tenant_id
+    await bind_tenant(db, tenant_id)
+    task = (await db.execute(
+        select(MissionTask.id, MissionTask.mission_id, MissionTask.status, MissionTask.created_at)
+        .where(MissionTask.tenant_id == tenant_id, MissionTask.agent_name == agent_name)
+        .order_by(MissionTask.created_at.desc(), MissionTask.id.desc())
+        .limit(1)
+    )).mappings().first()
+    decision = (await db.execute(
+        select(
+            CapabilityDecisionRecord.id,
+            CapabilityDecisionRecord.evaluated_mission_id.label("mission_id"),
+            CapabilityDecisionRecord.decision,
+            CapabilityDecisionRecord.execution_status,
+            CapabilityDecisionRecord.decided_at,
+        )
+        .where(
+            CapabilityDecisionRecord.tenant_id == tenant_id,
+            CapabilityDecisionRecord.evaluated_tenant_id == tenant_id,
+            CapabilityDecisionRecord.evaluated_agent_id == agent_name,
+        )
+        .order_by(CapabilityDecisionRecord.decided_at.desc(), CapabilityDecisionRecord.id.desc())
+        .limit(1)
+    )).mappings().first()
+    message = (await db.execute(
+        select(
+            PurpleMissionMessage.id,
+            PurpleMissionMessage.mission_id,
+            PurpleMissionMessage.message_type,
+            PurpleMissionMessage.sender_agent,
+            PurpleMissionMessage.recipient_agent,
+            PurpleMissionMessage.created_at,
+        )
+        .where(
+            PurpleMissionMessage.tenant_id == tenant_id,
+            PurpleMissionMessage.sender_agent.is_not(None),
+            PurpleMissionMessage.recipient_agent.is_not(None),
+            or_(
+                PurpleMissionMessage.sender_agent == agent_name,
+                PurpleMissionMessage.recipient_agent == agent_name,
+            ),
+        )
+        .order_by(PurpleMissionMessage.created_at.desc(), PurpleMissionMessage.id.desc())
+        .limit(1)
+    )).mappings().first()
+    return BotOperationsOut(
+        latest_task=BotTaskOut(**task) if task is not None else None,
+        latest_decision=BotDecisionOut(**decision) if decision is not None else None,
+        latest_message=BotMessageOut(**message) if message is not None else None,
+    )
 
 
 @router.get("/{agent_name}", response_model=AgentOut)

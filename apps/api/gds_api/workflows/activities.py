@@ -36,6 +36,7 @@ from gds_api.capabilities.broker import evaluate_capability_request
 from gds_api.capabilities.catalog import TOOL_TO_CAPABILITY_KEY
 from gds_api.capabilities.gateway import CapabilityExecutionDenied, execute_capability_request
 from gds_api.db import async_session_factory
+from gds_api.defensive_handoffs import record_triage_handoff
 from gds_api.tenant_binding import bind_tenant
 from gds_api.events import publish_mission_event
 from gds_api.models import Approval, Mission, MissionTask
@@ -603,6 +604,7 @@ async def execute_task(task_id: str, tenant_id: str | None = None) -> dict[str, 
         mission_id_str = str(mission.id)
         _snapshot_mission_tenant = str(mission.tenant_id)
         _snapshot_user_id = mission.requested_by_user_id
+        defensive_triage = task.agent_name == "blue_team" and task.tool_name == "triage_finding"
 
         task.status = "running"
         # Phase 15: the real first moment a mission's work actually begins - previously
@@ -749,6 +751,14 @@ async def execute_task(task_id: str, tenant_id: str | None = None) -> dict[str, 
         }
         # Read status BEFORE commit: task may have been expired by a gateway rollback.
         _final_status = task.status
+        if defensive_triage and _final_status == "completed":
+            await record_triage_handoff(
+                db,
+                tenant_id=uuid.UUID(_snapshot_mission_tenant),
+                mission_id=uuid.UUID(mission_id_str),
+                task_id=task_uuid,
+                result=result,
+            )
         await db.commit()
         await publish_mission_event(
             mission_id_str, "task_completed", task_id=task_id, status=_final_status
