@@ -147,6 +147,7 @@ class AgentOut(BaseModel):
     name: str
     stable_key: str
     display_name: str
+    bot_display_name: str | None = None
     description: str
     tool_names: list[str]
     team: str
@@ -221,6 +222,36 @@ class PlannedAgentOut(BaseModel):
     collaboration_contracts: list[str]
     owner: str
     documentation_reference: str
+
+
+class BotTaskOut(BaseModel):
+    id: uuid.UUID
+    mission_id: uuid.UUID
+    status: str
+    created_at: datetime
+
+
+class BotDecisionOut(BaseModel):
+    id: uuid.UUID
+    mission_id: uuid.UUID
+    decision: str
+    execution_status: str | None
+    decided_at: datetime
+
+
+class BotMessageOut(BaseModel):
+    id: uuid.UUID
+    mission_id: uuid.UUID
+    message_type: str
+    sender_agent: str
+    recipient_agent: str
+    created_at: datetime
+
+
+class BotOperationsOut(BaseModel):
+    latest_task: BotTaskOut | None
+    latest_decision: BotDecisionOut | None
+    latest_message: BotMessageOut | None
 
 
 class AgentActivityOut(BaseModel):
