@@ -1642,7 +1642,8 @@ async function loadBotEvidence(button) {
   button.disabled = true;
   output.textContent = 'Loading recorded activity…';
   try {
-    const response = await fetch(API + '/agents/' + encodeURIComponent(button.dataset.botName) + '/operations', {
+    const path = '/agents/{agent_name}/operations'.replace('{agent_name}', encodeURIComponent(button.dataset.botName));
+    const response = await fetch(API + path, {
       credentials: 'include', cache: 'no-store',
     });
     if (response.status === 401) {
