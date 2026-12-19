@@ -1637,6 +1637,34 @@ function escapeHtml(value) {
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
   }[character]));
 }
+async function loadBotEvidence(button) {
+  const output = button.nextElementSibling;
+  button.disabled = true;
+  output.textContent = 'Loading recorded activity…';
+  try {
+    const response = await fetch(API + '/agents/' + encodeURIComponent(button.dataset.botName) + '/operations', {
+      credentials: 'include', cache: 'no-store',
+    });
+    if (response.status === 401) {
+      output.textContent = 'Your session has expired. Sign in again to view bot evidence.';
+      return;
+    }
+    if (!response.ok) throw new Error('Bot evidence unavailable');
+    const {latest_task: task, latest_decision: decision, latest_message: message} = await response.json();
+    output.textContent = [
+      task ? 'Task: ' + task.status + ' · ' + task.id : 'No task recorded.',
+      decision ? 'Broker: ' + decision.decision + ' · Execution: ' +
+        (decision.execution_status || 'not recorded') + ' · ' + decision.id : 'No broker decision recorded.',
+      message ? 'Message: ' + message.sender_agent + ' → ' + message.recipient_agent +
+        ' · ' + message.message_type + ' · ' + message.id : 'No directed message recorded.',
+    ].join(' | ');
+  } catch (_) {
+    output.textContent = 'Bot evidence unavailable. Try again.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadAgents() {
   const container = document.getElementById('agentsList');
   container.setAttribute('aria-live', 'polite');
@@ -1662,16 +1690,18 @@ async function loadAgents() {
       const status = String(agent.status || 'UNKNOWN').toUpperCase();
       const executing = busy.has(name);
       const tools = Array.isArray(agent.tool_names) ? agent.tool_names.join(', ') : '';
-      return '<tr><th scope="row">' + escapeHtml(agent.display_name || name) +
+      return '<tr><th scope="row">' + escapeHtml(agent.bot_display_name || agent.display_name || name) +
         '</th><td><span class="assurance-pill ' + (status === 'OPERATIONAL' ? 'ok' : 'warn') + '">' +
         escapeHtml(status) + '</span></td><td>' + (executing ? 'Executing a mission' : 'No running mission recorded') +
         '</td><td>' + escapeHtml(agent.department || agent.team || '') +
-        '</td><td>' + escapeHtml(tools || 'See agent details') + '</td></tr>';
+        '</td><td>' + escapeHtml(tools || 'See bot details') + '</td><td><button type="button" class="btn" data-bot-name="' +
+        escapeHtml(name) + '" onclick="loadBotEvidence(this)">View evidence</button>' +
+        '<p class="muted" aria-live="polite"></p></td></tr>';
     }).join('');
     const plannedNames = planned.map(agent => '<li>' + escapeHtml(agent.display_name || agent.name) + '</li>').join('');
     container.innerHTML = '<section class="assurance-panel" aria-labelledby="assurance-title">' +
       '<div class="assurance-heading"><div><p class="assurance-eyebrow">GDS / VERIFIED OPERATIONS</p>' +
-      '<h2 id="assurance-title">Agent Assurance</h2></div><button type="button" class="btn btn-primary" onclick="loadAgents()">Refresh evidence</button></div>' +
+      '<h2 id="assurance-title">GDSA-BOT Assurance</h2></div><button type="button" class="btn btn-primary" onclick="loadAgents()">Refresh evidence</button></div>' +
       '<p class="muted">Registry status and live mission activity are separate signals. Operational does not mean busy or independently certified healthy.</p>' +
       '<div class="assurance-metrics"><div><strong>' + agents.length + '</strong><span>Registered</span></div>' +
       '<div><strong>' + operational + '</strong><span>Marked operational</span></div>' +
@@ -1679,9 +1709,9 @@ async function loadAgents() {
       '<div><strong>' + busy.size + '</strong><span>Executing missions</span></div>' +
       '<div><strong>' + planned.length + '</strong><span>Planned</span></div></div>' +
       '<p class="muted">Checked at ' + escapeHtml(stamp) + '. Activity is limited to your organisation and reflects recorded running tasks.</p>' +
-      '<div class="assurance-table" role="region" aria-label="Agent status and capabilities" tabindex="0"><table><thead><tr><th scope="col">Agent</th>' +
-      '<th scope="col">Registry status</th><th scope="col">Mission activity</th><th scope="col">Department</th><th scope="col">Tools</th></tr></thead>' +
-      '<tbody>' + (rows || '<tr><td colspan="5">No registered agents returned.</td></tr>') + '</tbody></table></div>' +
+      '<div class="assurance-table" role="region" aria-label="Bot status and capabilities" tabindex="0"><table><thead><tr><th scope="col">Bot</th>' +
+      '<th scope="col">Registry status</th><th scope="col">Mission activity</th><th scope="col">Department</th><th scope="col">Tools</th><th scope="col">Recorded evidence</th></tr></thead>' +
+      '<tbody>' + (rows || '<tr><td colspan="6">No registered bots returned.</td></tr>') + '</tbody></table></div>' +
       '<details class="assurance-planned"><summary>' + planned.length + ' planned capabilities — not operational agents</summary><ul>' +
       plannedNames + '</ul></details></section>';
   } catch (_) {
