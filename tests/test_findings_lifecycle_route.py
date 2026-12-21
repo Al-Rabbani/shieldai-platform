@@ -35,5 +35,9 @@ def test_summary_treats_open_as_not_terminal():
 
 
 def test_measurement_counts_both_finding_stores():
-    assert "legacy_open" in MEASURE and "all_open" in MEASURE
+    # The two stores were reported the wrong way round until 21 Dec 2026: the uuid-keyed register was
+    # counted into variables called "legacy" and printed on a line labelled "legacy", while the headline
+    # read security_findings. Named for the table each one reads now.
+    assert '"scanner_findings"' in MEASURE and "all_open" in MEASURE
     assert "FROM findings" in MEASURE
+    assert MEASURE.index('"findings": {') < MEASURE.index('"scanner_findings": {')
