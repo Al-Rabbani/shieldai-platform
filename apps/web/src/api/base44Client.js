@@ -12,7 +12,7 @@
  * and fails if this comment and the code disagree):
  *   entities.<Name>.list 223, .filter 45, .update 32, .create 29, .delete 10,
  *   .bulkUpdate 20, .subscribe 6, .bulkCreate 4, .get 0, .count 2   over 96 distinct entity names
- *   functions.invoke 34 times over 16 distinct function names
+ *   functions.invoke 35 times over 17 distinct function names
  *   auth.me 9, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
  *   .updateMe 1
  *

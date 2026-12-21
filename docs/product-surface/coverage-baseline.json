@@ -5,7 +5,7 @@
   "note": "Measured over the SHIPPED surface only. 908 modules that nothing imports were quarantined to apps/web/quarantine/ on 21 Dec 2026 (scripts/ops/measure_page_reachability.py), which is why these figures fell from 464 entities / 137 functions to 96 / 16: the other 382 entities were read only by files the entry point never reached. docs/product-surface/entity-store-projection.json carries the earlier 402 figure and says what happened to it.",
   "entities_used": 96,
   "entities_mapped": 65,
-  "functions_used": 16,
+  "functions_used": 17,
   "functions_mapped": 9,
   "direct_sdk_imports": [],
   "unmapped_entities": [
