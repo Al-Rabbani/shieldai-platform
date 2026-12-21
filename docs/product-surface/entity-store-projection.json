@@ -3,10 +3,10 @@
   "entities_used": 464,
   "entities_mapped": 65,
   "entities_unserved": 402,
-  "store_candidates": 7,
+  "store_candidates": 8,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 394,
-  "tables_declared_in_migrations": 78,
+  "undeclared_table": 393,
+  "tables_declared_in_migrations": 80,
   "store": [
     {
       "entity": "AccessReview",
@@ -35,6 +35,10 @@
     {
       "entity": "RegulatoryNotification",
       "table": "regulatory_notifications"
+    },
+    {
+      "entity": "Team",
+      "table": "teams"
     }
   ],
   "declared_without_tenant_id_detail": [
@@ -2776,14 +2780,6 @@
       ]
     },
     {
-      "entity": "Team",
-      "table_candidates": [
-        "team",
-        "teams",
-        "teames"
-      ]
-    },
-    {
       "entity": "TelecomIncident",
       "table_candidates": [
         "telecom_incident",
@@ -3233,10 +3229,10 @@
       "entities_used": 96,
       "entities_mapped": 65,
       "entities_unserved": 44,
-      "store_candidates": 4,
+      "store_candidates": 5,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 40,
-      "tables_declared_in_migrations": 78,
+      "undeclared_table": 39,
+      "tables_declared_in_migrations": 80,
       "store": [
         {
           "entity": "BoardReport",
@@ -3253,6 +3249,10 @@
         {
           "entity": "RegulatoryNotification",
           "table": "regulatory_notifications"
+        },
+        {
+          "entity": "Team",
+          "table": "teams"
         }
       ],
       "declared_without_tenant_id_detail": [],
@@ -3567,14 +3567,6 @@
           ]
         },
         {
-          "entity": "Team",
-          "table_candidates": [
-            "team",
-            "teams",
-            "teames"
-          ]
-        },
-        {
           "entity": "ZeroTrustPolicy",
           "table_candidates": [
             "zero_trust_policy",
@@ -3592,7 +3584,7 @@
       "store_candidates": 5,
       "declared_without_tenant_id": 1,
       "undeclared_table": 376,
-      "tables_declared_in_migrations": 78,
+      "tables_declared_in_migrations": 80,
       "store": [
         {
           "entity": "AccessReview",

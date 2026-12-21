@@ -1,0 +1,10 @@
+{
+  "_why": "The org team registry. The platform has no team concept in its data model, so a team exists only because a human says it does. Add an entry here and scripts/ops/derive_org_structure.py writes the row; leave it empty and the Teams panel says 'No teams', which is true.",
+  "_fields": {
+    "name": "required, unique per tenant",
+    "team_type": "free text, e.g. soc, cloud, identity, mssp",
+    "description": "free text",
+    "status": "active | inactive"
+  },
+  "teams": []
+}

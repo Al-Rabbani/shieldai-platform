@@ -34,6 +34,9 @@ import { unavailableEntities, unavailableReasons, storeServedEntities } from "@/
  * refusal cannot reach a page as a raw token. */
 export const REASON_TEXT = {
   no_tenant_scoped_store: "the platform has no tenant-scoped table under that name",
+  /* The entity has a store, but that table carries no tenant_id, so a read could not be scoped to the
+   * caller's own data. Refused rather than served unscoped. */
+  mapped_store_has_no_tenant_id: "the store behind that name is not tenant-scoped, so it is not read",
   not_an_entity_name: "the name is not a valid entity name",
   unreadable_store_name: "the name resolves to a table this route will not read",
   no_reason_published: "the platform did not state a reason",

@@ -51,10 +51,10 @@ def test_the_shipped_scope_is_smaller_than_the_combined_one():
     fresh = _recomputed()
     shipped = fresh["scopes"]["shipped"]
     assert shipped["entities_unserved"] == 44
-    # 2 -> 4 on 21 Dec: m146 declared board_reports and m147 declared compliance_gaps, so BoardReport and
-    # ComplianceGap left the undeclared bucket and are served by the store route. The number moves when a
-    # table is built, which is the point of pinning it.
-    assert shipped["store_candidates"] == 4
+    # 2 -> 5 on 21 Dec: m146 declared board_reports, m147 compliance_gaps, m148 teams. BoardReport,
+    # ComplianceGap and Team left the undeclared bucket and are served by the store route. The number
+    # moves when a table is built, which is the point of pinning it.
+    assert shipped["store_candidates"] == 5
     assert fresh["entities_unserved"] == 402, "the combined figure is the recorded finding"
     assert shipped["entities_unserved"] < fresh["entities_unserved"]
 

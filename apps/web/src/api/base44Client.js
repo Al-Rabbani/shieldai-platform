@@ -783,9 +783,12 @@ function entity(name) {
   return {
     async list(sort, limit) {
       if (!route) {
-        /* `sort` is deliberately not forwarded: the store route applies no ordering, and passing it
-         * would let the page believe rows arrived sorted. */
-        return (await readStore(name, { limit })).map((row) => applyFields(name, row));
+        /* `sort` IS forwarded now: the store route validates it against the table's own columns and
+         * orders by it, refusing a field the table does not have. It used to be dropped here because
+         * the route applied no ordering, which left pages that asked for the newest 50 showing an
+         * arbitrary 50 - a stale row indistinguishable from a current one. */
+        return (await readStore(name, { limit, sort: typeof sort === 'string' ? sort : undefined }))
+          .map((row) => applyFields(name, row));
       }
       const { path } = guard('list');
       const payload = await request(path, {

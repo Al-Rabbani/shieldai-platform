@@ -83,9 +83,35 @@ def table_candidates(entity_name: str) -> list[str]:
     return seen
 
 
+# Stores that exist under a name the convention cannot reach, declared by hand with the reason.
+#
+# The convention derives a store name from the entity name, so it can never find a store with a PREFIX:
+# the entity ContainmentAction reads incident_containment_actions, and no amount of guessing reaches that.
+# A curated map is the honest answer, and it is deliberately short and justified per entry, because the
+# alternative - fuzzy matching - is how a page ends up reading a table about a different subject. The
+# previous measurement of 40 unserved entities found exactly ONE such store: 39 have no table at all.
+#
+# An entry is not trusted: the table it names still has to carry tenant_id in the live schema, so a
+# mapping that goes stale is refused by name rather than serving an unscoped read.
+ENTITY_STORE_MAP: dict[str, tuple[str, str]] = {
+    "ContainmentAction": (
+        "incident_containment_actions",
+        "containment actions are recorded per incident; the store is prefixed with the parent object",
+    ),
+}
+
+
 def resolve_table(entity_name: str, stores: set[str]) -> tuple[str | None, str, list[str]]:
     """(table, reason, candidates). table is None when the entity has no store this route may read."""
     candidates = table_candidates(entity_name)
+    mapped = ENTITY_STORE_MAP.get(entity_name)
+    if mapped is not None:
+        table, _why = mapped
+        # The map is a claim about where the data lives; the schema is the authority on whether that
+        # claim is still scoped. A mapped table with no tenant_id is refused, not served.
+        if table in stores:
+            return table, "served", [table] + [c for c in candidates if c != table]
+        return None, "mapped_store_has_no_tenant_id", [table] + candidates
     for candidate in candidates:
         if candidate in stores:
             return candidate, "served", candidates
@@ -144,7 +170,37 @@ def _jsonable(value: Any) -> Any:
 
 
 # Query parameters the route owns rather than treats as a filter column.
-RESERVED_PARAMS = {"limit"}
+RESERVED_PARAMS = {"limit", "sort"}
+
+# SORT STATUSES ARE NOT ABSENCE REASONS, and the names say so. The availability banner must have words
+# for every reason a page can be handed, and a guard test walks this module for the literals; a sort
+# status written inline there would have been collected as an absence and demanded banner text for
+# something that is not missing. Named constants keep the two vocabularies apart.
+SORT_APPLIED = "sort_applied"
+SORT_NOT_REQUESTED = "sort_not_requested"
+SORT_FIELD_UNREADABLE = "sort_field_unreadable"
+SORT_UNKNOWN_FIELD = "sort_unknown_field"
+
+
+def parse_sort(sort: str | None, columns: set[str]) -> tuple[str | None, str]:
+    """(order_clause, reason). A leading '-' means descending, as the app's own list() spells it.
+
+    ORDERING IS A REQUEST, NOT A GUARANTEE. The route used to apply no ordering at all and said so, while
+    pages called list("-executed_at", 50) and rendered whatever came back: a "50 most recent containment
+    actions" panel was showing an arbitrary 50. The order is now honoured only when the caller names a
+    column this table really has, and refused by name otherwise, so a page cannot silently keep its
+    wrong-but-plausible ordering.
+    """
+    if not sort:
+        return None, SORT_NOT_REQUESTED
+    field = sort[1:] if sort.startswith("-") else sort
+    direction = "DESC" if sort.startswith("-") else "ASC"
+    if not _IDENTIFIER.match(field):
+        return None, SORT_FIELD_UNREADABLE
+    if field not in columns:
+        return None, f"{SORT_UNKNOWN_FIELD}:{field}"
+    # NULLS LAST on both directions: a row with no value in the sort column is not the newest thing.
+    return f'"{field}" {direction} NULLS LAST', SORT_APPLIED
 
 
 @router.get("/{entity_name}")
@@ -152,10 +208,18 @@ async def read_entity(
     entity_name: str,
     request: Request,
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    sort: str | None = Query(None, max_length=64),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Rows from the store behind `entity_name`, scoped to the caller's own tenant."""
+    # Called directly (a test, a future internal caller) the defaults arrive as the Query objects FastAPI
+    # would have resolved. Coerced here so a direct call behaves like an HTTP call rather than raising on
+    # `Query.startswith`, which is what happened the first time this function gained a parameter.
+    if not isinstance(sort, str):
+        sort = None
+    if not isinstance(limit, int):
+        limit = DEFAULT_LIMIT
     if not entity_name or not re.match(r"^[A-Za-z][A-Za-z0-9_]{1,63}$", entity_name):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"reason": "not_an_entity_name"})
 
@@ -212,8 +276,23 @@ async def read_entity(
         params[f"f{index}"] = value
     where = " AND ".join(clauses)
 
+    order, sort_reason = parse_sort(sort, columns_available)
+    if order is None and sort_reason.startswith(SORT_UNKNOWN_FIELD):
+        # Refused, not ignored: returning rows in an arbitrary order while the page asked for the newest
+        # 50 is how a stale row looks like a current one.
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail={
+                "reason": "unknown_sort_field",
+                "field": sort_reason.split(":", 1)[1],
+                "entity": entity_name,
+                "table": table,
+                "basis": "Sorting is applied only on a column this table has.",
+            },
+        )
+    order_sql = f" ORDER BY {order}" if order else ""
     result = await db.execute(
-        text(f'SELECT * FROM "{table}" WHERE {where} LIMIT :limit'),
+        text(f'SELECT * FROM "{table}" WHERE {where}{order_sql} LIMIT :limit'),
         params,
     )
     rows = result.fetchall()
@@ -225,9 +304,11 @@ async def read_entity(
         "count": len(items),
         "limit": limit,
         "filters_applied": sorted(filters),
+        "sort_applied": order if order else None,
+        "sort_reason": sort_reason,
         "items": items,
         "basis": (
-            f"Read from public.{table} with a tenant predicate. No ordering is applied because the "
-            "schema carries no column whose order would mean anything here."
+            f"Read from public.{table} with a tenant predicate."
+            + (f" Ordered by {order}." if order else " No ordering was requested.")
         ),
     }

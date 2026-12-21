@@ -52,3 +52,36 @@ test("the webhook list counts deliveries instead of leaving the page to print un
   /* A default of 0 would hide the difference between "no deliveries" and "not counted". */
   assert.doesNotMatch(webhooks, /coalesce\(count\(d\.id\), 0\)/i);
 });
+
+/**
+ * A page that asks for the newest 50 must not be shown an arbitrary 50.
+ *
+ * The adapter used to drop `sort` for store-served entities because the route applied no ordering. The
+ * route now validates the field against the table's own columns and orders by it, so the adapter has to
+ * pass it through: without this, "50 most recent containment actions" renders whatever the planner
+ * returned, and a three-week-old row is indistinguishable from this morning's.
+ */
+test('list(sort, limit) forwards the sort for a store-served entity', async () => {
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    seen.push(String(url));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ items: [], count: 0 }) };
+  };
+  const { base44 } = await import('../src/api/base44Client.js');
+  await base44.entities.ContainmentAction.list('-executed_at', 50);
+  assert.match(seen[0], /\/api\/entities\/ContainmentAction\?/, 'the store route was not called');
+  assert.match(seen[0], /[?&]sort=-executed_at(&|$)/, 'the sort never reached the route');
+  assert.match(seen[0], /[?&]limit=50(&|$)/, 'the limit never reached the route');
+});
+
+test('a non-string sort is not forwarded as a broken parameter', async () => {
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    seen.push(String(url));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ items: [], count: 0 }) };
+  };
+  const { base44 } = await import('../src/api/base44Client.js');
+  await base44.entities.Team.list(undefined, 50);
+  assert.doesNotMatch(seen[0], /sort=undefined/, 'an undefined sort must not be serialised');
+  assert.doesNotMatch(seen[0], /sort=/, 'no sort was asked for, so none should be sent');
+});

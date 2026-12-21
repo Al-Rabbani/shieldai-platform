@@ -198,3 +198,13 @@
 # 05:20, after assess_compliance at 03:15 and collect_control_evidence at 03:45: a gap list derived from
 # yesterday's verdicts is the same lie in a different place.
 20 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.compliance_gaps.lock ./apps/api/venv/bin/python scripts/ops/derive_compliance_gaps.py --apply >> /var/log/gds-compliance.log 2>&1
+
+# ---------------------------------------------------------------------------------------------------
+# ORG STRUCTURE. Team had no table, so Organization Management said "No teams" (15 frontend files read it).
+# scripts/ops/derive_org_structure.py writes a row per entry in config/org/teams.json, which ships empty
+# because the data model has no team concept, and recomputes member/agent counts from memberships. It does
+# NOT write people: the roster is already GET /team/members from users joined to roles.
+#
+# 04:50, before the compliance work reads the estate at 05:20. teams and team_members are FORCE RLS with
+# the NULLIF policy, so the run binds the tenant and exits 2 rather than reporting an empty org.
+50 4 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.org_structure.lock ./apps/api/venv/bin/python scripts/ops/derive_org_structure.py --apply >> /var/log/gds-org.log 2>&1

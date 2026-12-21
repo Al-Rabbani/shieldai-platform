@@ -111,7 +111,7 @@ def test_the_read_is_parameterised_and_scoped_to_the_callers_tenant():
     import asyncio
 
     session = _Session(rows=[("a", str(_User.tenant_id))], stores=["workflows"])
-    asyncio.run(era.read_entity("Workflow", _Request(), 25, _User(), session))
+    asyncio.run(era.read_entity("Workflow", _Request(), limit=25, current_user=_User(), db=session))
     read_statement, params = session.statements[-1]
     assert read_statement == 'SELECT * FROM "workflows" WHERE tenant_id = :tenant_id LIMIT :limit'
     assert params == {"tenant_id": str(_User.tenant_id), "limit": 25}
@@ -126,7 +126,7 @@ def test_an_unknown_entity_is_a_stated_absence_not_an_empty_list():
 
     session = _Session(stores=["workflows"])
     with pytest.raises(HTTPException) as caught:
-        asyncio.run(era.read_entity("AttackGraph", _Request(), 50, _User(), session))
+        asyncio.run(era.read_entity("AttackGraph", _Request(), limit=50, current_user=_User(), db=session))
     assert caught.value.status_code == 404
     detail = caught.value.detail
     assert detail["reason"] == "no_tenant_scoped_store"
@@ -140,7 +140,7 @@ def test_a_hostile_entity_name_never_reaches_the_database():
     for hostile in ['workflows"; DROP TABLE findings; --', "work flows", "../etc/passwd", "", "9lives"]:
         session = _Session(stores=["workflows"])
         with pytest.raises(HTTPException) as caught:
-            asyncio.run(era.read_entity(hostile, _Request(), 50, _User(), session))
+            asyncio.run(era.read_entity(hostile, _Request(), limit=50, current_user=_User(), db=session))
         assert caught.value.status_code == 404
         assert session.statements == [], f"{hostile!r} reached the database"
 
@@ -150,12 +150,16 @@ def test_rows_are_json_safe_and_the_response_says_where_they_came_from():
 
     rows = [(uuid.uuid4(), str(_User.tenant_id), datetime.datetime(2026, 12, 21, 9, 0))]
     session = _Session(rows=rows, stores=["workflows"], keys=("id", "tenant_id", "created_at"))
-    payload = asyncio.run(era.read_entity("Workflow", _Request(), 50, _User(), session))
+    payload = asyncio.run(era.read_entity("Workflow", _Request(), limit=50, current_user=_User(), db=session))
     assert payload["table"] == "workflows"
     assert payload["count"] == 1
     assert payload["items"][0]["created_at"] == "2026-12-21T09:00:00"
     assert isinstance(payload["items"][0]["id"], str)
-    assert "No ordering is applied" in payload["basis"]
+    # The route now reports the ordering it actually applied instead of claiming none was possible:
+    # pages asked for the newest 50 and were shown an arbitrary 50.
+    assert payload["sort_applied"] is None
+    assert payload["sort_reason"] == era.SORT_NOT_REQUESTED
+    assert "No ordering was requested" in payload["basis"]
 
 
 def test_the_limit_cannot_exceed_the_cap():
@@ -186,7 +190,7 @@ def test_a_filter_is_an_exact_match_on_a_column_the_table_has():
     session = _Session(rows=[], stores=["workflows"])
     asyncio.run(
         era.read_entity(
-            "Workflow", _Request({"status": "active"}), 50, _User(), session
+            "Workflow", _Request({"status": "active"}), limit=50, current_user=_User(), db=session
         )
     )
     statement, params = session.statements[-1]
@@ -202,7 +206,7 @@ def test_an_unknown_filter_field_is_refused_rather_than_ignored():
     session = _Session(stores=["workflows"])
     with pytest.raises(HTTPException) as caught:
         asyncio.run(
-            era.read_entity("Workflow", _Request({"nonsense": "x"}), 50, _User(), session)
+            era.read_entity("Workflow", _Request({"nonsense": "x"}), limit=50, current_user=_User(), db=session)
         )
     assert caught.value.status_code == 400
     assert caught.value.detail["reason"] == "unknown_filter_field"
@@ -218,7 +222,7 @@ def test_a_hostile_filter_field_never_reaches_the_database():
     with pytest.raises(HTTPException) as caught:
         asyncio.run(
             era.read_entity(
-                "Workflow", _Request({'status" = \'x\' OR 1=1 --': "y"}), 50, _User(), session
+                "Workflow", _Request({'status" = \'x\' OR 1=1 --': "y"}), limit=50, current_user=_User(), db=session
             )
         )
     assert caught.value.status_code == 400
@@ -230,7 +234,7 @@ def test_a_filter_value_is_bound_not_interpolated():
 
     session = _Session(rows=[], stores=["workflows"])
     hostile = "' OR 1=1 --"
-    asyncio.run(era.read_entity("Workflow", _Request({"status": hostile}), 50, _User(), session))
+    asyncio.run(era.read_entity("Workflow", _Request({"status": hostile}), limit=50, current_user=_User(), db=session))
     statement, params = session.statements[-1]
     assert hostile not in statement
     assert params["f0"] == hostile
