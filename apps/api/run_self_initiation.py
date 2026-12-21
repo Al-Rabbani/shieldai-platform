@@ -51,13 +51,50 @@ MISSION_TIMEOUT_SECONDS = 600
 PROPOSER_MODEL = "gpt-4.1"
 CANDIDATE_LIMIT = 25
 
-# The authoritative "still open" filter used throughout this codebase.
-OPEN_STATUSES = "('resolved', 'accepted_risk', 'false_positive')"
+# What counts as NOT still open, as the union of what the writers in this repository actually record.
+#
+# finding_lifecycle.FindingStatus is the authoritative 15-state vocabulary and REJECTED, ACCEPTED_RISK,
+# REMEDIATED and CLOSED are terminal in it. Two of the three words previously listed here - 'resolved'
+# and 'false_positive' - are not finding states at all, and the three terminal states that matter most
+# were missing. So a critical finding that had been remediated, closed or rejected was still counted as
+# open: A1 would trip on it forever and dispatch missions about work already finished. The non-enum
+# words stay in the list because other producers in this repo write them ('closed' by trivy_container,
+# 'resolved' and 'false_positive' in existing filters), and a count that means "still open" has to hold
+# across every writer of that column.
+TERMINAL_STATUSES = ("('closed', 'remediated', 'rejected', 'accepted_risk', 'false_positive', "
+                     "'resolved', 'fixed')")
 
 
 # ---------------------------------------------------------------------------
 # measured state
 # ---------------------------------------------------------------------------
+
+def bind_tenant(conn, tenant_id: str) -> str:
+    """Bind the tenant onto this connection, or refuse to measure.
+
+    RLS reads gds.tenant_id, and migrations/security_isolation/044 states the consequence plainly: an
+    unbound session reads nothing on every one of the 73 tenant tables. authorized_targets,
+    pentest_authorizations and pentest_agent_runs are all FORCE ROW LEVEL SECURITY.
+
+    This runner connected with DATABASE_URL (role 'gds', which owns those tables) and never set the
+    GUC, so every read of those three returned zero rows while the query itself succeeded. That is the
+    worst shape of the failure: A2's scope was always empty and the candidate evidence always empty,
+    which the decision layer reported as "no authorised scope" - a configuration story - when in fact
+    api.globaldigitalsecurity.io was authorised and the runner was blind to it. A1 would have run the
+    static goal every fifteen minutes for as long as the host lived, with a healthy-looking log.
+
+    The value is read back, because a bind that silently did not take is the same blind read.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT set_config('gds.tenant_id', %s, false)", (str(tenant_id),))
+        cur.execute("SELECT nullif(current_setting('gds.tenant_id', true), '')")
+        row = cur.fetchone()
+    conn.commit()
+    got = str(row[0]) if row and row[0] else ""
+    if got != str(tenant_id):
+        raise RuntimeError(f"gds.tenant_id reads back as {got!r} after binding {tenant_id!r}")
+    return got
+
 
 def collect_measured_state(conn, tenant_id: str) -> dict:
     """Read the conditions' inputs. Omit anything that cannot be measured."""
@@ -67,16 +104,22 @@ def collect_measured_state(conn, tenant_id: str) -> dict:
         "open_critical": (
             "SELECT count(*) FROM findings "
             "WHERE tenant_id = %s AND severity = 'critical' "
-            f"AND status NOT IN {OPEN_STATUSES}"
+            f"AND status NOT IN {TERMINAL_STATUSES}"
         ),
         "kev_open": (
             "SELECT count(*) FROM findings "
             "WHERE tenant_id = %s AND kev_listed = true "
-            f"AND status NOT IN {OPEN_STATUSES}"
+            f"AND status NOT IN {TERMINAL_STATUSES}"
         ),
+        # `paused` IS NOT A COLUMN. scan_schedules carries status varchar(20) with
+        # CHECK (status IN ('active','paused','error')) (migrations/security_isolation/013), so this
+        # query raised `column "paused" does not exist` on every run, the honesty rule below omitted the
+        # field, and the silent_scanners condition could therefore NEVER fire. A condition that cannot
+        # fire is indistinguishable from a clean estate.
         "silent_scanners": (
             "SELECT count(*) FROM scan_schedules "
-            "WHERE paused = false AND next_run_at IS NOT NULL AND next_run_at < now()"
+            "WHERE tenant_id = %s AND status = 'active' "
+            "AND next_run_at IS NOT NULL AND next_run_at < now()"
         ),
     }
 
@@ -240,7 +283,7 @@ def collect_candidates(conn, tenant_id: str, limit: int = CANDIDATE_LIMIT) -> li
             cur.execute(
                 "SELECT id::text, severity, status, title, source, cve, kev_listed "
                 "FROM findings "
-                f"WHERE tenant_id = %s AND status NOT IN {OPEN_STATUSES} "
+                f"WHERE tenant_id = %s AND status NOT IN {TERMINAL_STATUSES} "
                 "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 "
                 "WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END, created_at DESC "
                 "LIMIT %s",
@@ -356,6 +399,12 @@ def main() -> int:
         return 1
 
     try:
+        try:
+            bind_tenant(conn, tenant_id)
+        except Exception as exc:  # noqa: BLE001 - fail closed: no bind, no measurement
+            print(f"ERROR: cannot bind tenant {tenant_id} onto the database session: {exc}", flush=True)
+            return 1
+
         measured = collect_measured_state(conn, tenant_id)
         scope, scope_notes = collect_scope(conn, tenant_id)
         candidates = collect_candidates(conn, tenant_id)
