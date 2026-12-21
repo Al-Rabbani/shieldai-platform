@@ -27,7 +27,7 @@ from sqlalchemy import text
 
 from gds_api.db import async_session_factory
 from gds_api.pentest import tool_executor as te
-from gds_api.tenant_binding import use_tenant
+from gds_api.tenant_binding import bind_tenant, use_tenant
 
 LIMIT = 1
 
@@ -51,6 +51,11 @@ async def _auth_id(tenant: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID]:
 
 async def _cleanup(tenant_id: uuid.UUID, auth_id: uuid.UUID) -> None:
     async with async_session_factory() as db:
+        # WITHOUT THIS THE DELETE MATCHES NOTHING AND STILL COMMITS. pentest_task_reservations is
+        # FORCE ROW LEVEL SECURITY, so an unbound session sees no rows to remove; the proof's planted
+        # prove:// reservations would survive every run and keep counting as in-flight against
+        # GDS_MAX_CONCURRENT, eating real engagement slots. Found by reading the file, not by a test.
+        await bind_tenant(db, tenant_id)
         await db.execute(
             text(
                 "DELETE FROM pentest_task_reservations "
