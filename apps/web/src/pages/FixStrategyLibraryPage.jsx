@@ -3,7 +3,7 @@ import { base44 } from "@/api/base44Client";
 import FixStrategyCard from "@/components/fixes/FixStrategyCard";
 import FixStrategyForm from "@/components/fixes/FixStrategyForm";
 import AutoRemediationToggles from "@/components/fixes/AutoRemediationToggles";
-import { loadFixStrategies, refreshFixStrategies } from "@/lib/fixStrategyMatch";
+import { refreshFixStrategies } from "@/lib/fixStrategyMatch";
 import { BookOpen, Plus, Search } from "lucide-react";
 
 export default function FixStrategyLibraryPage() {

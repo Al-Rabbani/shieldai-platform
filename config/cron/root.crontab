@@ -188,3 +188,13 @@
 # written once on the 1st would describe the 1st all month. The month rollover needs nothing special -
 # a new month is a new period, so the first run after it writes a fresh row and leaves last month's alone.
 20 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.board_reports.lock ./apps/api/venv/bin/python scripts/ops/generate_board_reports.py >> /var/log/gds/board_reports.log 2>&1
+
+# ---------------------------------------------------------------------------------------------------
+# COMPLIANCE GAPS. The Audit & Compliance page's gap panel read an entity no table carried, so it said
+# "No compliance gaps found" while automated verdicts were failing. scripts/ops/derive_compliance_gaps.py
+# writes one row per control whose NEWEST automated verdict is fail, and closes it as 'resolved' when the
+# verdict turns pass or 'stale' when the evidence stopped being taken (a different claim, kept different).
+#
+# 05:20, after assess_compliance at 03:15 and collect_control_evidence at 03:45: a gap list derived from
+# yesterday's verdicts is the same lie in a different place.
+20 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.compliance_gaps.lock ./apps/api/venv/bin/python scripts/ops/derive_compliance_gaps.py --apply >> /var/log/gds-compliance.log 2>&1

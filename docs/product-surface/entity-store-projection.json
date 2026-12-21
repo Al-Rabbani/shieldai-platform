@@ -3,10 +3,10 @@
   "entities_used": 464,
   "entities_mapped": 65,
   "entities_unserved": 402,
-  "store_candidates": 6,
+  "store_candidates": 7,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 395,
-  "tables_declared_in_migrations": 77,
+  "undeclared_table": 394,
+  "tables_declared_in_migrations": 78,
   "store": [
     {
       "entity": "AccessReview",
@@ -19,6 +19,10 @@
     {
       "entity": "BoardReport",
       "table": "board_reports"
+    },
+    {
+      "entity": "ComplianceGap",
+      "table": "compliance_gaps"
     },
     {
       "entity": "CorrectiveAction",
@@ -628,14 +632,6 @@
         "compliance_evidence_audit",
         "compliance_evidence_audits",
         "compliance_evidence_audites"
-      ]
-    },
-    {
-      "entity": "ComplianceGap",
-      "table_candidates": [
-        "compliance_gap",
-        "compliance_gaps",
-        "compliance_gapes"
       ]
     },
     {
@@ -3237,14 +3233,18 @@
       "entities_used": 96,
       "entities_mapped": 65,
       "entities_unserved": 44,
-      "store_candidates": 3,
+      "store_candidates": 4,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 41,
-      "tables_declared_in_migrations": 77,
+      "undeclared_table": 40,
+      "tables_declared_in_migrations": 78,
       "store": [
         {
           "entity": "BoardReport",
           "table": "board_reports"
+        },
+        {
+          "entity": "ComplianceGap",
+          "table": "compliance_gaps"
         },
         {
           "entity": "IncidentTimeline",
@@ -3305,14 +3305,6 @@
             "compliance_evidence_audit",
             "compliance_evidence_audits",
             "compliance_evidence_audites"
-          ]
-        },
-        {
-          "entity": "ComplianceGap",
-          "table_candidates": [
-            "compliance_gap",
-            "compliance_gaps",
-            "compliance_gapes"
           ]
         },
         {
@@ -3600,7 +3592,7 @@
       "store_candidates": 5,
       "declared_without_tenant_id": 1,
       "undeclared_table": 376,
-      "tables_declared_in_migrations": 77,
+      "tables_declared_in_migrations": 78,
       "store": [
         {
           "entity": "AccessReview",

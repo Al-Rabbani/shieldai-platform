@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { DashboardPage, SectionCard, StatusBadge, LoadingSpinner, EmptyState, ProgressBar, gradeFromScore, gradeColor } from "@/components/dashboards/DashboardShared";
-import { Building2, Users, UserCog, Briefcase } from "lucide-react";
+import { Building2, Users, UserCog } from "lucide-react";
 
 export default function OrganizationManagementPage() {
   const [org, setOrg] = useState(null);

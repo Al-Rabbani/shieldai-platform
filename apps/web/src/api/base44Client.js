@@ -1,7 +1,7 @@
 /**
  * The one file the builder app reads its data through.
  *
- * 144 of the app's 355 frontend files import { base44 } from here, and none imports the Base44
+ * 144 of the app's 356 frontend files import { base44 } from here, and none imports the Base44
  * SDK directly, so replacing this module redirects the whole app at the VPS API without touching a
  * single page. That is the reason shipping this frontend is feasible at all.
  *

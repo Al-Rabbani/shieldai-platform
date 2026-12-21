@@ -13,6 +13,10 @@ export default function AuditCompliancePage() {
   const [recs, setRecs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [gapFilter, setGapFilter] = useState("all");
+  // Defaults to open. The gap list now carries history: a row stays after it closes so the record of the
+  // failure survives, and showing resolved rows in a panel headed "Compliance Gaps" would count a fixed
+  // control as a current one.
+  const [gapStatus, setGapStatus] = useState("open");
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -29,10 +33,11 @@ export default function AuditCompliancePage() {
   const filteredGaps = useMemo(() => {
     return gaps.filter(g => {
       const sevMatch = gapFilter === "all" || g.severity === gapFilter;
+      const statusMatch = gapStatus === "all" || (g.status || "open") === gapStatus;
       const searchMatch = !search || (g.title || "").toLowerCase().includes(search.toLowerCase()) || (g.framework || "").toLowerCase().includes(search.toLowerCase());
-      return sevMatch && searchMatch;
+      return sevMatch && statusMatch && searchMatch;
     });
-  }, [gaps, gapFilter, search]);
+  }, [gaps, gapFilter, gapStatus, search]);
 
   const chartData = frameworks.map(f => ({ name: f.name, score: f.score || 0, fill: (f.score || 0) >= 80 ? "#10b981" : (f.score || 0) >= 60 ? "#f59e0b" : "#ef4444" }));
 
@@ -113,6 +118,12 @@ export default function AuditCompliancePage() {
           <select value={gapFilter} onChange={e => setGapFilter(e.target.value)} className="px-3 py-1.5 rounded-lg text-xs bg-[#0a0f1e] border border-slate-700 text-slate-200">
             <option value="all">All Severities</option>
             <option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+          </select>
+          <select value={gapStatus} onChange={e => setGapStatus(e.target.value)} className="px-3 py-1.5 rounded-lg text-xs bg-[#0a0f1e] border border-slate-700 text-slate-200">
+            <option value="open">Open</option>
+            <option value="resolved">Resolved</option>
+            <option value="stale">Stale (evidence stopped)</option>
+            <option value="all">All statuses</option>
           </select>
         </div>
       }>

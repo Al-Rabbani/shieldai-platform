@@ -9,6 +9,7 @@ import GeographicThreatHeatmap from "@/components/dashboards/GeographicThreatHea
 import RiskExposureHeatmap90d from "@/components/dashboards/RiskExposureHeatmap90d";
 import VulnerabilityTrend90d from "@/components/dashboards/VulnerabilityTrend90d";
 import GenerateExecutiveReportButton from "@/components/dashboard/GenerateExecutiveReportButton";
+import BoardReportDetail from "@/components/dashboards/BoardReportDetail";
 import { Link } from "react-router-dom";
 import { Shield, FileCheck, AlertTriangle, Fingerprint, TrendingUp, TrendingDown, Minus, FileText, Briefcase, ChevronRight } from "lucide-react";
 

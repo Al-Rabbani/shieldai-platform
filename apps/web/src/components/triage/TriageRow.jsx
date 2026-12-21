@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { AlertTriangle, Check, ArrowRight, CalendarClock } from "lucide-react";
+import { Check, ArrowRight, CalendarClock } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import AutoFixPanel from "@/components/triage/AutoFixPanel";
 import SlaCountdown from "@/components/triage/SlaCountdown";

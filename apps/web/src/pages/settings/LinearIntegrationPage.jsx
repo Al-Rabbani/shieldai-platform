@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import LinearConnectionCard from "@/components/settings/LinearConnectionCard";
 import LinearFindingTickets from "@/components/settings/LinearFindingTickets";

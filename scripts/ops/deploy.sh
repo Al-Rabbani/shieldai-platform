@@ -305,6 +305,16 @@ else
   fi
   echo "    adapter tests: $(grep -E '^# pass' /tmp/deploy-web-tests.log | head -1 | tr -s ' ')"
 
+  # Lint before build, because vite does not check that a component exists. On 21 Dec a page rendered
+  # <BoardReportDetail /> without importing it: the build succeeded, the bundle shipped, and the panel would
+  # have thrown ReferenceError the first time a reader expanded it. `npm run lint` carries
+  # react/jsx-no-undef for exactly that, and it was off until this gate was added.
+  if ! ( cd "$WEB" && npm run lint >/tmp/deploy-web-lint.log 2>&1 ); then
+    tail -12 /tmp/deploy-web-lint.log
+    fail "web lint failed - the live frontend was not touched"
+    exit 17
+  fi
+
   if ! ( cd "$WEB" && npm run build >/tmp/deploy-web-build.log 2>&1 ); then
     tail -12 /tmp/deploy-web-build.log
     fail "web build failed - the live frontend was not touched"

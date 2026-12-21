@@ -37,6 +37,11 @@ export default [
     rules: {
       "no-unused-vars": "off",
       "react/jsx-uses-vars": "error",
+      // THE RULE THAT CATCHES A COMPONENT THAT DOES NOT EXIST. On 21 Dec a page rendered
+      // <BoardReportDetail /> without importing it: vite built it, the bundle shipped, and the panel would
+      // have thrown ReferenceError the first time a reader expanded it. Only the import-graph guard noticed,
+      // and only because the component was a separate file. jsx-no-undef fails at lint time instead.
+      "react/jsx-no-undef": "error",
       "react/jsx-uses-react": "error",
       "unused-imports/no-unused-imports": "error",
       "unused-imports/no-unused-vars": [
