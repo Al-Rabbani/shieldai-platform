@@ -23,6 +23,9 @@ export default function ExecutiveDashboardPage() {
   const [kpis, setKpis] = useState([]);
   const [insights, setInsights] = useState([]);
   const [reports, setReports] = useState([]);
+  // Which pack is expanded. The card used to carry a "View Report" button with no handler: a control that
+  // looks actionable and does nothing is worse than no button, because the reader assumes the pack is empty.
+  const [expandedPeriod, setExpandedPeriod] = useState(null);
   const [loading, setLoading] = useState(true);
   const [savingTarget, setSavingTarget] = useState(false);
   const [targetError, setTargetError] = useState(null);
@@ -263,7 +266,15 @@ export default function ExecutiveDashboardPage() {
                   <div><span className="text-slate-500">Risk:</span> <span className="font-bold" style={{ color: gradeColor(rep.risk_grade || gradeFromScore(rep.risk_score)) }}>{rep.risk_score ?? "—"}</span></div>
                   <div><span className="text-slate-500">Compliance:</span> <span className="font-bold text-white">{rep.compliance_score ?? "—"}%</span></div>
                 </div>
-                <button className="mt-3 w-full px-3 py-1.5 rounded-lg text-[11px] font-medium bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 transition">View Report</button>
+                <button
+                  onClick={() => setExpandedPeriod(expandedPeriod === rep.period ? null : rep.period)}
+                  className="mt-3 w-full px-3 py-1.5 rounded-lg text-[11px] font-medium bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 transition"
+                >
+                  {expandedPeriod === rep.period ? "Hide figures" : "View Report"}
+                </button>
+                {expandedPeriod === rep.period && (
+                  <BoardReportDetail report={rep} />
+                )}
               </div>
             ))}
           </div>
