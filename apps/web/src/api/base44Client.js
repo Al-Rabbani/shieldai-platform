@@ -159,6 +159,13 @@ const ENTITY_ROUTES = {
   CopilotTask: {
     path: "/agent-tasks",
   },
+  /* The posture-drop alert settings (m151). The card read and wrote this entity, which had no table, so it
+   * showed defaults and saved nothing. One row per tenant, enforced by a unique constraint, so a create is
+   * an upsert and two browsers cannot produce two thresholds. The alert itself is only possible because
+   * m151 also added posture_score_snapshots: the score existed per request and never as history. */
+  PostureAlertConfig: {
+    path: "/posture-alert-config",
+  },
   TeamMember: {
     path: "/team/members",
     summaryPath: "/team/summary",

@@ -197,6 +197,7 @@ except Exception as e:
 app.include_router(reasoning_router)
 from gds_api import (
     agent_tasks_api,
+    posture_alert_api,
     compliance_api,
     integrations_api,
     linear_api,
@@ -242,6 +243,8 @@ app.include_router(redteam_overview_api.router)
 app.include_router(fix_schedule_api.router)
 app.include_router(fix_strategy_api.router)
 app.include_router(org_settings_api.router)
+# The posture-drop alert settings the settings card writes (m151), with the score history it needs.
+app.include_router(posture_alert_api.router)
 app.include_router(assignment_api.router)
 app.include_router(attack_paths_api.router)
 app.include_router(custom_reports_api.router)

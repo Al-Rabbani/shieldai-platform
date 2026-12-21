@@ -220,3 +220,12 @@
 # died would otherwise stay 'claimed' forever and never be picked up again.
 */5 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.agent_task.lock ./apps/api/venv/bin/python apps/api/run_agent_task.py --apply >> /var/log/gds-agent-tasks.log 2>&1
 30 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.agent_task.lock ./apps/api/venv/bin/python apps/api/run_agent_task.py --reap-stale --apply >> /var/log/gds-agent-tasks.log 2>&1
+
+# ---------------------------------------------------------------------------------------------------
+# POSTURE SNAPSHOT AND DROP ALERT (m151). The settings card configures a posture-drop alert, and until m151
+# there was no posture history to drop FROM: executive_risk_api.score_from_counts() computed the score per
+# request and stored nothing. This captures one reading per tenant per day through that same scorer and
+# evaluates the configured threshold with a pure function, writing a real notification when it warrants one.
+#
+# 06:40, after the 06:00 estate scan, so the reading reflects that scan rather than yesterday's.
+40 6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.posture_snapshot.lock ./apps/api/venv/bin/python scripts/ops/capture_posture_snapshot.py --apply >> /var/log/gds-posture.log 2>&1
