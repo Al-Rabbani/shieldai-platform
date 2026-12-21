@@ -58,6 +58,7 @@ from gds_api.cloud.posture.suppression import (
 )
 from gds_api.cloud.posture.taxonomy import PolicyDomain, PolicySeverity
 from gds_api.db import get_db
+from gds_api.rate_limit import tenant_rate_limit
 from gds_api.models import (
     CloudFindingContext,
     CloudFindingSuppression,
@@ -314,7 +315,20 @@ async def get_cloud_benchmark(
 # ---- Cloud Posture Evaluation Runs (Sections 18, 20) -----------------------------
 
 
-@router.post("/posture/evaluations", response_model=CloudPostureEvaluationRunOut)
+# A posture evaluation dispatches a real cloud scan against the customer's account, and a suppression
+# changes what the platform will report about it. Neither carried a limit: the same tenant could queue
+# evaluations without bound and exhaust the scan workers, or suppress findings in a burst. Keyed by
+# tenant, because both routes are authenticated.
+POSTURE_EVALUATION_RATE_LIMIT = tenant_rate_limit(
+    "cloud_posture_evaluation", max_requests=12, window_seconds=3600)
+POSTURE_SUPPRESSION_RATE_LIMIT = tenant_rate_limit(
+    "cloud_posture_suppression", max_requests=30, window_seconds=3600)
+# CANCEL IS NOT LIMITED, for the same reason revoke is not: a control that stops work must never be
+# blocked by a throttle.
+
+
+@router.post("/posture/evaluations", response_model=CloudPostureEvaluationRunOut,
+             dependencies=[Depends(POSTURE_EVALUATION_RATE_LIMIT)])
 async def start_cloud_posture_evaluation(
     body: CloudPostureEvaluationStartRequest,
     current_user: CurrentUser = Depends(require_permission("cloud:posture:run")),
@@ -521,7 +535,8 @@ async def list_cloud_posture_finding_suppressions(
 
 
 @router.post(
-    "/findings/{finding_id}/suppressions", response_model=CloudFindingSuppressionOut
+    "/findings/{finding_id}/suppressions", response_model=CloudFindingSuppressionOut,
+    dependencies=[Depends(POSTURE_SUPPRESSION_RATE_LIMIT)],
 )
 async def request_cloud_posture_finding_suppression(
     finding_id: uuid.UUID,
