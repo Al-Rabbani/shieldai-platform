@@ -196,6 +196,7 @@ except Exception as e:
 # as its declared registered counterpart, so the catalogue can authorise by team. Proven live.
 app.include_router(reasoning_router)
 from gds_api import (
+    agent_tasks_api,
     compliance_api,
     integrations_api,
     linear_api,
@@ -227,6 +228,9 @@ app.include_router(_webhooks.router)
 app.include_router(notifications.router)
 app.include_router(missions.router)
 app.include_router(agents_router.router)
+# The manual agent work queue (m150). Its prefix is /agent-tasks rather than /agents/tasks because
+# agents_router owns GET /agents/{name} and would capture the word "tasks" as an agent name.
+app.include_router(agent_tasks_api.router)
 app.include_router(findings.router)
 app.include_router(platform_intel_api.router)
 app.include_router(threat_intel_api.router)

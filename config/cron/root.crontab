@@ -208,3 +208,15 @@
 # 04:50, before the compliance work reads the estate at 05:20. teams and team_members are FORCE RLS with
 # the NULLIF policy, so the run binds the tenant and exits 2 rather than reporting an empty org.
 50 4 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.org_structure.lock ./apps/api/venv/bin/python scripts/ops/derive_org_structure.py --apply >> /var/log/gds-org.log 2>&1
+
+# ---------------------------------------------------------------------------------------------------
+# MANUAL AGENT WORK QUEUE (m150). An operator assigns a task in the UI and it lands in agent_tasks as
+# pending; without a consumer the modal writes a row nothing ever reads, which is the dead control the
+# queue was built to remove. This claims one task with FOR UPDATE SKIP LOCKED, runs it through the same
+# governed ReasoningBridge every mission uses, and writes the outcome back. Read-only unless the task row
+# says allow_writes.
+#
+# Every 5 minutes for the queue, and a separate hourly --reap-stale pass: a row claimed by a worker that
+# died would otherwise stay 'claimed' forever and never be picked up again.
+*/5 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.agent_task.lock ./apps/api/venv/bin/python apps/api/run_agent_task.py --apply >> /var/log/gds-agent-tasks.log 2>&1
+30 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.agent_task.lock ./apps/api/venv/bin/python apps/api/run_agent_task.py --reap-stale --apply >> /var/log/gds-agent-tasks.log 2>&1

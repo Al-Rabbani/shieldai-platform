@@ -152,6 +152,13 @@ const ENTITY_ROUTES = {
     appendOnly: true,
     rangeFields: { occurred_at: { gte: "occurred_from", lte: "occurred_to" } },
   },
+  /* The manual agent work queue (m150). Assigning a task used to write through CopilotTask, an entity with
+   * no table, so every assignment was discarded and every log panel said "No tasks recorded for this agent
+   * yet" over an operator who had just assigned one. A create lands as 'pending' and
+   * apps/api/run_agent_task.py claims it every five minutes and runs it through the governed agent loop. */
+  CopilotTask: {
+    path: "/agent-tasks",
+  },
   TeamMember: {
     path: "/team/members",
     summaryPath: "/team/summary",
