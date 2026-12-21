@@ -276,6 +276,16 @@ WEB="$REPO/apps/web"
 if [ ! -f "$WEB/package.json" ]; then
   echo "    WARNING: apps/web/package.json missing, leaving /var/www/app-v2 untouched"
 else
+  # The product surface is built here, so the toolchain is a deploy prerequisite, not an assumption.
+  # scripts/ops/build_client.py used to state "this host has no node", which contradicted this stage;
+  # when it was written nothing built the React app on the host. Naming the requirement here means a
+  # host without node fails with the reason instead of an unexplained exit 10 from npm ci.
+  if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+    fail "node and npm are required to build the product surface (apps/web) and are not on PATH"
+    exit 16
+  fi
+  echo "    toolchain: node $(node --version), npm $(npm --version)"
+
   if [ ! -d "$WEB/node_modules" ] || [ "$WEB/package-lock.json" -nt "$WEB/node_modules/.package-lock.json" ]; then
     echo "    installing web dependencies (lockfile newer than node_modules)"
     if ! ( cd "$WEB" && npm ci --no-audit --no-fund >/tmp/deploy-web-npm.log 2>&1 ); then

@@ -150,3 +150,91 @@ def test_no_document_instruction_publishes_to_var_www_by_hand():
         "documentation must not instruct a manual publication to /var/www; "
         f"scripts/ops/deploy.sh owns that path: {offenders}"
     )
+
+
+# --- the adapter's own header must not drift from the code ----------------------------------------
+# The header of apps/web/src/api/base44Client.js states, as fact, how many files import it and how
+# many times the app calls each entity method, each function and each auth method. Those numbers had
+# drifted: it claimed 1,258 files (1,263), 789 importers (804), 491 entity names (464), 142 function
+# names (137), "exactly one imports the SDK directly" (none), and eight call counts that were each
+# between 1 and 10 too high. A comment that states a measured contract is only worth having if
+# something fails when the measurement moves.
+
+ENTITY_METHODS = ("list", "filter", "update", "create", "delete", "bulkUpdate", "subscribe",
+                  "bulkCreate", "get", "count")
+AUTH_METHODS = ("me", "logout", "setToken", "loginWithProvider", "isAuthenticated", "verifyOtp",
+                "updateMe")
+
+
+def _counts_from_code() -> dict:
+    files = [p for p in SRC.rglob("*")
+             if p.is_file() and p.suffix in {".js", ".jsx", ".ts", ".tsx"} and p != ADAPTER]
+    importers = [p for p in files
+                 if re.search(r"from\s+['\"][^'\"]*base44Client['\"]", p.read_text(errors="ignore"))]
+    entity_calls = dict.fromkeys(ENTITY_METHODS, 0)
+    auth_calls = dict.fromkeys(AUTH_METHODS, 0)
+    invoke_calls = 0
+    entities: set[str] = set()
+    functions: set[str] = set()
+    for path in files:
+        text = path.read_text(errors="ignore")
+        for method in ENTITY_METHODS:
+            entity_calls[method] += len(re.findall(
+                r"base44\.entities\.[A-Za-z_]\w*\s*\.\s*" + method + r"\s*\(", text))
+        for method in AUTH_METHODS:
+            auth_calls[method] += len(re.findall(
+                r"base44\.auth\s*\.\s*" + method + r"\s*\(", text))
+        invoke_calls += len(re.findall(r"base44\.functions\.invoke\s*\(", text))
+        entities |= set(re.findall(r"base44\.entities\.([A-Za-z_]\w*)\s*\.", text))
+        functions |= set(re.findall(
+            r"base44\.functions\.invoke\(\s*['\"]([A-Za-z0-9_-]+)['\"]", text))
+    return {
+        "files": len(files) + 1,  # the adapter is a frontend file too
+        "importers": len(importers),
+        "entity_calls": entity_calls,
+        "auth_calls": auth_calls,
+        "invoke_calls": invoke_calls,
+        "entities": len(entities),
+        "functions": len(functions),
+    }
+
+
+def test_the_adapter_header_states_the_measured_contract():
+    header = ADAPTER.read_text(encoding="utf-8")[:4000]
+    counts = _counts_from_code()
+    wrong = []
+
+    declared = re.search(r"(\d+) of the app's ([\d,]+) frontend files import \{ base44 \}", header)
+    assert declared, "the header no longer states how many files import the adapter"
+    if int(declared.group(1)) != counts["importers"]:
+        wrong.append(f"importers: header {declared.group(1)}, measured {counts['importers']}")
+    if int(declared.group(2).replace(",", "")) != counts["files"]:
+        wrong.append(f"frontend files: header {declared.group(2)}, measured {counts['files']}")
+
+    for method, measured in counts["entity_calls"].items():
+        found = re.search(r"\." + method + r" (\d+)", header)
+        if not found:
+            wrong.append(f"entities.{method}: not stated in the header")
+        elif int(found.group(1)) != measured:
+            wrong.append(f"entities.{method}: header {found.group(1)}, measured {measured}")
+
+    entity_names = re.search(r"over (\d+) distinct entity names", header)
+    assert entity_names, "the header no longer states the distinct entity count"
+    if int(entity_names.group(1)) != counts["entities"]:
+        wrong.append(f"entity names: header {entity_names.group(1)}, measured {counts['entities']}")
+
+    invoke = re.search(r"functions\.invoke (\d+) times over (\d+) distinct function names", header)
+    assert invoke, "the header no longer states the function contract"
+    if int(invoke.group(1)) != counts["invoke_calls"]:
+        wrong.append(f"functions.invoke calls: header {invoke.group(1)}, measured {counts['invoke_calls']}")
+    if int(invoke.group(2)) != counts["functions"]:
+        wrong.append(f"function names: header {invoke.group(2)}, measured {counts['functions']}")
+
+    for method, measured in counts["auth_calls"].items():
+        found = re.search(r"\." + method + r" (\d+)", header)
+        if not found:
+            wrong.append(f"auth.{method}: not stated in the header")
+        elif int(found.group(1)) != measured:
+            wrong.append(f"auth.{method}: header {found.group(1)}, measured {measured}")
+
+    assert wrong == [], "the adapter header disagrees with the code it describes: " + "; ".join(wrong)

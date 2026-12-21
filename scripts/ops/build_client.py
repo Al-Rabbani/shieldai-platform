@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Build the served client (gap C1).
 
-There is no bundler here and pretending otherwise would be theatre: this host has no node, and the client
-is a single hand-maintained file. What the file genuinely needs is a build step that refuses to publish a
-broken one. Until now deploy installed the source straight to /var/www, so a typo in an element id, a route
+There is no bundler here and pretending otherwise would be theatre: this client is a single
+hand-maintained file, and what it needs is a build step that refuses to publish a broken one. It is
+validated with Python and needs no node of its own. (This used to say "this host has no node", which
+deploy.sh contradicts: its apps/web stage runs `npm ci` and `vite build` on the same host. One of the
+two was wrong and it was this comment - the host has to carry node 20 for the React surface to build at
+all. The React surface is a different artifact; this script's independence from node is a property of
+this script, not of the host.) Until now deploy installed the source straight to /var/www, so a typo in an element id, a route
 with no section, or a stray hex colour would ship silently and only surface as a blank panel in a browser.
 
 So this build does what this stack actually needs: it validates the invariants the page depends on, writes
