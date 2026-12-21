@@ -71,13 +71,23 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_still_present_is_reported_when_osv_query_fails(self):
         # An unreachable feed must never read as "resolved".
-        original = reconcile.osv_advisories
+        #
+        # installed_version is stubbed as well as osv_advisories, because without it this test only
+        # reaches the branch it claims to test on a machine where `mcp` happens to be installed:
+        # dependency_verdict returns None at the "package not installed" guard first, and the assertion
+        # then fails on a NoneType rather than on the behaviour (measured 21 Dec 2026 in a clean sandbox,
+        # where the package is absent and CI's venv has it). Stubbing both pins the OSV-failure path.
+        original_osv = reconcile.osv_advisories
+        original_installed = reconcile.installed_version
         reconcile.osv_advisories = lambda pkg, ver: None
+        reconcile.installed_version = lambda pkg: "1.23.3"
         try:
             verdict = reconcile.dependency_verdict("mcp==1.23.3", {"id": "GHSA-aaaa"})
+            self.assertIsNotNone(verdict, "an unreachable feed must produce a verdict, not None")
             self.assertEqual(verdict[0], "unverifiable")
         finally:
-            reconcile.osv_advisories = original
+            reconcile.osv_advisories = original_osv
+            reconcile.installed_version = original_installed
 
 
 class ComplianceApiTests(unittest.TestCase):

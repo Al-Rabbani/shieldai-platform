@@ -23,6 +23,8 @@ from gds_api.reasoning.prompts import get_agent_prompt, AGENT_REGISTRY
 from gds_api.llm_cost import record_llm_cost
 from gds_api.reasoning.tool_definitions import get_tool_definitions, get_tool_names
 from gds_api.reasoning.kernel_agent_loop import run_kernel_agent
+# The A3 delegation request is answered inside this loop, never dispatched as a tool.
+from gds_api.autonomy.delegation_tool import DELEGATION_TOOL_NAME
 
 
 @dataclass
@@ -47,6 +49,10 @@ class AgentResult:
     duration_ms: int
     error: Optional[str] = None
     kernel_managed: bool = False
+    # A3: the structured delegation intent this run asked for, if any. The shape is exactly what
+    # gds_api.autonomy.mission_wiring._intent_of reads - {"needs_capability", "task", "why"} - and it is
+    # carried on the result so the mission's delegation pass can gate it AFTER the run, never during it.
+    delegation_intent: Optional[dict] = None
 
 
 # Tool name mapping: OpenAI function name → TOOL_REGISTRY key
@@ -97,8 +103,14 @@ class AgenticLoop:
     MODEL = "gpt-4.1"
     
     def __init__(self, agent_id: str, model: str = None, *, tenant_id=None, user_id=None,
-                 mission_id=None, allow_writes: bool = True):
+                 mission_id=None, allow_writes: bool = True, delegation_roster=None):
         self.agent_id = agent_id
+        # A3: {other_agent_id: [capability, ...]} for the OTHER agents on this mission. Empty means this
+        # agent is working alone, in which case request_delegation is not offered at all rather than
+        # offered and refused. Built by the orchestrator from get_tool_names(), the same menu the loop
+        # offers, so what an agent may ask for and what the gate will permit cannot disagree.
+        self.delegation_roster = delegation_roster or {}
+        self._intent_recorder = None
         self.model = model or self.MODEL
         # Governed execution context, carried explicitly. The loop cannot invent a tenant, a user or a
         # mission, and without all three the broker refuses the call - which is the correct outcome.
@@ -137,6 +149,16 @@ Explain your reasoning before each tool call. After getting results,
 analyze them and decide the next step. When done, provide a summary.
 """
         
+        if self.delegation_roster:
+            user_message += (
+                "\n## TEAM\n"
+                "Other agents are working this mission with you. If part of this goal needs a capability "
+                "you were not offered, call request_delegation with the capability, the task and why. "
+                "That records the request for the mission's delegation pass; it does not start the other "
+                "agent and you must not wait for an answer. Continue your own work, and say in your "
+                "summary what you asked for.\n"
+            )
+
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message}
@@ -146,6 +168,10 @@ analyze them and decide the next step. When done, provide a summary.
         if not self.allow_writes:
             from gds_api.reasoning.tool_definitions import read_only_tools
             tools = read_only_tools(tools)
+        # Added AFTER the read-only filter on purpose: asking a teammate for help is not a write, so a
+        # read-only mission keeps it. The list is copied, never mutated in place, so the shared registry
+        # definition cannot accumulate a delegation tool across calls.
+        tools = self._with_delegation_tool(tools)
         tool_names = [t["function"]["name"] for t in tools]
         
         logger.info(f"Agent {self.agent_id} starting: {goal[:100]}")
@@ -204,6 +230,19 @@ analyze them and decide the next step. When done, provide a summary.
                             args = {}
                         
                         logger.info(f"  Tool: {tool_name}({json.dumps(args)[:200]})")
+
+                        # A3: request_delegation is a REQUEST, not a tool. It is answered here and never
+                        # reaches the capability broker, so no capability is spent, no target is touched,
+                        # and nothing is delegated. The mission's delegation pass decides afterwards.
+                        if self._intent_recorder is not None and tool_name == DELEGATION_TOOL_NAME:
+                            receipt = self._intent_recorder.record(args)
+                            logger.info("  Delegation intent: recorded=%s", receipt.get("recorded"))
+                            messages.append({
+                                "role": "tool",
+                                "tool_call_id": tool_call.id,
+                                "content": json.dumps(receipt)[:4000],
+                            })
+                            continue
                         
                         tool_start = time.time()
                         try:
@@ -251,7 +290,8 @@ analyze them and decide the next step. When done, provide a summary.
                 return AgentResult(
                     agent_id=self.agent_id, goal=goal, success=True,
                     summary=summary, tool_calls=tool_calls,
-                    iterations=iteration + 1, duration_ms=total_ms
+                    iterations=iteration + 1, duration_ms=total_ms,
+                    delegation_intent=self._delegation_intent(),
                 )
                 
             except Exception as e:
@@ -272,9 +312,33 @@ analyze them and decide the next step. When done, provide a summary.
             agent_id=self.agent_id, goal=goal, success=False,
             summary=f"Max iterations or error: {last_error}",
             tool_calls=tool_calls, iterations=self.MAX_ITERATIONS,
-            duration_ms=total_ms, error=last_error
+            duration_ms=total_ms, error=last_error,
+            delegation_intent=self._delegation_intent(),
         )
     
+    def _with_delegation_tool(self, tools):
+        """Offer request_delegation when a teammate is on this mission.
+
+        Returns the list unchanged when the roster is empty or nobody else holds anything, and resets the
+        recorder so a reused loop object can never carry one run's intent into the next.
+        """
+        from gds_api.autonomy.delegation_tool import IntentRecorder, delegation_tool_definition
+
+        self._intent_recorder = None
+        if not self.delegation_roster:
+            return tools
+
+        definition = delegation_tool_definition(self.delegation_roster)
+        if definition is None:
+            return tools
+
+        self._intent_recorder = IntentRecorder(self.delegation_roster, self.agent_id)
+        return list(tools) + [definition]
+
+    def _delegation_intent(self):
+        """The intent this run recorded, in the shape mission_wiring reads. None when it asked for nothing."""
+        return self._intent_recorder.intent if self._intent_recorder is not None else None
+
     async def _execute_tool(self, tool_name: str, args: dict) -> dict:
         """Execute through the capability broker, exactly as the mission engine does.
 

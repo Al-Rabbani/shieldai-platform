@@ -40,7 +40,8 @@ class ReasoningBridge:
     
     async def execute_task(self, agent_id: str, goal: str, context: dict = None,
                           tenant_id: str = None, user_id: str = None,
-                          allow_writes: bool = True) -> AgentResult:
+                          allow_writes: bool = True,
+                          delegation_roster: dict = None) -> AgentResult:
         """Execute a task using the LLM reasoning loop.
         
         Args:
@@ -60,8 +61,11 @@ class ReasoningBridge:
             mission_uuid = await open_reasoning_mission(
                 tenant_id=tenant_id, user_id=user_id, goal=goal, agent_id=agent_id)
 
+        # A3: the roster names the capabilities OTHER agents on this mission are offered. Passed straight
+        # through, so an agent working alone (no roster) is not offered request_delegation at all.
         loop = AgenticLoop(agent_id=agent_id, tenant_id=tenant_id, user_id=user_id,
-                           mission_id=mission_uuid, allow_writes=allow_writes)
+                           mission_id=mission_uuid, allow_writes=allow_writes,
+                           delegation_roster=delegation_roster)
         
         try:
             result = await loop.run(goal, context)

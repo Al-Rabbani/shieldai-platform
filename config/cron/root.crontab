@@ -147,3 +147,16 @@
 # schedule, so the estate was only swept when someone ran it by hand, and the nine 'Estate sweep: <tool>' rows
 # it satisfies were frozen at 28 Nov. flock, because an engagement can outlast the six-hour interval.
 17 */6 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && flock -n /opt/gds-os/.scheduled_engagement.lock ./apps/api/venv/bin/python scripts/ops/run_scheduled_engagement.py --apply >> /var/log/gds-scheduled-engagement.log 2>&1
+
+# A1 SELF-INITIATION. The platform notices a measured condition and starts work with no cron entry of
+# its own and no human in the loop. This runner existed with NO schedule at all, so A1 had never run a
+# single time - the layer was built and never started. It reads three measured conditions (open critical
+# findings, unpatched CISA-KEV, silent scanners) and dispatches a mission only when one trips.
+#
+# Frequent is safe here because each condition carries its own cooldown (last_fired_ts in the state
+# file), so a check cannot re-dispatch the same condition inside its window. flock because a dispatch
+# polls the mission to completion and can outlast the interval.
+#
+# NOTE: this dispatches real missions. It is inert until deployed to a host, and it needs
+# BRIDGE_API_KEY, GDS_TENANT_ID and DATABASE_URL from /opt/.env - all of which the install supplies.
+*/15 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.self_initiation.lock ./apps/api/venv/bin/python apps/api/run_self_initiation.py >> /var/log/gds/self-initiation.log 2>&1

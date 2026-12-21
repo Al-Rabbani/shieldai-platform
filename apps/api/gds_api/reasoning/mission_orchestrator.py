@@ -336,7 +336,8 @@ def _get_shared_findings(mission_pid: str, max_findings: int = 10) -> str:
 # ═══════════════════════════════════════════════════════════
 # Core mission execution
 # ═══════════════════════════════════════════════════════════
-async def _governed_agent_result(agent_id: str, goal: str, context: Dict[str, Any]) -> Dict[str, Any]:
+async def _governed_agent_result(agent_id: str, goal: str, context: Dict[str, Any],
+                                 capabilities: Dict[str, Any] | None = None) -> Dict[str, Any]:
     """Run one mission agent through the governed reasoning loop.
 
     19 Nov 2026: every agent in a mission used the kernel runner, which has no tenant identity,
@@ -345,10 +346,12 @@ async def _governed_agent_result(agent_id: str, goal: str, context: Dict[str, An
     sequential branch execute an agent, so the fix cannot drift apart again.
     """
     from gds_api.reasoning.bridge import reasoning_bridge
+    from gds_api.autonomy.delegation_tool import roster_for
 
     governed = await reasoning_bridge.execute_task(
         agent_id, goal, context,
         tenant_id=context.get("tenant_id"), user_id=context.get("user_id"),
+        delegation_roster=roster_for(agent_id, capabilities) or None,
     )
     return {
         "success": governed.success,
@@ -360,6 +363,9 @@ async def _governed_agent_result(agent_id: str, goal: str, context: Dict[str, An
         "error": governed.error,
         "pid": getattr(governed, "pid", None),
         "kernel_managed": False,
+        # A3: the structured intent this agent recorded, if it asked for help. Gated after the run, never
+        # during it. None is the normal case and is not an error.
+        "delegation_intent": getattr(governed, "delegation_intent", None),
         "tool_calls": [
             {"tool": tc.tool_name, "arguments": tc.arguments,
              "result": tc.result, "duration_ms": tc.duration_ms}
@@ -414,6 +420,39 @@ async def execute_mission(
     agent_results = []
     steps = plan.get("steps", [])
     parallel = plan.get("parallel", False)
+
+    # A3 capability map. Built ONCE, here, before any agent runs, and used for two things: the roster
+    # each agent is offered (who it may ask for what) and the gate the delegation pass applies afterwards.
+    # Two maps would drift, and a drift means an agent asks for something the gate then refuses.
+    #
+    # THE SOURCE MATTERS. It is get_tool_names(agent_id) - the menu the loop actually offers that agent -
+    # and NOT reachable_tool_names(), which is a capability-catalogue view. Measured 21 Dec 2026:
+    # reachable_tool_names returned the SAME 29 names for ai-vuln-director, ai-threat-hunter,
+    # ai-cloud-director and ai-soc-director, while the loop offers them 3, 3, 3 and 1. A uniform map
+    # makes "the delegate must hold the capability" non-discriminating: every delegation would resolve to
+    # the first agent alphabetically and be permitted to do work it was never offered. The offered menu is
+    # the only honest answer to "what can this agent do".
+    mission_agents: list[str] = []
+    for _step in steps:
+        _a = str(_step.get("agent") or "").strip()
+        if _a and _a not in mission_agents:
+            mission_agents.append(_a)
+    for _a in (plan.get("agents") or []):
+        _a = str(_a or "").strip()
+        if _a and _a not in mission_agents:
+            mission_agents.append(_a)
+
+    mission_capabilities: dict = {}
+    try:
+        from gds_api.reasoning.tool_definitions import get_tool_names
+
+        for _agent_id in mission_agents:
+            try:
+                mission_capabilities[_agent_id] = set(get_tool_names(_agent_id))
+            except Exception as _exc:  # noqa: BLE001 - one agent's map must not stop the mission
+                logger.warning("A3: no capability map for %s: %s" % (_agent_id, _exc))
+    except Exception as _exc:  # noqa: BLE001
+        logger.warning("A3: capability map unavailable: %s" % _exc)
     
     if parallel and len(steps) > 1:
         # PARALLEL execution
@@ -424,7 +463,7 @@ async def execute_mission(
             agent_context["mission_id"] = mission_id
             agent_context["mission_goal"] = goal
             tasks.append(_governed_agent_result(
-                step.get("agent", ""), step.get("goal", goal), agent_context
+                step.get("agent", ""), step.get("goal", goal), agent_context, mission_capabilities
             ))
         
         results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -454,33 +493,13 @@ async def execute_mission(
             if shared_findings:
                 agent_context["previous_agent_findings"] = shared_findings
             
-            # 19 Nov 2026: this used the kernel runner, whose tool executor has no tenant
-            # identity, so every governed tool answered GOVERNED_CAPABILITY_REQUIRED and a
-            # multi-agent mission could reason but never act (measured on mission-9f1f78657ba1:
-            # 2 agents, 5 tool calls, all refused). The governed reasoning loop is used instead,
-            # with the tenant identity the orchestrator was given.
-            from gds_api.reasoning.bridge import reasoning_bridge
-
-            governed = await reasoning_bridge.execute_task(
-                agent_id, agent_goal, agent_context,
-                tenant_id=context.get("tenant_id"), user_id=context.get("user_id"),
+            # 21 Dec 2026: this branch carried its OWN copy of the execute_task call, so the comment in
+            # _governed_agent_result claiming it was "the single place both the parallel and the sequential
+            # branch execute an agent" was false - and any change made to one branch silently missed the
+            # other. It now calls the same helper, which is what makes the A3 roster reach both paths.
+            result = await _governed_agent_result(
+                agent_id, agent_goal, agent_context, mission_capabilities
             )
-            result = {
-                "success": governed.success,
-                "agent_id": governed.agent_id,
-                "goal": governed.goal,
-                "summary": governed.summary,
-                "iterations": governed.iterations,
-                "duration_ms": governed.duration_ms,
-                "error": governed.error,
-                "pid": getattr(governed, "pid", None),
-                "kernel_managed": False,
-                "tool_calls": [
-                    {"tool": tc.tool_name, "arguments": tc.arguments,
-                     "result": tc.result, "duration_ms": tc.duration_ms}
-                    for tc in governed.tool_calls
-                ],
-            }
             agent_results.append(result)
             
             # Store this agent's findings in shared context
@@ -503,6 +522,60 @@ async def execute_mission(
                     for ar in agent_results
                 ]
     
+    # Step 3.5: A3 delegation pass.
+    #
+    # An agent that reported it cannot finish its own objective may ask another agent for help.
+    # The request must be a STRUCTURED intent on the result - {"needs_capability", "task", "why"} -
+    # never prose that this code interprets. A3 already shipped one bug where a substring match read
+    # "not reachable" as reachable; inferring intent from a summary sentence would be the same mistake
+    # with a larger blast radius.
+    #
+    # Delegation is bounded to the agents in THIS mission, gated by the A3 rules (no self, no cycles,
+    # depth cap, the delegate must actually hold the capability), and every refusal is recorded. If no
+    # agent emits an intent, or capabilities cannot be resolved, this step does nothing and the mission
+    # proceeds exactly as it did before. It is wrapped because a wiring fault must never fail a mission.
+    delegation_record = None
+    try:
+        from gds_api.autonomy.mission_wiring import plan_delegations, run_delegation_pass
+
+        # The SAME map the agents were offered, not a second one built from a different source. That is
+        # the whole reason it is built before Step 3.
+        capabilities = mission_capabilities
+
+        if capabilities:
+            deleg_plan = plan_delegations(
+                agent_results,
+                capabilities,
+                chain=tuple(mission_agents),
+                correlation_id=mission_id,
+            )
+            if deleg_plan.requests:
+                from gds_api.reasoning.bridge import reasoning_bridge
+
+                async def _delegate(agent_id, task, ctx):
+                    return await reasoning_bridge.execute_task(
+                        agent_id, task, ctx,
+                        tenant_id=context.get("tenant_id"), user_id=context.get("user_id"),
+                    )
+
+                deleg_results, ledger = await run_delegation_pass(
+                    deleg_plan, _delegate, dict(context, mission_id=mission_id),
+                )
+                for deleg in deleg_results:
+                    if deleg.succeeded and deleg.summary:
+                        _store_shared_finding(mission_pid, deleg.request.to_agent, deleg.summary)
+                delegation_record = {
+                    "plan": deleg_plan.as_record(),
+                    "ledger": ledger,
+                    "results": [r.as_record() for r in deleg_results],
+                }
+                logger.info("A3 delegation: %d permitted, %d refused" % (
+                    len(deleg_plan.requests), len(deleg_plan.refusals)))
+            else:
+                delegation_record = {"plan": deleg_plan.as_record()}
+    except Exception as exc:
+        logger.warning("A3 delegation pass skipped: %s" % exc)
+
     # Step 4: Aggregate
     with _MISSIONS_LOCK:
         _MISSIONS[mission_id]["status"] = "aggregating"
@@ -518,6 +591,7 @@ async def execute_mission(
         "mission_id": mission_id,
         "goal": goal,
         "plan": plan,
+        "delegation": delegation_record,
         "agent_results": [
             {
                 "agent_id": ar.get("agent_id", "?"),
@@ -528,7 +602,8 @@ async def execute_mission(
                 "tool_calls": len(ar.get("tool_calls", [])),
                 "duration_ms": ar.get("duration_ms", 0),
                 "summary": str(ar.get("summary", ""))[:500],
-                "error": ar.get("error")
+                "error": ar.get("error"),
+                "delegation_intent": ar.get("delegation_intent"),
             }
             for ar in agent_results
         ],
