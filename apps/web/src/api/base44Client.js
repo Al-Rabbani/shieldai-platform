@@ -423,7 +423,83 @@ const FUNCTION_ROUTES = {
 
 const unmapped = new Set();
 
+/* AN ENTITY WITH NO EXPLICIT ROUTE IS NOT NECESSARILY ABSENT. GET /entities/<Name> serves any table
+ * that carries tenant_id, so the honest thing to do before declaring an absence is ask the store. Two
+ * outcomes, kept apart on purpose:
+ *
+ *   - 200: the entity is served from its table. It is removed from `unmapped`, because it is not.
+ *   - 404: the platform says why (no tenant-scoped store, or an unreadable name). The reason is kept
+ *     so a page can print it, and the entity joins `unmapped` as before.
+ *
+ * Any other status is a real failure and is re-thrown. A 500 dressed up as "no store" would tell a
+ * page the capability does not exist when in fact the platform is broken.
+ */
+const storeServed = new Set();
+const storeReasons = new Map();
+const STORE_READ_ONLY =
+  'This entity is read from its table. The store route is read-only, so it cannot be written from this surface yet.';
+
+function storeReasonOf(error) {
+  const detail = error && error.detail;
+  if (detail && typeof detail === 'object' && typeof detail.reason === 'string') return detail.reason;
+  return 'no_reason_published';
+}
+
+async function readStore(name, query) {
+  try {
+    const payload = await request(`/entities/${encodeURIComponent(name)}`, { query });
+    storeServed.add(name);
+    storeReasons.delete(name);
+    unmapped.delete(name);
+    return rows(payload);
+  } catch (error) {
+    if (error && error.status === 404) {
+      unmapped.add(name);
+      storeReasons.set(name, storeReasonOf(error));
+      return [];
+    }
+    throw error;
+  }
+}
+
+/* The store route filters on exact column values only. An operator object ({$ne: x}, {status: {$in}}) is
+ * not something it can express, so it is refused in words rather than sent as "[object Object]", which
+ * would match nothing and come back as an empty list the page cannot tell from "no rows". $in is
+ * expanded here because that is a set of exact values, which the route can serve. */
+async function storeFilter(name, params) {
+  const { limit, ...rest } = params || {};
+  const expandable = Object.entries(rest).find(([, value]) => value && typeof value === 'object' && Array.isArray(value.$in));
+  if (expandable) {
+    const [field, op] = expandable;
+    const base = { ...rest };
+    delete base[field];
+    const merged = [];
+    for (const value of op.$in) {
+      merged.push(...(await readStore(name, { ...base, [field]: value, limit })));
+    }
+    return limit != null ? merged.slice(0, limit) : merged;
+  }
+  const unsupported = Object.entries(rest).find(([, value]) => value && typeof value === 'object');
+  if (unsupported) {
+    const error = new NotOnThisPlatform(`${name}.filter`, 'Operator', `The store route filters on exact values only, so "${unsupported[0]}" cannot be expressed here.`);
+    throw error;
+  }
+  return readStore(name, { ...rest, limit });
+}
+
 export { REVERSE_FIELD_MAPS, AMBIGUOUS_REVERSE_FIELDS };
+
+/* WHY an entity is unavailable, when the platform said why. A page that can only print "not available"
+ * leaves the reader unable to tell a missing capability from a missing grant. */
+export function unavailableReasons() {
+  return Object.fromEntries(Array.from(storeReasons.entries()).sort());
+}
+
+/* Entities served from their own table rather than an explicit route. Exposed so the surface can say
+ * which of its reads are store reads, rather than presenting both as identical. */
+export function storeServedEntities() {
+  return Array.from(storeServed).sort();
+}
 
 export function unavailableEntities() {
   return Array.from(unmapped).sort();
@@ -480,6 +556,10 @@ async function request(path, { method = 'GET', body, query } = {}) {
     const detail = (payload && (payload.detail || payload.message)) || response.statusText;
     const error = new Error(`${method} ${path} failed: ${detail}`);
     error.status = response.status;
+    /* The platform publishes a refusal as {reason, basis, ...}. Keeping it lets a caller repeat the
+     * reason instead of inventing one, which is the difference between "not available yet" and "no
+     * tenant-scoped store exists for this entity". */
+    error.detail = payload && payload.detail;
     throw error;
   }
   return payload;
@@ -677,10 +757,19 @@ function entity(name) {
     unmapped.add(name);
   };
 
+  /* A store-served entity has a real table behind it and no write route in front of it, which is a
+   * different sentence from "not on this platform" and must not be replaced by it. */
+  const refuseWrite = (label) => {
+    if (storeServed.has(name)) {
+      throw new NotOnThisPlatform(name, label, STORE_READ_ONLY);
+    }
+    unmapped.add(name);
+    throw new NotOnThisPlatform(name, label);
+  };
+
   const guard = (method) => {
     if (!route) {
-      unmapped.add(name);
-      throw new NotOnThisPlatform(name, 'Entity');
+      refuseWrite('Entity');
     }
     /* Some resources are served for reading only. Without this, an update went to PATCH <path>/<id>, a route that does
      * not exist, and the page reported whatever the 405 said. A read-only route now refuses in words. */
@@ -693,8 +782,9 @@ function entity(name) {
   return {
     async list(sort, limit) {
       if (!route) {
-        refuseRead();
-        return [];
+        /* `sort` is deliberately not forwarded: the store route applies no ordering, and passing it
+         * would let the page believe rows arrived sorted. */
+        return (await readStore(name, { limit })).map((row) => applyFields(name, row));
       }
       const { path } = guard('list');
       const payload = await request(path, {
@@ -704,8 +794,10 @@ function entity(name) {
     },
     async filter(query, sortOrOptions, limit) {
       if (!route) {
-        refuseRead();
-        return [];
+        const storeParams = { ...(query || {}) };
+        if (sortOrOptions && typeof sortOrOptions === 'object') Object.assign(storeParams, sortOrOptions);
+        if (limit != null) storeParams.limit = limit;
+        return (await storeFilter(name, storeParams)).map((row) => applyFields(name, row));
       }
       const { path } = guard('filter');
       /* Pages call this as filter(query, sort, limit), the shape of Base44's own SDK. An earlier version
@@ -746,8 +838,7 @@ function entity(name) {
      * because a fetched page is capped and can only ever describe itself. */
     async summary() {
       if (!route || !route.summaryPath) {
-        unmapped.add(name);
-        throw new NotOnThisPlatform(name, 'Summary');
+        refuseWrite('Summary');
       }
       return request(route.summaryPath);
     },
@@ -763,8 +854,7 @@ function entity(name) {
      * posting to a guessed path, so a page cannot silently hit nothing. */
     async run(action, body) {
       if (!route || !Array.isArray(route.actions) || !route.actions.includes(action)) {
-        unmapped.add(name);
-        throw new NotOnThisPlatform(`${name}.${action}`, 'Action');
+        refuseWrite(`Action ${action}`);
       }
       const { path } = guard('run');
       return request(`${path}/${encodeURIComponent(action)}`, { method: 'POST', body: toPlatformBody(name, body || {}) });
@@ -773,8 +863,7 @@ function entity(name) {
      * edit a single record call upsert() so a second save updates instead of duplicating. */
     async upsert(data) {
       if (!route || !route.upsert) {
-        unmapped.add(name);
-        throw new NotOnThisPlatform(name, 'Upsert');
+        refuseWrite('Upsert');
       }
       const { path } = guard('upsert');
       const payload = await request(path, { method: route.upsert, body: toPlatformBody(name, data) });
@@ -808,8 +897,10 @@ function entity(name) {
     },
     async count(query) {
       if (!route) {
-        refuseRead();
-        return 0;
+        /* The count is of the rows this surface can see, which is capped at MAX_LIMIT by the store
+         * route. It is not the table's total, and a page that needs a total must not use this. */
+        const seen = await storeFilter(name, { ...(query || {}), limit: 200 });
+        return seen.length;
       }
       const { path } = guard('count');
       const payload = await request(`${path}/count`, { query });

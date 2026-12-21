@@ -48,13 +48,62 @@ function stubFetch(responses) {
   return calls;
 }
 
-test('a refused entity returns nothing and records its name', async () => {
-  const { base44, unavailableEntities } = await loadAdapter();
+test('an entity with no route asks its store, and records the platform reason when there is none', async () => {
+  const { base44, unavailableEntities, unavailableReasons } = await loadAdapter();
   /* DarkWebAlert used to stand here, but item 37 gave it a route (GET /intel/dark-web) that refuses in words. An entity
-   * with no route at all is the case this test is about, and SecretLeakageAlert is one: no secret scanner exists. */
+   * with no route at all is the case this test is about, and SecretLeakageAlert is one: no secret scanner exists.
+   *
+   * The adapter now tries GET /entities/<Name> first, because an entity without an explicit route may still have a
+   * table. The platform answers 404 with {reason, basis}, and that reason is what a page should print. */
+  const calls = stubFetch([
+    { status: 404, body: { detail: { reason: 'no_tenant_scoped_store', basis: 'Served only from a public table that carries tenant_id.' } } },
+  ]);
   const rows = await base44.entities.SecretLeakageAlert.list();
   assert.deepEqual(rows, []);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/entities/SecretLeakageAlert');
   assert.ok(unavailableEntities().includes('SecretLeakageAlert'));
+  assert.equal(unavailableReasons().SecretLeakageAlert, 'no_tenant_scoped_store');
+});
+
+test('an entity with a store is served from its table and is no longer called unavailable', async () => {
+  const { base44, unavailableEntities, storeServedEntities } = await loadAdapter();
+  const calls = stubFetch([
+    { status: 200, body: { entity: 'SecretLeakageAlert', table: 'secret_leakage_alerts', count: 1, items: [{ id: 'a', title: 'leak' }] } },
+  ]);
+  const rows = await base44.entities.SecretLeakageAlert.list(undefined, 10);
+  assert.equal(calls[0].url, '/api/entities/SecretLeakageAlert?limit=10');
+  assert.deepEqual(rows, [{ id: 'a', title: 'leak' }]);
+  assert.ok(storeServedEntities().includes('SecretLeakageAlert'));
+  assert.ok(!unavailableEntities().includes('SecretLeakageAlert'));
+});
+
+test('a broken store is a failure, not an absence', async () => {
+  const { base44, unavailableEntities } = await loadAdapter();
+  stubFetch([{ status: 500, body: { detail: 'database unavailable' } }]);
+  await assert.rejects(() => base44.entities.SecretLeakageAlert.list(), /failed/i);
+  /* The page must not be told the capability does not exist when the platform is broken. */
+  assert.ok(!unavailableEntities().includes('SecretLeakageAlert'));
+});
+
+test('a store read passes exact filters through and refuses an operator it cannot express', async () => {
+  const { base44 } = await loadAdapter();
+  const calls = stubFetch([
+    { status: 200, body: { items: [{ id: 'a', status: 'open' }] } },
+  ]);
+  await base44.entities.SecretLeakageAlert.filter({ status: 'open' }, undefined, 5);
+  assert.equal(calls[0].url, '/api/entities/SecretLeakageAlert?status=open&limit=5');
+  await assert.rejects(
+    () => base44.entities.SecretLeakageAlert.filter({ severity: { $ne: 'low' } }),
+    /exact values only/i,
+  );
+});
+
+test('a write to a store-served entity says the store is read-only', async () => {
+  const { base44 } = await loadAdapter();
+  stubFetch([{ status: 200, body: { items: [{ id: 'a' }] } }]);
+  await base44.entities.SecretLeakageAlert.list();
+  await assert.rejects(() => base44.entities.SecretLeakageAlert.create({ title: 'x' }), /read-only/i);
 });
 
 test('a refused entity refuses to write', async () => {

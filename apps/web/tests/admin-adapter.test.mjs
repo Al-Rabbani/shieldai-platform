@@ -110,10 +110,14 @@ test('Role reads the roles endpoint', async () => {
 });
 
 test('Tenant still refuses instead of presenting one scoped row as a list', async () => {
-  const calls = stubFetch([]);
+  /* The adapter now asks the store before declaring an absence, so the refusal arrives as the
+   * platform's 404 with a reason rather than as no request at all. What this test protects is
+   * unchanged: one scoped row must never be dressed up as a list. */
+  const calls = stubFetch([{ status: 404, body: { detail: { reason: 'no_tenant_scoped_store' } } }]);
   const { base44 } = await loadAdapter();
   const rows = await base44.entities.Tenant.list();
 
   assert.deepEqual(rows, []);
-  assert.equal(calls.length, 0, 'no request may be made for a source with no list endpoint');
+  assert.equal(calls.length, 1, 'the store is asked once, and nothing is invented from its refusal');
+  assert.match(calls[0].url, /\/entities\/Tenant$/);
 });

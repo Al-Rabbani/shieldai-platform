@@ -79,7 +79,7 @@ test('AlertRule lists /alerts/rules and translates the four column names', async
 });
 
 test('a refused neighbour is still refused, not invented', async () => {
-  stubFetch([]);
+  stubFetch([{ status: 404, body: { detail: { reason: 'no_tenant_scoped_store' } } }]);
   const { base44 } = await loadAdapter();
   const rows = await base44.entities.EscalationPolicy.list();
   assert.deepEqual(rows, [], 'no store exists for escalation policies, so the page must see an absence');

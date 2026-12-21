@@ -95,7 +95,7 @@ test('KPI unwraps the kpis key and translates to the names the dashboard reads',
 });
 
 test('an unmapped entity still refuses rather than borrowing these numbers', async () => {
-  stubFetch([]);
+  stubFetch([{ status: 404, body: { detail: { reason: 'no_tenant_scoped_store' } } }]);
   const { base44 } = await loadAdapter();
   const rows = await base44.entities.PentestJob.list();
   assert.deepEqual(rows, [], 'a refused source returns nothing and never a fabricated row');

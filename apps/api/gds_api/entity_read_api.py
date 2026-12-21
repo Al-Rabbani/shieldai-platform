@@ -29,7 +29,7 @@ import re
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,12 +47,14 @@ DEFAULT_LIMIT = 50
 
 # Filled once per process from information_schema. Reset by reset_store_cache() in tests.
 _STORE_CACHE: set[str] | None = None
+_COLUMN_CACHE: dict[str, set[str]] = {}
 
 
 def reset_store_cache() -> None:
-    """Forget the introspected table set. Tests call this; nothing else should."""
+    """Forget the introspected table and column sets. Tests call this; nothing else should."""
     global _STORE_CACHE
     _STORE_CACHE = None
+    _COLUMN_CACHE.clear()
 
 
 def camel_to_snake(name: str) -> str:
@@ -105,6 +107,28 @@ async def tenant_stores(db: AsyncSession) -> set[str]:
     return _STORE_CACHE
 
 
+async def table_columns(db: AsyncSession, table: str) -> set[str]:
+    """Every column the database reports for `table`. A filter field must be one of these.
+
+    A page filtering on a field the table does not have would otherwise be told nothing and shown
+    everything, which reads as "no rows match" or "all rows match" depending on how it renders. The
+    column set is what makes the difference between a filter and a wish.
+    """
+    if table in _COLUMN_CACHE:
+        return _COLUMN_CACHE[table]
+    if not _IDENTIFIER.match(table):
+        return set()
+    result = await db.execute(
+        text(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = 'public' AND table_name = :table"
+        ),
+        {"table": table},
+    )
+    _COLUMN_CACHE[table] = {row[0] for row in result.fetchall()}
+    return _COLUMN_CACHE[table]
+
+
 def _jsonable(value: Any) -> Any:
     """Rows go out as JSON. A datetime, UUID or Decimal that cannot be encoded would fail the whole
     page rather than one field, so each value is converted here and left as its own string."""
@@ -119,9 +143,14 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
+# Query parameters the route owns rather than treats as a filter column.
+RESERVED_PARAMS = {"limit"}
+
+
 @router.get("/{entity_name}")
 async def read_entity(
     entity_name: str,
+    request: Request,
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -149,9 +178,43 @@ async def read_entity(
         # Cannot happen for an introspected name; refusing rather than trusting that.
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"reason": "unreadable_store_name"})
 
+    # Exact-match filters, one per column the table actually has. A field the table does not carry is
+    # refused by name rather than ignored: an ignored filter returns every row, which a page renders as
+    # a result. Values are always bound, never interpolated, and the column name must be a column.
+    columns_available = await table_columns(db, table)
+    filters = {
+        key: value
+        for key, value in request.query_params.items()
+        if key not in RESERVED_PARAMS
+    }
+    unknown = sorted(set(filters) - columns_available)
+    if unknown:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail={
+                "reason": "unknown_filter_field",
+                "fields": unknown,
+                "entity": entity_name,
+                "table": table,
+                "basis": (
+                    "Filters are exact matches on columns this table has. Ignoring an unknown field "
+                    "would return every row while the page believed it had filtered."
+                ),
+            },
+        )
+
+    clauses = ["tenant_id = :tenant_id"]
+    params: dict[str, Any] = {"tenant_id": str(current_user.tenant_id), "limit": limit}
+    for index, (field, value) in enumerate(sorted(filters.items())):
+        if not _IDENTIFIER.match(field):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail={"reason": "unreadable_filter_field"})
+        clauses.append(f'"{field}" = :f{index}')
+        params[f"f{index}"] = value
+    where = " AND ".join(clauses)
+
     result = await db.execute(
-        text(f'SELECT * FROM "{table}" WHERE tenant_id = :tenant_id LIMIT :limit'),
-        {"tenant_id": str(current_user.tenant_id), "limit": limit},
+        text(f'SELECT * FROM "{table}" WHERE {where} LIMIT :limit'),
+        params,
     )
     rows = result.fetchall()
     columns = list(result.keys())
@@ -161,6 +224,7 @@ async def read_entity(
         "table": table,
         "count": len(items),
         "limit": limit,
+        "filters_applied": sorted(filters),
         "items": items,
         "basis": (
             f"Read from public.{table} with a tenant predicate. No ordering is applied because the "
