@@ -18,6 +18,14 @@ THREE CATEGORIES, because "not using get_current_user" is not the same as "unaut
                           "do they call get_current_user" but "do they refuse an anonymous caller",
                           which the live tests below measure.
 
+TWO HALVES, AND ONLY ONE OF THEM NEEDS A HOST. The route inventory is read from the app object and
+always runs. The refusal half - does an anonymous caller get turned away - needs no database and no
+socket, so it now runs in-process against the app whenever the live API is unreachable, which is every
+CI run. Until 21 Dec 2026 the whole file skipped in CI because the client was bound to a live socket,
+so 64 assertions about who may reach the API were never executed anywhere except by hand. Only the
+tests that need a real user row (a session that succeeds, two tenants, a tenant-less token) still
+require the live API, and they say so.
+
 MEASURED BEHAVIOUR PINNED HERE (17 Nov 2026): a valid signature with no tenant_id claim still returns
 200 on user-protected routes. That is correct, not a defect: get_current_user resolves the identity
 from the token subject and then reads the tenant from the user row, so the tenant claim is decorative
@@ -247,70 +255,163 @@ def _get(httpx, path, token=None):
         client.close()
 
 
-class TestLiveAuth:
-    @pytest.mark.parametrize("path", PROTECTED_SAMPLE)
-    def test_protected_routes_refuse_an_anonymous_caller(self, path):
-        httpx, _, _ = _require_live()
-        assert _get(httpx, path).status_code == 401
+class _StubRedis:
+    """The limiter's two commands, without a server.
+
+    Without this the throttled routes (login, refresh, the bridge invokes) raise ConnectionError
+    before their own auth dependency runs, which offline looks like "the route is broken" and hides
+    the thing under test. Stubbing Redis keeps the limiter in the path instead of bypassing it.
+    """
+
+    def __init__(self) -> None:
+        self.values: dict[str, int] = {}
+
+    async def incr(self, key: str) -> int:
+        self.values[key] = self.values.get(key, 0) + 1
+        return self.values[key]
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        return True
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    """The live API when it answers, otherwise the app in-process. Both speak the same requests API."""
+    import httpx as _httpx
+
+    if _live_client() is not None:
+        live = _httpx.Client(base_url=BASE_URL, timeout=30)
+        live._gds_live = True  # lets _probe tell a real 429 from a stubbed one
+        yield live
+        live.close()
+        return
+
+    from fastapi.testclient import TestClient
+
+    from gds_api import rate_limit
+    from gds_api.main import app
+
+    monkeypatch.setattr(rate_limit, "_get_redis", lambda: _StubRedis())
+    yield TestClient(app)
+
+
+def _probe(client, method, path, token=None, body=None):
+    if token:
+        from gds_api.security import ACCESS_COOKIE_NAME
+
+        client.cookies.set(ACCESS_COOKIE_NAME, token)
+    try:
+        response = client.request(method, path, json=body if body is not None else {})
+    finally:
+        if token:
+            client.cookies.clear()
+    if response.status_code == 429 and getattr(client, "_gds_live", False):
+        # A second run of the live suite inside the limiter's window: the limiter answered before the
+        # guard could be evaluated, which says nothing about the guard. Offline the limiter is stubbed,
+        # so a 429 there is a real failure and is deliberately NOT skipped.
+        pytest.skip("live run inside the limiter window; the guard was never evaluated")
+    return response
+
+
+def _concrete(path: str) -> str:
+    """Fill path parameters with valid-shaped values so the security dependency decides, not the parser."""
+    replacements = {
+        "{auth_id}": _PROBE_UUID, "{mission_id}": _PROBE_UUID, "{agent_id}": "probe-agent",
+        "{pid}": "1", "{target}": "example.test", "{finding_id}": _PROBE_UUID,
+        "{run_id}": _PROBE_UUID, "{agreement_id}": _PROBE_UUID, "{incident_id}": _PROBE_UUID,
+        "{scan_id}": _PROBE_UUID, "{id}": _PROBE_UUID, "{task_id}": _PROBE_UUID,
+        "{approval_id}": _PROBE_UUID, "{tenant_id}": _PROBE_UUID, "{user_id}": _PROBE_UUID,
+        "{session_id}": _PROBE_UUID, "{repo_id}": _PROBE_UUID, "{vuln_id}": _PROBE_UUID,
+        "{asset_id}": _PROBE_UUID, "{control_id}": _PROBE_UUID, "{framework_id}": _PROBE_UUID,
+        "{policy_id}": _PROBE_UUID, "{job_id}": _PROBE_UUID,
+    }
+    for placeholder, value in replacements.items():
+        path = path.replace(placeholder, value)
+    return path
+
+
+_PROBE_UUID = "11111111-1111-1111-1111-111111111111"
+
+
+class TestRefusals:
+    """The half that needs no host: measured against every protected endpoint, not a sample of four."""
+
+    def test_every_protected_endpoint_refuses_an_anonymous_caller(self, client):
+        """415 endpoints as measured on 21 Dec 2026, not the four this file used to sample."""
+        inventory = _endpoint_inventory()
+        offenders = []
+        for endpoint, protected in sorted(inventory.items()):
+            if not protected:
+                continue
+            method, path = endpoint.split(" ", 1)
+            response = _probe(client, method, _concrete(path))
+            if response.status_code != 401:
+                offenders.append((endpoint, response.status_code))
+        assert offenders == [], f"protected endpoints that answered an anonymous caller: {offenders}"
+
+    def test_every_protected_endpoint_refuses_a_forged_token(self, client):
+        inventory = _endpoint_inventory()
+        offenders = []
+        for endpoint, protected in sorted(inventory.items()):
+            if not protected:
+                continue
+            method, path = endpoint.split(" ", 1)
+            response = _probe(client, method, _concrete(path), token="not-a-jwt")
+            if response.status_code != 401:
+                offenders.append((endpoint, response.status_code))
+        assert offenders == [], f"protected endpoints that accepted a forged token: {offenders}"
 
     @pytest.mark.parametrize("path", PROTECTED_SAMPLE)
-    def test_protected_routes_refuse_a_forged_token(self, path):
-        httpx, _, _ = _require_live()
-        assert _get(httpx, path, "not-a-jwt").status_code == 401
+    def test_protected_routes_refuse_an_anonymous_caller(self, client, path):
+        assert _probe(client, "GET", path).status_code == 401
+
+    @pytest.mark.parametrize("path", PROTECTED_SAMPLE)
+    def test_protected_routes_refuse_a_forged_token(self, client, path):
+        assert _probe(client, "GET", path, token="not-a-jwt").status_code == 401
+
+
+
+class TestLiveSession:
+    """What genuinely needs the live API and a real user row. Everything above runs without either."""
 
     @pytest.mark.parametrize("path", PROTECTED_SAMPLE)
     def test_protected_routes_accept_a_real_session(self, path):
+        """Needs a real user row: the only part of this file that genuinely requires the live API."""
         httpx, user, tenant = _require_live()
         assert _get(httpx, path, _token(user, tenant)).status_code == 200
 
     @pytest.mark.parametrize("endpoint", sorted(MACHINE_AUTH))
-    def test_machine_surfaces_refuse_an_anonymous_caller(self, endpoint):
+    def test_machine_surfaces_refuse_an_anonymous_caller(self, client, endpoint):
         """The allowlist claims these authenticate themselves; this is the measurement, not the claim."""
-        httpx, _, _ = _require_live()
         method, path = endpoint.split(" ", 1)
-        concrete = path.replace("{mission_id}", "probe").replace("{pid}", "1").replace("{agent_id}", "probe")
-        client = httpx.Client(base_url=BASE_URL, timeout=30)
-        try:
-            response = client.request(method, concrete, json=PROBE_BODY.get(endpoint, {}))
-        finally:
-            client.close()
+        response = _probe(client, method, _concrete(path), body=PROBE_BODY.get(endpoint, {}))
         allowed = EXPECTED_ANONYMOUS.get(endpoint, {401, 403})
         assert response.status_code in allowed, f"{endpoint} answered {response.status_code} anonymously"
 
     @pytest.mark.parametrize("endpoint", sorted(PUBLIC_BY_DESIGN))
-    def test_public_endpoints_answer_without_a_session(self, endpoint):
-        httpx, _, _ = _require_live()
+    def test_public_endpoints_answer_without_a_session(self, client, endpoint):
         method, path = endpoint.split(" ", 1)
-        client = httpx.Client(base_url=BASE_URL, timeout=30)
-        try:
-            response = client.request(method, path, json={})
-        finally:
-            client.close()
+        response = _probe(client, method, _concrete(path))
         assert response.status_code not in (401, 403), f"{endpoint} requires a session but is declared public"
 
     @pytest.mark.parametrize("endpoint", RECENTLY_CLOSED)
-    def test_pentest_endpoints_refuse_an_anonymous_caller(self, endpoint):
-        httpx, _, _ = _require_live()
+    def test_pentest_endpoints_refuse_an_anonymous_caller(self, client, endpoint):
         method, path = endpoint.split(" ", 1)
-        concrete = path.replace("{target}", "example.com")
-        client = httpx.Client(base_url=BASE_URL, timeout=30)
-        try:
-            response = client.request(method, concrete, json=PROBE_BODY.get(endpoint, {}))
-        finally:
-            client.close()
+        response = _probe(client, method, _concrete(path), body=PROBE_BODY.get(endpoint, {}))
         assert response.status_code in (401, 403, 422), (
             f"{endpoint} still answers {response.status_code} anonymously"
         )
 
-    def test_bridge_mission_refuses_an_anonymous_caller(self):
+    def test_bridge_mission_refuses_an_anonymous_caller(self, client):
         """Found live: this was the one bridge handler that forgot _verify_auth, and an anonymous POST
         returned 200 with a real mission id (mission-d40432e49588). Guarded like its siblings."""
-        httpx, _, _ = _require_live()
-        client = httpx.Client(base_url=BASE_URL, timeout=30)
-        try:
-            response = client.post("/bridge/mission", json=PROBE_BODY["POST /bridge/mission"])
-        finally:
-            client.close()
+        response = _probe(client, "POST", "/bridge/mission", body=PROBE_BODY["POST /bridge/mission"])
         assert response.status_code == 401
 
     def test_tenant_claim_cannot_override_the_users_real_tenant(self):

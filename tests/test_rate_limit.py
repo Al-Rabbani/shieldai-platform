@@ -157,3 +157,51 @@ def test_the_comment_that_claimed_this_file_exists_now_tells_the_truth():
     assert (ROOT / "tests" / "test_rate_limit.py").exists(), (
         "missions.py names this file; if it is deleted the claim in the code becomes false again"
     )
+
+
+# ---------------------------------------------------------------- a Redis outage must not look like a bug
+def test_a_redis_outage_refuses_the_request_with_503(monkeypatch):
+    """Before 21 Dec 2026 the connection error escaped as an unhandled 500 on every throttled route.
+
+    Found by running the auth contract in-process with no Redis: six machine-authenticated surfaces
+    raised ConnectionError before their own credential check ran. The limiter now fails CLOSED with
+    503, because allowing the request would silently disable brute-force protection for the length of
+    the outage - which is the failure this control exists to prevent.
+    """
+    class DeadRedis:
+        async def __aenter__(self):
+            raise ConnectionError("Error 111 connecting to 127.0.0.1:6379")
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(rate_limit, "_get_redis", lambda: DeadRedis())
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(rate_limit._check_and_increment("ratelimit:login:1.2.3.4", 10, 60))
+    assert caught.value.status_code == 503
+    assert "unavailable" in caught.value.detail
+
+
+def test_a_redis_outage_is_logged_with_its_own_marker(monkeypatch, caplog):
+    """An outage and an attack are different events and must not share a log marker."""
+    class DeadRedis:
+        async def __aenter__(self):
+            raise TimeoutError("no route to host")
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(rate_limit, "_get_redis", lambda: DeadRedis())
+    with caplog.at_level(logging.ERROR, logger="gds_api.rate_limit"):
+        with pytest.raises(HTTPException):
+            asyncio.run(rate_limit._check_and_increment("ratelimit:login:1.2.3.4", 10, 60))
+
+    # The marker lives in `extra`, which the formatter does not write, so the test reads the record the
+    # way the trip test does - and the message must still carry the facts on its own.
+    records = [r for r in caplog.records if getattr(r, "event", None) == "rate_limit.unavailable"]
+    assert len(records) == 1
+    assert records[0].levelno == logging.ERROR
+    assert "key=ratelimit:login:1.2.3.4" in records[0].getMessage()
+    assert "TimeoutError" in records[0].getMessage()
+    assert not [r for r in caplog.records if getattr(r, "event", None) == "rate_limit.exceeded"], (
+        "an outage must not be logged as a trip")

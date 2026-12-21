@@ -34,41 +34,73 @@ def _get_redis() -> Redis:
 
 
 async def _check_and_increment(key: str, max_requests: int, window_seconds: int) -> None:
-    async with _get_redis() as r:
-        count = await r.incr(key)
-        if count == 1:
-            await r.expire(key, window_seconds)
-        if count > max_requests:
-            # B20 requires brute force to be throttled AND logged, and until 21 Nov 2026 only the
-            # first half was true: a trip raised 429 and left no trace anywhere, so an operator
-            # reading the log could not tell an attack from ordinary traffic, and nothing counted
-            # how often any limit fired. The trip is now recorded twice - a warning with a stable
-            # event marker for the log, and a per-limit counter in Redis so the rate of trips can
-            # be read without grepping, including for limits that fire rarely but matter.
-            parts = key.split(":", 2)
-            limit = parts[1] if len(parts) > 1 else key
-            subject = parts[2] if len(parts) > 2 else "unknown"
-            await r.incr(f"ratelimit_hits:{limit}")
-            # The facts go in the message, not only in `extra`. gds_api/logging_config.py formats with
-            # "%(message)s", so extra fields never reach the file: the first version of this wrote
-            # "rate limit exceeded: login" with the subject and count invisible, which is a log line that
-            # records that something happened and nothing an investigation can use.
-            _log.warning(
-                "rate limit exceeded: limit=%s subject=%s count=%s max=%s window=%ss",
-                limit, subject, count, max_requests, window_seconds,
-                extra={
-                    "event": "rate_limit.exceeded",
-                    "limit": limit,
-                    "subject": subject,
-                    "count": count,
-                    "max_requests": max_requests,
-                    "window_seconds": window_seconds,
-                },
-            )
-            raise HTTPException(
-                status.HTTP_429_TOO_MANY_REQUESTS,
-                f"Rate limit exceeded: max {max_requests} requests per {window_seconds}s",
-            )
+    """Count this request, or refuse it, or refuse because the count cannot be made.
+
+    THE THIRD CASE WAS MISSING UNTIL 21 DEC 2026. A Redis outage let the connection error escape as an
+    unhandled exception, so every throttled route answered 500 - /auth/login, /auth/refresh and the
+    bridge invokes among them - and nothing said why. Measured by running the auth contract in-process
+    with no Redis: six of the machine-authenticated surfaces raised ConnectionError before their own
+    credential check could run, which is why the offline contract test stubs Redis rather than removing
+    the limiter from the path.
+
+    FAIL CLOSED, DELIBERATELY, AND WITH THE RIGHT STATUS. If the limiter cannot count, allowing the
+    request would silently disable brute-force protection for the duration of the outage - the failure
+    mode this control exists to prevent. 503 says the dependency is down, so monitoring sees an outage
+    rather than a wall of 500s that look like application bugs, and the client is told to retry.
+    """
+    try:
+        async with _get_redis() as r:
+            count = await r.incr(key)
+            if count == 1:
+                await r.expire(key, window_seconds)
+            if count > max_requests:
+                # B20 requires brute force to be throttled AND logged, and until 21 Nov 2026 only the
+                # first half was true: a trip raised 429 and left no trace anywhere, so an operator
+                # reading the log could not tell an attack from ordinary traffic, and nothing counted
+                # how often any limit fired. The trip is now recorded twice - a warning with a stable
+                # event marker for the log, and a per-limit counter in Redis so the rate of trips can
+                # be read without grepping, including for limits that fire rarely but matter.
+                parts = key.split(":", 2)
+                limit = parts[1] if len(parts) > 1 else key
+                subject = parts[2] if len(parts) > 2 else "unknown"
+                await r.incr(f"ratelimit_hits:{limit}")
+                # The facts go in the message, not only in `extra`. gds_api/logging_config.py formats with
+                # "%(message)s", so extra fields never reach the file: the first version of this wrote
+                # "rate limit exceeded: login" with the subject and count invisible, which is a log line that
+                # records that something happened and nothing an investigation can use.
+                _log.warning(
+                    "rate limit exceeded: limit=%s subject=%s count=%s max=%s window=%ss",
+                    limit, subject, count, max_requests, window_seconds,
+                    extra={
+                        "event": "rate_limit.exceeded",
+                        "limit": limit,
+                        "subject": subject,
+                        "count": count,
+                        "max_requests": max_requests,
+                        "window_seconds": window_seconds,
+                    },
+                )
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    f"Rate limit exceeded: max {max_requests} requests per {window_seconds}s",
+                )
+    except HTTPException:
+        # A TRIP IS NOT AN OUTAGE. The first version of this handler caught everything, including the
+        # 429 raised four lines above, and re-labelled it 503 "rate limiting is unavailable" - so every
+        # throttled request would have reported a dependency failure instead of a throttle, and an
+        # operator reading the log would have gone looking for a Redis problem that did not exist.
+        # Caught by tests/test_rate_limit.py::test_requests_are_allowed_up_to_the_limit_then_refused,
+        # which the deleted conftest hook would have turned into a skip because the report mentioned 429.
+        raise
+    except Exception as exc:  # noqa: BLE001 - the limiter must answer, not crash
+        _log.error(
+            "rate limit unavailable: key=%s error=%s", key, type(exc).__name__,
+            extra={"event": "rate_limit.unavailable", "error": type(exc).__name__},
+        )
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Rate limiting is unavailable, so the request was refused rather than allowed uncounted",
+        ) from exc
 
 
 def ip_rate_limit(

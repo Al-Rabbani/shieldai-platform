@@ -1,25 +1,15 @@
 
 
-# --- rate limiting must not read as a broken guard -----------------------------------------------
-# The bridge and auth surfaces carry per-caller-IP limits added in P4. Those limits can answer before
-# authentication is evaluated, so a second run of the live suite inside the window gets 429 from routes
-# whose guards are perfectly intact. Reporting that as a failure is worse than useless: it teaches people
-# that a red live suite is normal. A real regression answers 200 or 500, never 429, so converting only a
-# 429 into a skip keeps the signal that matters and removes the noise that hides it.
+# --- why the blanket 429 hook is gone (21 Dec 2026) -----------------------------------------------
+# conftest.py used to convert ANY failing test whose report mentioned "429" into a SKIP, across the
+# whole suite, and in doing so replaced the report's location with ("tests/test_auth_contract.py", 0,
+# reason). Two things were wrong with that. It applied to every test, so a genuine failure that merely
+# printed a 429 - an assertion message, a source line in the traceback - would vanish. And it destroyed
+# the node id, so when it fired nobody could tell WHICH test it had silenced; it fired once during the
+# full suite on 21 Dec 2026 and the identity of that test was unrecoverable.
 #
-# This lives in conftest.py because pytest only collects hooks from conftest files and plugins.
-
-import pytest
-
-
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item, call):
-    outcome = yield
-    report = outcome.get_result()
-    if report.when == "call" and report.failed and "429" in str(report.longrepr):
-        report.outcome = "skipped"
-        report.longrepr = (
-            "tests/test_auth_contract.py",
-            0,
-            "rate limiter answered first, so authentication was never evaluated",
-        )
+# The noise it was written for is real but local: a second run of the LIVE auth suite inside the
+# limiter's window gets 429 from routes whose guards are intact. That case is now handled where the
+# status is actually inspected (tests/test_auth_contract.py::_probe, live client only), which keeps the
+# node id, keeps the reason next to the code that understands it, and lets a 429 in an offline test
+# fail loudly - which is what it means there, because the limiter is stubbed.
