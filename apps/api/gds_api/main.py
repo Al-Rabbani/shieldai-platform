@@ -510,15 +510,42 @@ app.include_router(copilot_orchestrate_router)
 from fastapi.openapi.utils import get_openapi  # noqa: E402
 from gds_api.security import ACCESS_COOKIE_NAME  # noqa: E402
 
+# MEASURED, NOT GUESSED. The first version of this classified by path prefix and got 25 of 457
+# operations wrong: every /kernel/* route was declared as needing the user session when it actually
+# verifies a BRIDGE_API_KEY bearer, /auth/refresh was declared public when it needs the refresh
+# cookie, /bridge/health was declared machine when it is the probe a caller uses BEFORE it has a key,
+# and /billing/plans was declared protected when it is a public price list. A client generated from
+# that schema would have sent a session cookie to /kernel/status and been refused with no hint why.
+#
+# The classification now names every mechanism the code actually enforces, and
+# tests/test_openapi_security.py fails if any operation's declaration disagrees with the app's own
+# dependency tree. Nothing here adds authentication; it only stops the published docs lying about it.
 _PUBLIC_OPENAPI_PATHS = {
+    "/health",
+    "/health/live",
+    "/health/ready",
+    "/health/version",
     "/auth/login",
     "/auth/register",
-    "/auth/refresh",
+    "/billing/plans",
+    "/bridge/health",
     "/openapi.json",
     "/docs",
     "/docs/oauth2-redirect",
     "/redoc",
 }
+
+# One path, one mechanism, where a prefix rule would be wrong.
+_OPENAPI_SCHEME_BY_PATH = {
+    "/auth/refresh": "RefreshCookie",
+    "/agents/heartbeat": "HeartbeatSignature",
+    "/billing/webhook": "StripeSignature",
+    "/ci/gate": "RepositoryToken",
+}
+
+# Machine surfaces that present the platform key as a bearer credential. /kernel/* is not a user
+# surface at all: it is the agent kernel's own API, keyed with the same BRIDGE_API_KEY.
+_PLATFORM_KEY_PREFIXES = ("/bridge/", "/kernel/")
 
 
 def _declare_security(schema: dict) -> dict:
@@ -536,8 +563,45 @@ def _declare_security(schema: dict) -> dict:
         "type": "http",
         "scheme": "bearer",
         "description": (
-            "Platform key for /bridge/*, presented as 'Authorization: Bearer <key>' and verified "
-            "by _verify_auth in each handler. Bridge routes act for the GDS tenant, not a user."
+            "Platform key for /bridge/* and /kernel/*, presented as 'Authorization: Bearer <key>' "
+            "and verified by _verify_auth in each handler. These routes act for the GDS tenant, "
+            "not for a user, so a session cookie is refused."
+        ),
+    }
+    schemes["RefreshCookie"] = {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "gds_refresh_token",
+        "description": (
+            "Refresh cookie issued by POST /auth/login. POST /auth/refresh rotates the access "
+            "session from this cookie alone, so it needs no access session of its own."
+        ),
+    }
+    schemes["HeartbeatSignature"] = {
+        "type": "http",
+        "scheme": "hmac-sha256",
+        "description": (
+            "Worker heartbeat. The body carries a 'signature' field: an HMAC over the other body "
+            "fields, keyed with the per-tenant key derived from HEARTBEAT_SIGNING_KEY. It is signed "
+            "in the body rather than a header, which OpenAPI cannot express, so it is declared as "
+            "an HTTP auth scheme and described here."
+        ),
+    }
+    schemes["StripeSignature"] = {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Stripe-Signature",
+        "description": (
+            "Stripe webhook signature, verified against STRIPE_WEBHOOK_SECRET. A request without a "
+            "valid signature is refused as a bad signature (400), not as an authentication failure."
+        ),
+    }
+    schemes["RepositoryToken"] = {
+        "type": "http",
+        "scheme": "bearer",
+        "description": (
+            "CI gate credential, presented as 'Authorization: Bearer <CI_GATE_API_KEY>' and compared "
+            "with compare_digest. A repository token, not a user session and not the platform key."
         ),
     }
     methods = ("get", "post", "put", "patch", "delete", "head", "options")
@@ -548,7 +612,9 @@ def _declare_security(schema: dict) -> dict:
                 continue
             if public:
                 operation["security"] = []
-            elif path.startswith("/bridge"):
+            elif path in _OPENAPI_SCHEME_BY_PATH:
+                operation["security"] = [{_OPENAPI_SCHEME_BY_PATH[path]: []}]
+            elif path.startswith(_PLATFORM_KEY_PREFIXES):
                 operation["security"] = [{"BridgePlatformKey": []}]
             else:
                 operation["security"] = [{"AccessCookie": []}]

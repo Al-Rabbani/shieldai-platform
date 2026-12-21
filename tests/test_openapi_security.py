@@ -3,6 +3,15 @@
 Before this, the schema had no securitySchemes and 0 of 324 operations said how they were
 protected, so a generated client could not distinguish /auth/login from /findings. These tests
 pin the declarations to the routes that actually exist, so a new route cannot ship undeclared.
+
+DECLARING SOMETHING IS NOT THE SAME AS DECLARING THE TRUTH. The first version of the declaration
+classified by path prefix and got 25 of 457 operations wrong: all 22 /kernel/* routes were published
+as needing the user session when they verify a BRIDGE_API_KEY bearer, /auth/refresh was published as
+public when it needs the refresh cookie, /bridge/health was published as machine-authenticated when it
+is the probe a caller uses before it holds a key, and /billing/plans was published as protected when
+it is a public price list. Every one of those tests above still passed, because they only asked
+whether SOMETHING was declared. The agreement test below asks whether the declaration matches the
+app's own dependency tree, which is the question that matters.
 """
 from __future__ import annotations
 
@@ -45,12 +54,114 @@ def test_public_routes_declare_no_requirement(schema):
 
 
 def test_bridge_routes_use_the_platform_key(schema):
-    bridge = [p for p in schema["paths"] if p.startswith("/bridge")]
+    """/bridge/health is the exception and must stay one: it is how a caller checks the bridge is up
+    BEFORE it holds a key, and it returns registry state rather than tenant data."""
+    bridge = [p for p in schema["paths"] if p.startswith("/bridge") and p != "/bridge/health"]
     assert bridge, "expected bridge routes to exist"
     for path in bridge:
         for method, operation in schema["paths"][path].items():
             if method in METHODS:
                 assert {"BridgePlatformKey": []} in operation["security"], path
+
+    health = schema["paths"]["/bridge/health"]
+    assert health["get"]["security"] == [], "/bridge/health must stay reachable without a key"
+
+
+def test_kernel_routes_use_the_platform_key_not_the_user_session(schema):
+    """22 operations were published as cookie-authenticated. A client built from that schema sends a
+    session cookie to the agent kernel's own API and is refused, with nothing in the docs to explain
+    why. Measured 21 Dec 2026: every /kernel/* route refuses an anonymous caller and none of them
+    reads get_current_user."""
+    from test_auth_contract import MACHINE_AUTH
+
+    expected = {e.split(" ", 1)[1] for e in MACHINE_AUTH if e.split(" ", 1)[1].startswith("/kernel")}
+    kernel = {p for p in schema["paths"] if p.startswith("/kernel")}
+    assert kernel == expected, f"kernel paths drifted from the contract: {kernel ^ expected}"
+    for path in sorted(kernel):
+        for method, operation in schema["paths"][path].items():
+            if method in METHODS:
+                assert {"BridgePlatformKey": []} in operation["security"], path
+                assert {"AccessCookie": []} not in operation["security"], f"{path} cannot take a session"
+
+
+def test_each_machine_mechanism_is_named_for_what_it_verifies(schema):
+    """A bearer is not a bearer: the bridge key, the repository token and the Stripe signature are
+    three different credentials, and a client told "bearer" for all three cannot tell which to send."""
+    schemes = schema["components"]["securitySchemes"]
+    assert schemes["RefreshCookie"]["name"] == "gds_refresh_token"
+    assert schemes["StripeSignature"]["name"] == "Stripe-Signature"
+    assert schemes["RepositoryToken"]["scheme"] == "bearer"
+    assert schemes["HeartbeatSignature"]["scheme"] == "hmac-sha256"
+    assert "signature" in schemes["HeartbeatSignature"]["description"]
+
+    expected = {
+        "/auth/refresh": "RefreshCookie",
+        "/agents/heartbeat": "HeartbeatSignature",
+        "/billing/webhook": "StripeSignature",
+        "/ci/gate": "RepositoryToken",
+    }
+    for path, scheme in expected.items():
+        operations = [m for m in schema["paths"].get(path, {}) if m in METHODS]
+        assert operations, f"{path} is missing from the schema"
+        for method in operations:
+            assert {scheme: []} in schema["paths"][path][method]["security"], path
+
+
+def test_the_declaration_agrees_with_the_apps_own_dependency_tree(schema):
+    """The guard that would have caught the 25 wrong declarations on the first run.
+
+    PUBLIC_BY_DESIGN and MACHINE_AUTH are the same lists the auth contract measures behaviour
+    against, so the published docs and the live refusals cannot drift apart: an operation declared
+    public must be one the contract expects to answer anonymously, and an operation declared with a
+    machine mechanism must be one the contract expects to refuse an anonymous caller without a
+    session.
+    """
+    from test_auth_contract import MACHINE_AUTH, PUBLIC_BY_DESIGN, _endpoint_inventory
+
+    machine_schemes = {
+        "BridgePlatformKey", "RefreshCookie", "HeartbeatSignature", "StripeSignature", "RepositoryToken"
+    }
+    wrong = []
+    for endpoint, protected in sorted(_endpoint_inventory().items()):
+        method, path = endpoint.split(" ", 1)
+        operation = (schema["paths"].get(path) or {}).get(method.lower())
+        if operation is None:
+            wrong.append((endpoint, "missing from the schema"))
+            continue
+        declared = {name for requirement in operation.get("security", []) for name in requirement}
+        if endpoint in PUBLIC_BY_DESIGN:
+            if declared:
+                wrong.append((endpoint, f"declared {sorted(declared)}, measured public"))
+        elif endpoint in MACHINE_AUTH:
+            if not declared & machine_schemes:
+                wrong.append((endpoint, f"declared {sorted(declared)}, measured machine"))
+        elif protected:
+            if declared != {"AccessCookie"}:
+                wrong.append((endpoint, f"declared {sorted(declared)}, measured cookie"))
+        elif not declared:
+            wrong.append((endpoint, "declared public but the app does not mark it public or machine"))
+    assert wrong == [], f"declarations that disagree with the dependency tree: {wrong}"
+
+
+def test_a_machine_declaration_is_behaviourally_true(schema):
+    """One measured refusal per machine mechanism, so the docs cannot describe a guard that is not
+    there. No database and no socket: each route refuses before it touches either."""
+    from fastapi.testclient import TestClient
+
+    from gds_api.main import app as fastapi_app
+
+    client = TestClient(fastapi_app)
+    for method, path in (
+        ("GET", "/kernel/status"),
+        ("GET", "/bridge/missions"),
+        ("POST", "/ci/gate"),
+        ("POST", "/billing/webhook"),
+        ("POST", "/auth/refresh"),
+    ):
+        response = client.request(method, path, json={})
+        assert response.status_code != 200, f"{path} answered 200 without its credential"
+        assert response.status_code in (400, 401, 422, 503), (
+            f"{path} answered {response.status_code} anonymously; expected a refusal, not a success")
 
 
 def test_protected_routes_use_the_access_cookie(schema):
