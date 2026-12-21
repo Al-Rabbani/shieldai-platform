@@ -160,3 +160,19 @@
 # NOTE: this dispatches real missions. It is inert until deployed to a host, and it needs
 # BRIDGE_API_KEY, GDS_TENANT_ID and DATABASE_URL from /opt/.env - all of which the install supplies.
 */15 * * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.self_initiation.lock ./apps/api/venv/bin/python apps/api/run_self_initiation.py >> /var/log/gds/self-initiation.log 2>&1
+
+# A4 OUTCOME LEARNING. Measures what past platform-chosen engagements actually produced, asks the
+# judge whether that teaches anything, and persists a BOUNDED per-target prior to
+# /opt/gds-os/target_adjustments.json. Like A1 this script existed with no schedule at all, so the
+# layer that is supposed to learn from results had never run once.
+#
+# --apply is deliberate and safe: the store is advisory. The live ranking does not read it (see the
+# invariant on target_selection.score_target), so writing it changes no score, no order and no
+# dispatch. It exists so the owner can answer "should the prior move the order?" from measurement -
+# scripts/ops/learn_from_engagements.py --shadow prints the live order beside the order that WOULD
+# result, and target_selection.shadow_rank() computes it without touching the live path.
+#
+# Daily at 04:40, after the 6-hourly engagements at :17 have settled. Run from the repo path and NOT
+# from /usr/local/bin: deploy.sh installs a copy of some ops scripts, and two copies of one job is the
+# trap where a fix is committed, deployed, and the scheduled copy is the old one.
+40 4 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.learning.lock ./apps/api/venv/bin/python scripts/ops/learn_from_engagements.py --apply --shadow >> /var/log/gds/learning.log 2>&1

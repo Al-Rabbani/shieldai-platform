@@ -15,6 +15,11 @@ WHAT IT DOES NOT DO
   /opt/gds-os/target_adjustments.json as ADVISORY, and the live ranking does not read it. Applying it
   to the score is a deliberate decision for the owner, not a side effect of running this.
 
+  With --shadow it does the one thing that makes that decision answerable instead of arguable: it
+  ranks the current candidates twice, with and without the prior, and prints both orders plus the
+  per-target difference. shadow_rank() is not wired into the scheduler, so the comparison is a report
+  and cannot reorder an engagement.
+
   It also refuses to learn from evidence the judge will not accept: self-referential sources, fewer
   than five grounded samples, or a verdict of not_yet_measurable / inconclusive.
 
@@ -46,6 +51,8 @@ async def main() -> int:
     parser.add_argument("--apply", action="store_true",
                         help="persist the adjustment (default is a dry run)")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--shadow", action="store_true",
+                        help="also rank the targets with and without the learned prior (advisory)")
     args = parser.parse_args()
 
     tenant_id = uuid.UUID(os.environ["GDS_TENANT_ID"])
@@ -62,6 +69,16 @@ async def main() -> int:
     if args.apply and report.get("learned"):
         written = save_adjustments(report["deltas"], basis=report["reason"])
 
+    # The question the owner still has to answer, answered with numbers instead of opinion.
+    shadow = None
+    if args.shadow:
+        async with async_session_factory() as db:
+            await bind_tenant(db, tenant_id)
+            entries = await target_selection.candidates(db, tenant_id=tenant_id)
+        priors = {host: int(entry.get("adjustment") or 0)
+                  for host, entry in load_adjustments().items()}
+        shadow = target_selection.shadow_rank(entries, priors)
+
     if args.json:
         print(json.dumps({
             "verdict": evidence.get("verdict"),
@@ -73,6 +90,7 @@ async def main() -> int:
             "applied": args.apply,
             "advisory_store_before": before,
             "advisory_store_after": written,
+            "shadow": shadow,
         }, default=str, indent=2))
         return 0
 
@@ -97,6 +115,15 @@ async def main() -> int:
         print("\nDRY RUN. Re-run with --apply to persist the advisory adjustment.")
         print(f"  would write: {report.get('deltas')}")
         return 0
+
+    if shadow is not None:
+        print("\nRANKING SHADOW (advisory; the live ranking applies nothing)")
+        print(f"  live order:  {', '.join(shadow['live_order']) or '(none)'}")
+        print(f"  with prior:  {', '.join(shadow['shadow_order']) or '(none)'}")
+        print(f"  top would change: {'YES' if shadow['top_would_change'] else 'NO'}")
+        for row in shadow["deltas"]:
+            print(f"  {row['target']}: {row['live_score']} -> {row['shadow_score']} "
+                  f"({row['adjustment']:+d})")
 
     print(f"\npersisted advisory adjustment to /opt/gds-os/target_adjustments.json")
     print("  NOTE: the live ranking does not read this. Yield is reported, never scored.")

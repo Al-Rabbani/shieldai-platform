@@ -267,10 +267,17 @@ def test_approvals_decided_within_the_threshold_meet_the_objective():
 
 
 def test_a_late_decision_breaches_and_a_pending_one_is_reported_not_counted():
+    # approval_objective() computes its own `now` and takes no clock argument, so the fixture has to be
+    # anchored to the clock at the moment of the call rather than to the module-level NOW captured at
+    # import. Under a full suite run every test module is imported at collection and this one executes
+    # minutes later, so a "6 hours old" pending row measured 6.1 and failed an exact assertion
+    # (measured 21 Dec 2026: red inside the 5-minute suite, green standalone - a flake that only fails
+    # where it matters, in the release gate).
+    now = datetime.now(timezone.utc)
     rows = [
-        {"status": "approved", "created_at": NOW - timedelta(hours=40), "decided_at": NOW - timedelta(hours=10)},
-        {"status": "approved", "created_at": NOW - timedelta(hours=3), "decided_at": NOW - timedelta(hours=2)},
-        {"status": "pending", "created_at": NOW - timedelta(hours=6), "decided_at": None},
+        {"status": "approved", "created_at": now - timedelta(hours=40), "decided_at": now - timedelta(hours=10)},
+        {"status": "approved", "created_at": now - timedelta(hours=3), "decided_at": now - timedelta(hours=2)},
+        {"status": "pending", "created_at": now - timedelta(hours=6), "decided_at": None},
     ]
     payload = approval_objective(rows)
     assert payload["detail"]["decided"] == 2
