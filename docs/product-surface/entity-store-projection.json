@@ -3,10 +3,10 @@
   "entities_used": 464,
   "entities_mapped": 65,
   "entities_unserved": 402,
-  "store_candidates": 5,
+  "store_candidates": 6,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 396,
-  "tables_declared_in_migrations": 76,
+  "undeclared_table": 395,
+  "tables_declared_in_migrations": 77,
   "store": [
     {
       "entity": "AccessReview",
@@ -15,6 +15,10 @@
     {
       "entity": "AccessReviewItem",
       "table": "access_review_items"
+    },
+    {
+      "entity": "BoardReport",
+      "table": "board_reports"
     },
     {
       "entity": "CorrectiveAction",
@@ -447,14 +451,6 @@
         "blast_radiuss",
         "blast_radiuses",
         "blast_radiu"
-      ]
-    },
-    {
-      "entity": "BoardReport",
-      "table_candidates": [
-        "board_report",
-        "board_reports",
-        "board_reportes"
       ]
     },
     {
@@ -3241,11 +3237,15 @@
       "entities_used": 96,
       "entities_mapped": 65,
       "entities_unserved": 44,
-      "store_candidates": 2,
+      "store_candidates": 3,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 42,
-      "tables_declared_in_migrations": 76,
+      "undeclared_table": 41,
+      "tables_declared_in_migrations": 77,
       "store": [
+        {
+          "entity": "BoardReport",
+          "table": "board_reports"
+        },
         {
           "entity": "IncidentTimeline",
           "table": "incident_timeline"
@@ -3289,14 +3289,6 @@
             "auto_remediation_policys",
             "auto_remediation_policyes",
             "auto_remediation_policies"
-          ]
-        },
-        {
-          "entity": "BoardReport",
-          "table_candidates": [
-            "board_report",
-            "board_reports",
-            "board_reportes"
           ]
         },
         {
@@ -3608,7 +3600,7 @@
       "store_candidates": 5,
       "declared_without_tenant_id": 1,
       "undeclared_table": 376,
-      "tables_declared_in_migrations": 76,
+      "tables_declared_in_migrations": 77,
       "store": [
         {
           "entity": "AccessReview",

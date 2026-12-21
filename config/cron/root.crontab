@@ -176,3 +176,15 @@
 # from /usr/local/bin: deploy.sh installs a copy of some ops scripts, and two copies of one job is the
 # trap where a fix is committed, deployed, and the scheduled copy is the old one.
 40 4 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.learning.lock ./apps/api/venv/bin/python scripts/ops/learn_from_engagements.py --apply --shadow >> /var/log/gds/learning.log 2>&1
+
+# ---------------------------------------------------------------------------------------------------
+# BOARD PACK. The executive dashboard's Board Reports panel had no store, so it showed "not available on
+# this platform yet" while the figures it summarises were already measured. scripts/ops/generate_board_reports.py
+# computes the pack from security_findings (executive_risk_api._COUNT_SQL) and the automated compliance
+# verdicts, and board_reports is unique on (tenant_id, period) so a re-run updates the month rather than
+# producing a second December pack.
+#
+# Daily at 05:20, not monthly: the current period's pack must describe the CURRENT estate, and a pack
+# written once on the 1st would describe the 1st all month. The month rollover needs nothing special -
+# a new month is a new period, so the first run after it writes a fresh row and leaves last month's alone.
+20 5 * * * cd /opt/gds-os && set -a && . /opt/.env 2>/dev/null && set +a && PYTHONPATH=apps/api flock -n /opt/gds-os/.board_reports.lock ./apps/api/venv/bin/python scripts/ops/generate_board_reports.py >> /var/log/gds/board_reports.log 2>&1
