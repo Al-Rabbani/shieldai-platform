@@ -166,6 +166,13 @@ const ENTITY_ROUTES = {
   PostureAlertConfig: {
     path: "/posture-alert-config",
   },
+  /* The Slack alert filter (m152). The card read and wrote this entity, which had no table, so it showed its
+   * defaults and saved nothing - and nothing read a filter, so "new alerts use it immediately" was false
+   * twice over. alerts/slack_gate.py now consults it in fire_alert, check_alerts.py and the posture capture.
+   * No webhook URL: that credential stays in the environment. */
+  SlackAlertSetting: {
+    path: "/slack-alert-settings",
+  },
   TeamMember: {
     path: "/team/members",
     summaryPath: "/team/summary",

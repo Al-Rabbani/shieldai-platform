@@ -1,12 +1,12 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 464,
-  "entities_mapped": 68,
-  "entities_unserved": 399,
+  "entities_mapped": 69,
+  "entities_unserved": 398,
   "store_candidates": 8,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 390,
-  "tables_declared_in_migrations": 84,
+  "undeclared_table": 389,
+  "tables_declared_in_migrations": 85,
   "store": [
     {
       "entity": "AccessReview",
@@ -2691,14 +2691,6 @@
       ]
     },
     {
-      "entity": "SlackAlertSetting",
-      "table_candidates": [
-        "slack_alert_setting",
-        "slack_alert_settings",
-        "slack_alert_settinges"
-      ]
-    },
-    {
       "entity": "StrategicObjective",
       "table_candidates": [
         "strategic_objective",
@@ -3202,12 +3194,12 @@
   "scopes": {
     "shipped": {
       "entities_used": 96,
-      "entities_mapped": 68,
-      "entities_unserved": 41,
+      "entities_mapped": 69,
+      "entities_unserved": 40,
       "store_candidates": 5,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 36,
-      "tables_declared_in_migrations": 84,
+      "undeclared_table": 35,
+      "tables_declared_in_migrations": 85,
       "store": [
         {
           "entity": "BoardReport",
@@ -3509,14 +3501,6 @@
           ]
         },
         {
-          "entity": "SlackAlertSetting",
-          "table_candidates": [
-            "slack_alert_setting",
-            "slack_alert_settings",
-            "slack_alert_settinges"
-          ]
-        },
-        {
           "entity": "ZeroTrustPolicy",
           "table_candidates": [
             "zero_trust_policy",
@@ -3529,12 +3513,12 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 68,
+      "entities_mapped": 69,
       "entities_unserved": 381,
       "store_candidates": 5,
       "declared_without_tenant_id": 1,
       "undeclared_table": 375,
-      "tables_declared_in_migrations": 84,
+      "tables_declared_in_migrations": 85,
       "store": [
         {
           "entity": "AccessReview",

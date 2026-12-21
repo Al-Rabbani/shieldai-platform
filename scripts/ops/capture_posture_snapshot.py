@@ -170,13 +170,13 @@ async def run(tenant: uuid.UUID, apply: bool) -> int:
             await db.commit()
             if wrote:
                 print(f"NOTIFIED severity={decision.severity}")
-            _deliver(decision, snapshot)
+            _deliver(decision, snapshot, tenant=tenant_str)
         else:
             print("NO_ALERT: the reading does not warrant one")
     return 0
 
 
-def _deliver(decision, snapshot: dict) -> None:
+def _deliver(decision, snapshot: dict, tenant: str | None = None) -> None:
     """Hand the alert to the same dispatcher every other alert uses. Never fatal: the notification row is
     already written, and delivery failing must not turn a recorded alert into an unrecorded one."""
     try:
@@ -194,6 +194,27 @@ def _deliver(decision, snapshot: dict) -> None:
         channels.append({"type": "email"})
     if os.environ.get("PAGERDUTY_INTEGRATION_KEY", "").strip():
         channels.append({"type": "pagerduty"})
+
+    # The Slack alert filter the settings card writes (m152). Read on its own short-lived session: this
+    # script's own session is closed by the time delivery runs, and a filter that cannot be read must not
+    # stop an alert.
+    if tenant and "slack" in [c["type"] for c in channels]:
+        try:
+            from gds_api.alerts.slack_gate import evaluate_slack_delivery, load_settings_sync
+
+            from sqlalchemy import create_engine, text as _text
+
+            with create_engine(os.environ["DATABASE_URL"]).connect() as conn:
+                conn.execute(_text("SELECT set_config('gds.tenant_id', :tid, false)"), {"tid": tenant})
+                gate = evaluate_slack_delivery(load_settings_sync(conn, tenant), {
+                    "entity_type": "posture_score",
+                    "severity": decision.severity or "high",
+                })
+            if not gate.deliver:
+                print(f"SLACK_FILTERED {gate.verdict}: {gate.reason}")
+                channels = [c for c in channels if c["type"] != "slack"]
+        except Exception as exc:  # noqa: BLE001
+            print(f"SLACK_FILTER_UNREAD {type(exc).__name__}: {exc}; delivering on every configured channel")
     if not channels:
         print("DELIVERY_SKIPPED: no channel configured (SLACK_WEBHOOK_URL, or RESEND_API_KEY + ALERT_EMAIL_TO)")
         return

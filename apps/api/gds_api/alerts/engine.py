@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from gds_api.alerts.dispatch import dispatch_all
+from gds_api.alerts.slack_gate import apply_to_channels
 from gds_api.alerts.models import AlertEvent, AlertRule
 from gds_api.logging_config import get_logger
 
@@ -193,7 +194,11 @@ async def fire_alert(
     }
 
     channels = rule.channels or []
+    # The Slack alert filter the settings card writes (m152). Without this call the card's "new alerts use it
+    # immediately" was false: every alert went to every configured channel regardless of severity.
+    channels, slack_decision = await apply_to_channels(db, tenant_id, channels, alert_data)
     dispatch_res = await dispatch_all(channels, alert_data)
+    dispatch_res["slack_gate"] = {"verdict": slack_decision.verdict, "reason": slack_decision.reason}
 
     now = datetime.now(UTC)
     rule.last_fired = now

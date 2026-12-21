@@ -99,13 +99,33 @@ def _channels() -> list[dict]:
     return channels
 
 
-def _deliver(alert_data: dict) -> None:
+def _deliver(alert_data: dict, conn=None, tenant: str | None = None) -> None:
+    """Deliver to the configured channels, minus Slack when the tenant's filter excludes this alert.
+
+    The filter is the one components/settings/SlackAlertSettingsCard.jsx writes (m152). It is applied here as
+    well as in fire_alert because this cron path bypasses the engine: without it, an operator who chose
+    "Critical only" would still receive every low finding from the counts job.
+    """
     channels = _channels()
     if not channels:
         print(f"[{datetime.now(timezone.utc).isoformat()}] Delivery skipped: no channel configured "
               "(SLACK_WEBHOOK_URL, or RESEND_API_KEY + ALERT_EMAIL_TO)")
         return
     from gds_api.alerts.dispatch import dispatch_all
+    from gds_api.alerts.slack_gate import apply_to_channels_sync
+
+    if conn is not None and tenant:
+        try:
+            channels, decision = apply_to_channels_sync(conn, tenant, channels, alert_data)
+            if not decision.deliver:
+                print(f"[{datetime.now(timezone.utc).isoformat()}] Slack filtered: "
+                      f"{decision.verdict} - {decision.reason}")
+        except Exception as exc:  # a filter read must never stop an alert
+            print(f"[{datetime.now(timezone.utc).isoformat()}] Slack filter unread ({type(exc).__name__}: "
+                  f"{exc}); delivering on every configured channel")
+        if not channels:
+            print(f"[{datetime.now(timezone.utc).isoformat()}] Delivery skipped: every channel filtered out")
+            return
 
     try:
         result = asyncio.run(dispatch_all([c["type"] for c in channels], alert_data))
@@ -148,7 +168,7 @@ if window_alerts:
                         "entity_type": "findings",
                         "entity_id": alert_tenant,
                         "entity_title": message,
-                    })
+                    }, conn=conn, tenant=alert_tenant)
                 else:
                     print(f"[{datetime.now(timezone.utc).isoformat()}] Already alerted this hour: {message}")
             conn.commit()
@@ -195,7 +215,7 @@ if DB_URL:
                 print("[%s] Alert recorded: %s" % (datetime.now(timezone.utc).isoformat(), message))
                 _deliver({"severity": "high", "rule_name": "Scanner silence",
                           "entity_type": "scan_schedule", "entity_id": str(s["id"]),
-                          "entity_title": message})
+                          "entity_title": message}, conn=conn, tenant=alert_tenant)
             else:
                 print("[%s] Already alerted this hour: %s" % (datetime.now(timezone.utc).isoformat(), message))
         conn.commit()
