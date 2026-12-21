@@ -188,8 +188,15 @@ def save_json(path, data):
     os.replace(tmp, path)
 
 
-def record_decision(trigger, outcome: str, extra: dict | None = None) -> None:
-    """Append the decision and the observation that caused it. Never rewritten."""
+def record_decision(trigger, outcome: str, extra: dict | None = None,
+                    audit_recorded: bool | None = None) -> None:
+    """Append the decision and the observation that caused it. Never rewritten.
+
+    This file is a LOCAL MIRROR. It lives under /opt on one host, it is not tenant-scoped, it is not in
+    the database backup, and it is gone with the machine. audit_decision() below is the record that
+    survives; `audit_recorded` on each line says whether this decision also reached it, so the file can
+    never imply that the database holds something it does not.
+    """
     line = {
         "recorded_at": datetime.now(timezone.utc).isoformat(),
         "outcome": outcome,
@@ -197,8 +204,61 @@ def record_decision(trigger, outcome: str, extra: dict | None = None) -> None:
     }
     if extra:
         line["decision"] = extra
+    if audit_recorded is not None:
+        line["audit_recorded"] = audit_recorded
     with open(DECISION_LOG, "a") as f:
         f.write(json.dumps(line) + "\n")
+
+
+def audit_decision(tenant_id: str, trigger, outcome: str, extra: dict | None = None) -> bool:
+    """Write the decision to audit_events: tenant-scoped, FORCE RLS, inside the database backup.
+
+    WHY THIS EXISTS. A1 is the layer that acts with no human and no cron entry of its own, so "the
+    platform noticed a condition and started work by itself" is the single most auditable event this
+    product produces - and until now it was recorded only in a JSONL file on one host. audit_events is
+    the platform's own trail (FORCE ROW LEVEL SECURITY, written by slo_check for a closure no human
+    performed), so an autonomous decision belongs there with user_id NULL rather than attributed to an
+    operator who decided nothing.
+
+    FAILURE IS LOUD AND NOT FATAL. The mission is the deliverable and this is a control around it, so a
+    failed insert returns False and the caller records that in the decision log rather than aborting a
+    run that has already tripped a condition. What must never happen is a silent success: the insert is
+    committed and its id read back, because an insert that did not land is the same as no insert.
+
+    ORDER MATTERS: the caller writes this BEFORE dispatching, so the intent is on the record before the
+    action it authorises.
+    """
+    payload = {
+        "condition": getattr(trigger, "condition_id", None),
+        "observation": getattr(trigger, "observation", None),
+        "trigger_context": getattr(trigger, "context", None),
+    }
+    if extra:
+        payload["decision"] = extra
+
+    try:
+        import psycopg
+
+        dsn = get_env("DATABASE_URL") or get_env("POSTGRES_DSN")
+        with psycopg.connect(dsn) as conn:
+            bind_tenant(conn, tenant_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO audit_events (id, tenant_id, user_id, action, detail, created_at) "
+                    "VALUES (gen_random_uuid(), %s, NULL, %s, CAST(%s AS jsonb), now()) "
+                    "RETURNING id",
+                    (tenant_id, f"autonomy.self_initiation.{outcome}", json.dumps(payload)),
+                )
+                row = cur.fetchone()
+            conn.commit()
+        if not row:
+            print(f"  AUDIT: the {outcome} record was not written (no id returned)", flush=True)
+            return False
+        return True
+    except Exception as exc:  # noqa: BLE001 - a control that breaks the run is worse than a loud gap
+        print(f"  AUDIT: could not record the {outcome} decision: {type(exc).__name__}: {exc}",
+              flush=True)
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -426,12 +486,17 @@ def main() -> int:
         return 0
 
     failures = 0
+    audit_gaps = 0
     for trig in triggers:
         print(f"  TRIPPED {trig.condition_id}: {trig.observation}", flush=True)
-        record_decision(trig, "tripped")
+        # The intent goes on the record BEFORE the action it authorises, in the database and then in the
+        # local mirror. A failed audit write is counted and printed, never swallowed.
+        tripped_ok = audit_decision(tenant_id, trig, "tripped")
+        record_decision(trig, "tripped", audit_recorded=tripped_ok)
 
         decision = choose_objective(trig, measured, scope, candidates, tenant_id)
-        record_decision(trig, decision.action, extra=decision.as_record())
+        decision_ok = audit_decision(tenant_id, trig, decision.action, decision.as_record())
+        record_decision(trig, decision.action, extra=decision.as_record(), audit_recorded=decision_ok)
 
         if decision.action == objective_dispatch.DISPATCH:
             context = dict(trig.context, trigger=trig.condition_id, objective=decision.objective)
@@ -444,7 +509,17 @@ def main() -> int:
             print(f"  nothing dispatched: {decision.reason}", flush=True)
             summary = {"ok": True, "skipped": decision.reason}
 
-        record_decision(trig, "dispatched" if summary.get("ok") else "dispatch_failed")
+        outcome = "dispatched" if summary.get("ok") else "dispatch_failed"
+        result_ok = audit_decision(tenant_id, trig, outcome, {
+            "mission_id": summary.get("mission_id"),
+            "agents": summary.get("agents"),
+            "tool_calls": summary.get("tool_calls"),
+            "delegations": summary.get("delegations"),
+            "error": summary.get("error"),
+            "skipped": summary.get("skipped"),
+        })
+        record_decision(trig, outcome, audit_recorded=result_ok)
+        audit_gaps += sum(1 for ok in (tripped_ok, decision_ok, result_ok) if not ok)
 
         state.setdefault(trig.condition_id, {})
         state[trig.condition_id]["last_fired_ts"] = int(now)
@@ -463,7 +538,12 @@ def main() -> int:
             print(f"  dispatched {summary['mission_id']}: {summary['agents']} agents, "
                   f"{summary['tool_calls']} tool calls, {summary['duration_ms']}ms", flush=True)
 
-    return 1 if failures else 0
+    if audit_gaps:
+        # Not fatal - the work already happened - but a run whose decisions are not in audit_events must
+        # be visible to whatever reads the exit status, not only to whoever reads the log.
+        print(f"  AUDIT: {audit_gaps} decision record(s) did not reach audit_events", flush=True)
+
+    return 1 if failures or audit_gaps else 0
 
 
 if __name__ == "__main__":

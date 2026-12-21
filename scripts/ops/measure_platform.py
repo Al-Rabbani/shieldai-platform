@@ -155,10 +155,28 @@ def autonomy_report(state_path: Path = SELF_INITIATION_STATE, log_path: Path = S
 
     log_lines = None
     last_log = None
+    unrecorded = None
+    preaudit = None
     if log_path.is_file():
         lines = log_path.read_text(errors="replace").splitlines()
         log_lines = len(lines)
         last_log = lines[-1][:200] if lines else None
+        # A1 writes each decision to audit_events as well as to this file. A line saying it did not is a
+        # gap in the platform's own record of acting without a human, so it is counted rather than
+        # assumed away. Lines written before the audit trail existed carry no flag at all, and are
+        # counted separately: "not recorded" and "not yet auditable" are different admissions.
+        unrecorded = 0
+        preaudit = 0
+        for line in lines:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            flag = entry.get("audit_recorded")
+            if flag is False:
+                unrecorded += 1
+            elif flag is None:
+                preaudit += 1
 
     store = {"present": store_path.is_file(), "targets": None, "newest_learned": None,
              "hours_ago": None, "basis": None}
@@ -183,6 +201,8 @@ def autonomy_report(state_path: Path = SELF_INITIATION_STATE, log_path: Path = S
             "state_present": state_present,
             "conditions": conditions,
             "decision_log_lines": log_lines,
+            "decisions_unrecorded": unrecorded,
+            "decisions_preaudit": preaudit,
             "last_log": last_log,
         },
         "learning": store,
@@ -395,6 +415,10 @@ def _autonomy_line(a: dict) -> str:
             detail.append("delegated" if row["delegations"] else "no delegation")
             parts.append(f"{row['condition']} {age}: " + ", ".join(detail))
         fired = "A1 " + "; ".join(parts)
+    if si.get("decisions_unrecorded"):
+        fired += f"; {si['decisions_unrecorded']} decision(s) NOT in audit_events"
+    if si.get("decisions_preaudit"):
+        fired += f"; {si['decisions_preaudit']} decision(s) predate the audit trail"
     learn = a["learning"]
     if not learn["present"]:
         learned = "A4 store absent"
