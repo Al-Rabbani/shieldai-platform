@@ -10,11 +10,11 @@ import asyncio
 import hashlib
 import io
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
 from minio import Minio
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from gds_api.audit import record_audit_event
@@ -278,3 +278,198 @@ async def get_evidence(
         created_at=evidence.created_at,
         download_url=download_url,
     )
+
+
+# ---------------------------------------------------------------------------------------------------
+# Evidence activity: the chain-of-custody trail.
+#
+# lib/evidenceActivity.js calls EvidenceActivity.create for every evidence action from five call sites and
+# the entity had no store, so every entry was discarded and the forensic timeline rendered "no activity".
+# The write swallows its own failure by design (logging must never break the action it records), which is
+# why the loss was silent rather than reported.
+#
+# The table (m149) has a SELECT policy and an INSERT policy and nothing else, so under FORCE RLS neither an
+# UPDATE nor a DELETE can match a row. These two routes are the only writers and the only readers.
+# ---------------------------------------------------------------------------------------------------
+
+ACTIVITY_ACTIONS = (
+    "upload", "view", "download", "export", "share", "verify", "delete",
+    "collect", "seal", "transfer", "access_denied", "other",
+)
+
+_ACTIVITY_MAX_LIMIT = 500
+
+
+def activity_hash(row: dict) -> str:
+    """sha256 over the canonical fields, so an entry edited by anything that ever gains write access no
+    longer matches its own hash.
+
+    The fields are joined in a fixed order with a separator that cannot appear in any of them (\\x1f) and
+    every value is rendered as the empty string when absent, so a missing detail and the string "None"
+    cannot hash the same. This is per-row tamper evidence, NOT a hash chain: a chain needs one writer and
+    a gap-free sequence, and claiming one would overstate what this code does.
+    """
+    parts = [
+        str(row.get("tenant_id") or ""),
+        str(row.get("evidence_id") or ""),
+        str(row.get("evidence_title") or ""),
+        str(row.get("action") or ""),
+        str(row.get("actor") or ""),
+        str(row.get("actor_type") or ""),
+        str(row.get("agent_id") or ""),
+        str(row.get("agent_type") or ""),
+        str(row.get("incident_type") or ""),
+        str(row.get("detail") or ""),
+        str(row.get("occurred_at") or ""),
+    ]
+    return hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()
+
+
+@router.post("/activity", status_code=status.HTTP_201_CREATED)
+async def record_activity(
+    body: dict,
+    current_user: CurrentUser = Depends(require_permission("evidence:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Append one chain-of-custody entry. The tenant is the caller's, never the body's."""
+    action = str(body.get("action") or "").strip().lower()
+    if action not in ACTIVITY_ACTIONS:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail={
+                "reason": "unknown_action",
+                "action": action or None,
+                "allowed": list(ACTIVITY_ACTIONS),
+                "basis": "An action word outside this set would be a free-text field on a custody trail.",
+            },
+        )
+
+    occurred_at = body.get("occurred_at")
+    if occurred_at:
+        try:
+            occurred_at = datetime.fromisoformat(str(occurred_at).replace("Z", "+00:00"))
+        except ValueError:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                detail={"reason": "unreadable_occurred_at", "value": str(occurred_at)},
+            ) from None
+    else:
+        occurred_at = datetime.now(timezone.utc)
+
+    row = {
+        "tenant_id": str(current_user.tenant_id),
+        "evidence_id": body.get("evidence_id"),
+        "evidence_title": body.get("evidence_title"),
+        "action": action,
+        "actor": body.get("actor"),
+        "actor_type": body.get("actor_type") or "human",
+        "agent_id": body.get("agent_id"),
+        "agent_type": body.get("agent_type"),
+        "incident_type": body.get("incident_type"),
+        "detail": body.get("detail"),
+        "occurred_at": occurred_at.isoformat(),
+    }
+    inserted = (
+        await db.execute(
+            text(
+                """
+                INSERT INTO evidence_activity
+                    (tenant_id, evidence_id, evidence_title, action, actor, actor_type, agent_id,
+                     agent_type, incident_type, detail, occurred_at, content_hash)
+                VALUES
+                    (:tenant_id, :evidence_id, :evidence_title, :action, :actor, :actor_type, :agent_id,
+                     :agent_type, :incident_type, :detail, :occurred_at, :content_hash)
+                RETURNING id, occurred_at, recorded_at, content_hash
+                """
+            ),
+            {
+                **row,
+                "tenant_id": current_user.tenant_id,
+                "occurred_at": occurred_at,
+                "content_hash": activity_hash(row),
+            },
+        )
+    ).mappings().one()
+    await db.commit()
+    return {
+        "id": str(inserted["id"]),
+        **{k: v for k, v in row.items() if k != "tenant_id"},
+        "recorded_at": inserted["recorded_at"].isoformat(),
+        "content_hash": inserted["content_hash"],
+    }
+
+
+@router.get("/activity")
+async def list_activity(
+    action: str | None = None,
+    actor: str | None = None,
+    agent_id: str | None = None,
+    incident_type: str | None = None,
+    occurred_from: str | None = None,
+    occurred_to: str | None = None,
+    limit: int = 200,
+    current_user: CurrentUser = Depends(require_permission("evidence:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """The trail, newest first. Exact matches on the four named fields, a range on the time.
+
+    A range is expressed as two parameters rather than an operator object because the adapter's filter
+    vocabulary has no operators for store-served entities, and a page that asked for "since Monday" and was
+    handed everything would read as a busy week rather than a broken filter.
+    """
+    clauses = ["tenant_id = :tenant_id"]
+    params: dict = {"tenant_id": current_user.tenant_id, "limit": max(1, min(limit, _ACTIVITY_MAX_LIMIT))}
+
+    for index, (field, value) in enumerate(
+        (("action", action), ("actor", actor), ("agent_id", agent_id), ("incident_type", incident_type))
+    ):
+        if value in (None, ""):
+            continue
+        clauses.append(f"{field} = :f{index}")
+        params[f"f{index}"] = value
+
+    for index, (field, value, operator) in enumerate(
+        (("occurred_from", occurred_from, ">="), ("occurred_to", occurred_to, "<=")), start=10
+    ):
+        if not value:
+            continue
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                detail={"reason": "unreadable_time_bound", "field": field, "value": str(value)},
+            ) from None
+        clauses.append(f"occurred_at {operator} :t{index}")
+        params[f"t{index}"] = parsed
+
+    rows = (
+        await db.execute(
+            text(
+                f"""
+                SELECT id, evidence_id, evidence_title, action, actor, actor_type, agent_id, agent_type,
+                       incident_type, detail, occurred_at, recorded_at, content_hash
+                  FROM evidence_activity
+                 WHERE {' AND '.join(clauses)}
+                 ORDER BY occurred_at DESC, recorded_at DESC
+                 LIMIT :limit
+                """
+            ),
+            params,
+        )
+    ).mappings().all()
+
+    items = [
+        {
+            **{k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in row.items()},
+            "occurred_at": row["occurred_at"].isoformat() if row["occurred_at"] else None,
+            "recorded_at": row["recorded_at"].isoformat() if row["recorded_at"] else None,
+        }
+        for row in rows
+    ]
+    return {
+        "count": len(items),
+        "limit": params["limit"],
+        "items": items,
+        "basis": "Append-only trail from public.evidence_activity, ordered newest first.",
+    }

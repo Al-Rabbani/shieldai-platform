@@ -143,6 +143,15 @@ const ENTITY_ROUTES = {
    * Management, escalation settings). Measured 22 Nov 2026: there is no team_members table. GET /team/members serves the
    * caller's own tenant users with their role name, and `name` is the email because this platform stores no display
    * name. Reads are real; TeamMember.update has no store, so it refuses with a reason rather than pretending to save. */
+  /* The chain-of-custody trail. lib/evidenceActivity.js writes one entry per evidence action from five
+   * call sites and the entity had no store, so every entry was discarded and the forensic timeline
+   * rendered "no activity". GET /evidence/activity is ordered newest first and takes a date range as two
+   * bounds; POST appends. Neither PATCH nor DELETE exists, and the table has no UPDATE or DELETE policy. */
+  EvidenceActivity: {
+    path: "/evidence/activity",
+    appendOnly: true,
+    rangeFields: { occurred_at: { gte: "occurred_from", lte: "occurred_to" } },
+  },
   TeamMember: {
     path: "/team/members",
     summaryPath: "/team/summary",
@@ -777,6 +786,16 @@ function entity(name) {
     if (route.readOnly && method !== 'list' && method !== 'filter' && method !== 'get') {
       throw new NotOnThisPlatform(name, `entity ${method}`, route.readOnlyReason || REFUSAL_REASONS[name]);
     }
+    /* APPEND-ONLY resources accept a create and refuse an update or a delete. A chain-of-custody trail is
+     * the case: the platform stores the entry and has no route that can change it, so an update must say
+     * so rather than PATCH a path that does not exist and report the 404 in the page's own words. */
+    if (route.appendOnly && (method === 'update' || method === 'delete')) {
+      throw new NotOnThisPlatform(
+        name,
+        `entity ${method}`,
+        route.appendOnlyReason || `${name} is an append-only trail: entries can be added, never changed or removed.`,
+      );
+    }
     return route;
   };
 
@@ -833,6 +852,21 @@ function entity(name) {
         }
         const trimmed = limit != null ? merged.slice(0, limit) : merged;
         return trimmed.map((row) => applyFields(name, row));
+      }
+
+      /* A date range is the one operator the platform's evidence trail takes, as two named bounds rather
+       * than an operator object. Without this translation a page asking for "since Monday" sent an object,
+       * which matched nothing and came back as an empty list that reads as a quiet week. */
+      if (route.rangeFields) {
+        for (const [field, bounds] of Object.entries(route.rangeFields)) {
+          const value = params[field];
+          if (!value || typeof value !== 'object') continue;
+          delete params[field];
+          if (value.$gte != null) params[bounds.gte] = value.$gte;
+          if (value.$lte != null) params[bounds.lte] = value.$lte;
+          if (value.$gt != null) params[bounds.gte] = value.$gt;
+          if (value.$lt != null) params[bounds.lte] = value.$lt;
+        }
       }
 
       const payload = await request(path, { query: params });
