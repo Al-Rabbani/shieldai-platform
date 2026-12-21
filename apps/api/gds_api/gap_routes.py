@@ -297,91 +297,12 @@ def create_gap_routers(get_db):
             for r in rows
         ]
 
-    @policy_router.post("/evaluate")
-    async def evaluate_policy(
-        risk_class: str = Query(..., description="Risk class to evaluate against this tenant's policy"),
-        user: CurrentUser = Depends(get_current_user),
-        session: AsyncSession = Depends(get_db),
-    ):
-        """Evaluate a risk class against this tenant's policy.
+    # The legacy POST /policy/evaluate that lived here is gone. gds_api/policy.py serves the same
+    # path and is registered earlier, so this copy never handled a request; it only replaced the
+    # canonical operation in the published document (and read the caller's role from a request
+    # parameter until that was fixed). /policy/rules above is unique to this router and stays.
 
-        The caller's role is taken from the authenticated identity. It previously came
-        from a request parameter, so any caller could assert user_role=admin.
-        """
-        tid = _tenant_id(user)
-        result = await session.execute(text(
-            "SELECT requires_approval, min_role FROM policies "
-            "WHERE tenant_id = :tenant_id AND risk_class = :rc"
-        ), {"tenant_id": tid, "rc": risk_class})
-        row = result.fetchone()
-        if not row:
-            return {"risk_class": risk_class, "verdict": "deny",
-                    "reason": "No policy defined for this risk class"}
-
-        requires_approval, min_role = row
-        role_hierarchy = {"analyst": 1, "admin": 2}
-        actual_role = getattr(user, "role", None) or ""
-        user_level = role_hierarchy.get(str(actual_role), 0)
-        min_level = role_hierarchy.get(min_role, 0)
-
-        if user_level < min_level:
-            return {"risk_class": risk_class, "verdict": "deny",
-                    "reason": f"Requires {min_role} role"}
-
-        return {
-            "risk_class": risk_class,
-            "verdict": "allow",
-            "requires_approval": requires_approval,
-            "min_role": min_role,
-        }
-
-    # ===== 6. Approvals =====
-    approvals_router = APIRouter(prefix="/approvals", tags=["Approvals"])
-
-    @approvals_router.get("")
-    async def list_approvals(
-        status: Optional[str] = None,
-        user: CurrentUser = Depends(get_current_user),
-        session: AsyncSession = Depends(get_db),
-    ):
-        tid = _tenant_id(user)
-        query = "SELECT * FROM approvals WHERE tenant_id = :tenant_id"
-        params = {"tenant_id": tid}
-        if status:
-            query += " AND status = :status"
-            params["status"] = status
-        query += " ORDER BY created_at DESC LIMIT 50"
-        result = await session.execute(text(query), params)
-        rows = result.fetchall()
-        cols = result.keys()
-        return [dict(zip(cols, row)) for row in rows]
-
-    @approvals_router.post("/{approval_id}/decide")
-    async def decide_approval(
-        approval_id: str,
-        decision: str,
-        user: CurrentUser = Depends(get_current_user),
-        session: AsyncSession = Depends(get_db),
-    ):
-        if decision not in ("approved", "rejected"):
-            raise HTTPException(status_code=400, detail="Decision must be 'approved' or 'rejected'")
-
-        tid = _tenant_id(user)
-        # Both the existence check and the update are tenant-scoped, so an approval id
-        # from another tenant can neither be read nor decided.
-        result = await session.execute(text(
-            "SELECT id FROM approvals WHERE id = :aid AND tenant_id = :tenant_id "
-            "AND status = 'pending'"
-        ), {"aid": approval_id, "tenant_id": tid})
-        if not result.fetchone():
-            raise HTTPException(status_code=404, detail="Approval not found or already decided")
-
-        await session.execute(text(
-            "UPDATE approvals SET status = :decision, decided_at = now() "
-            "WHERE id = :aid AND tenant_id = :tenant_id"
-        ), {"decision": decision, "aid": approval_id, "tenant_id": tid})
-        await session.commit()
-        return {"approval_id": approval_id, "status": decision, "message": f"Approval {decision}"}
-
-    return (ciem_router, cloud_router, agents_router, security_tools_router,
-            policy_router, approvals_router)
+    # cloud_router is deliberately not returned: every path it held (GET/POST /cloud/environments,
+    # GET /cloud/assets) is served by gds_api/cloud_api.py, which is registered earlier. Keeping it
+    # changed no response and made the published document describe the legacy handler instead.
+    return (ciem_router, agents_router, security_tools_router, policy_router)

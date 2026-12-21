@@ -475,6 +475,15 @@ from gds_api.cloud.onboarding_api import router as cloud_onboarding_router  # no
 app.include_router(cloud_onboarding_router)
 
 
+# --- Entity reads (P5 / B24) ------------------------------------------------------------------
+# The product surface asks for 464 entities; 402 of them had no route at all and rendered "not
+# available". Most are stores the platform already holds. This route derives the mapping from
+# information_schema and serves only tables that carry tenant_id, so a read is scoped by predicate
+# and a missing store is a stated absence rather than an empty list.
+from gds_api.entity_read_api import router as entity_read_router  # noqa: E402
+
+app.include_router(entity_read_router)
+
 from gds_api.tenant_branding import router as tenant_branding_router  # noqa: E402
 from gds_api.admin_identity import router as admin_identity_router  # noqa: E402
 

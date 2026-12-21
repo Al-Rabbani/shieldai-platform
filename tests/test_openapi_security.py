@@ -182,3 +182,82 @@ def test_public_allowlist_matches_real_routes(schema):
     published = set(schema["paths"])
     unknown = {p for p in _PUBLIC_OPENAPI_PATHS if p not in published and p not in FRAMEWORK_PATHS}
     assert unknown == set(), f"allowlist names routes that do not exist: {unknown}"
+
+
+
+def _route_pairs(routes) -> list[tuple[str, str]]:
+    """Every (path, method) the route table actually holds.
+
+    On this FastAPI version an included router stays an `_IncludedRouter` wrapper, so a filter for
+    APIRoute finds only the handful of health routes and reports every real endpoint as absent - the
+    same trap that once made a whole coverage test pass while measuring nothing. The wrapper keeps its
+    children on `original_router`, so the walk has to descend into it.
+    """
+    pairs: list[tuple[str, str]] = []
+    for route in routes:
+        children = getattr(getattr(route, "original_router", None), "routes", None)
+        if children is not None:
+            pairs.extend(_route_pairs(children))
+            continue
+        path = getattr(route, "path", None)
+        for method in (getattr(route, "methods", None) or []):
+            if path:
+                pairs.append((path, method.upper()))
+    return pairs
+
+
+def test_no_path_is_served_by_two_routers():
+    """Two routers claiming one path and method publish one operation and lose the other.
+
+    Measured 21 Dec 2026: gds_api/gap_routes.py registered GET /approvals and
+    POST /approvals/{id}/decide after gds_api/approvals.py already served both. Starlette routes to
+    the FIRST match, so the legacy copy never handled a request - but openapi() writes
+    paths[path][method] as it walks the table, so the later registration overwrote the canonical
+    operation in the published document. The spec then described a decide call taking `decision` as a
+    required query parameter, needing no request body and implying no permission, while the live
+    route requires a JSON body and approvals:decide.
+
+    THIS IS ASSERTED ON THE ROUTE TABLE, NOT ON THE SPEC. A first version of this test counted
+    operationIds in app.openapi() and passed while the duplicate was still present, because openapi()
+    had already collapsed the two into one key - a guard that measured the symptom after the evidence
+    was gone. The table is where both registrations still exist.
+    """
+    from collections import Counter
+
+    counts = Counter(_route_pairs(app.routes))
+    duplicates = {pair: count for pair, count in counts.items() if count > 1}
+    assert duplicates == {}, (
+        "these paths are served by more than one router, so the published document describes only "
+        f"one of them: {duplicates}"
+    )
+
+
+def test_the_duplicate_check_would_actually_catch_a_duplicate():
+    """The walker above is only worth having if it finds a duplicate. Two routers on one path is the
+    exact shape that shipped, built here in miniature."""
+    from fastapi import APIRouter, FastAPI
+
+    first, second = APIRouter(prefix="/approvals"), APIRouter(prefix="/approvals")
+
+    @first.get("")
+    async def list_approvals():  # noqa: D401 - shape only
+        return []
+
+    @second.get("")
+    async def list_approvals_again():
+        return []
+
+    probe = FastAPI()
+    probe.include_router(first)
+    probe.include_router(second)
+    pairs = _route_pairs(probe.routes)
+    assert pairs.count(("/approvals", "GET")) == 2, pairs
+
+
+def test_the_approval_decision_is_published_as_a_body_not_a_query_string(schema):
+    """The concrete case behind the duplicate, asserted on the shape rather than the name: a decision
+    is a document with a justification, not a query parameter."""
+    operation = schema["paths"]["/approvals/{approval_id}/decide"]["post"]
+    assert "requestBody" in operation, "a decision without a body cannot carry its justification"
+    query_params = [p["name"] for p in operation.get("parameters", []) if p.get("in") == "query"]
+    assert query_params == [], f"decision must not be a query parameter: {query_params}"
