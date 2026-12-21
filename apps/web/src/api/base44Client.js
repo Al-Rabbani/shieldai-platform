@@ -1,18 +1,19 @@
 /**
  * The one file the builder app reads its data through.
  *
- * 804 of the app's 1,263 frontend files import { base44 } from here, and none imports the Base44
+ * 144 of the app's 355 frontend files import { base44 } from here, and none imports the Base44
  * SDK directly, so replacing this module redirects the whole app at the VPS API without touching a
  * single page. That is the reason shipping this frontend is feasible at all.
  *
- * The contract is measured, not guessed. Across src/ the app calls (re-measured 21 Dec 2026; the
- * previous figures here had drifted by up to 27 calls and 27 entity names, which is why
- * tests/test_product_surface.py now recomputes every number below and fails if this comment and the
- * code disagree):
- *   entities.<Name>.list 993, .filter 268, .update 136, .create 119, .delete 26,
- *   .bulkUpdate 23, .subscribe 6, .bulkCreate 5, .get 4, .count 2   over 464 distinct entity names
- *   functions.invoke 424 times over 137 distinct function names
- *   auth.me 19, .logout 6, .setToken 4, .loginWithProvider 4, .isAuthenticated 2, .verifyOtp 1,
+ * The contract is measured, not guessed. Across src/ the app calls (re-measured 21 Dec 2026, after
+ * 908 modules that nothing imports were quarantined to apps/web/quarantine/; the previous figures of
+ * 1,263 files / 464 entities / 137 functions described a tree where two thirds of the pages were
+ * unreachable from the entry point, and tests/test_product_surface.py recomputes every number below
+ * and fails if this comment and the code disagree):
+ *   entities.<Name>.list 223, .filter 45, .update 32, .create 29, .delete 10,
+ *   .bulkUpdate 20, .subscribe 6, .bulkCreate 4, .get 0, .count 2   over 96 distinct entity names
+ *   functions.invoke 34 times over 16 distinct function names
+ *   auth.me 9, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
  *   .updateMe 1
  *
  * Two rules this file exists to enforce:

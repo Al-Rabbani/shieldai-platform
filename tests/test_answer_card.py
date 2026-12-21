@@ -59,11 +59,22 @@ def test_share_reports_what_actually_happened():
     assert 'shareState === "shared"' in text and 'shareState === "copied"' in text
 
 
-def test_the_dead_footer_with_the_typed_version_is_gone():
+def test_no_footer_can_state_a_typed_version_on_the_shipped_surface():
+    """Both footers are gone from the shipped tree, and neither may come back carrying a version.
+
+    layout/PageFooter.jsx was deleted earlier for carrying a typed v2.0. shared/PageFooter.jsx was
+    quarantined on 21 Dec 2026 because only quarantined pages imported it, so the shipped app renders
+    no footer at all - which is the strongest form of "no footer claims a version". If either file
+    returns to src/, this fails until the version claim is removed.
+    """
     assert not (WEB / "components" / "layout" / "PageFooter.jsx").exists(), (
         "the unimported layout/PageFooter carried a typed v2.0")
-    shared = code(WEB / "components" / "shared" / "PageFooter.jsx")
-    assert "v2.0" not in shared
+    assert not (WEB / "components" / "shared" / "PageFooter.jsx").exists(), (
+        "shared/PageFooter was quarantined because nothing the router loads imported it; restoring it "
+        "is fine, but not with a typed version in it")
+    quarantined = WEB.parent / "quarantine" / "components" / "shared" / "PageFooter.jsx"
+    if quarantined.exists():
+        assert "v2.0" not in code(quarantined)
 
 
 def test_the_card_still_renders_the_engine_summary_and_tool_calls():

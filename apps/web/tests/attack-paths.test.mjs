@@ -13,7 +13,10 @@ test('CloudAttackPath maps to the measured route with a summary', async () => {
 });
 
 test('the attack path page offers no write and states the basis', async () => {
-  const page = strip(await readFile(new URL('pages/cloud/AttackPathsPage.jsx', SRC), 'utf8'));
+  /* This guarded pages/cloud/AttackPathsPage.jsx, which nothing imports: the router loads
+   * pages/redteam/AttackPathsPage.jsx. The assertions are unchanged and now apply to the page that
+   * actually ships, which is the only version of this guard that means anything. */
+  const page = strip(await readFile(new URL('pages/redteam/AttackPathsPage.jsx', SRC), 'utf8'));
   assert.ok(!page.includes('CloudAttackPath.update'), 'there is nothing stored to mark mitigated');
   assert.ok(!page.includes('Mark as Mitigated'));
   assert.match(flat(page), /CloudAttackPath\.summary\(\)/);

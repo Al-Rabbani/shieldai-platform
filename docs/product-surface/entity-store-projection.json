@@ -3235,5 +3235,3447 @@
         "zero_trust_policies"
       ]
     }
-  ]
+  ],
+  "scopes": {
+    "shipped": {
+      "entities_used": 96,
+      "entities_mapped": 65,
+      "entities_unserved": 44,
+      "store_candidates": 2,
+      "declared_without_tenant_id": 0,
+      "undeclared_table": 42,
+      "tables_declared_in_migrations": 76,
+      "store": [
+        {
+          "entity": "IncidentTimeline",
+          "table": "incident_timeline"
+        },
+        {
+          "entity": "RegulatoryNotification",
+          "table": "regulatory_notifications"
+        }
+      ],
+      "declared_without_tenant_id_detail": [],
+      "undeclared_table_detail": [
+        {
+          "entity": "AttackFinding",
+          "table_candidates": [
+            "attack_finding",
+            "attack_findings",
+            "attack_findinges"
+          ]
+        },
+        {
+          "entity": "AttackSimulation",
+          "table_candidates": [
+            "attack_simulation",
+            "attack_simulations",
+            "attack_simulationes"
+          ]
+        },
+        {
+          "entity": "AuthorizationPolicy",
+          "table_candidates": [
+            "authorization_policy",
+            "authorization_policys",
+            "authorization_policyes",
+            "authorization_policies"
+          ]
+        },
+        {
+          "entity": "AutoRemediationPolicy",
+          "table_candidates": [
+            "auto_remediation_policy",
+            "auto_remediation_policys",
+            "auto_remediation_policyes",
+            "auto_remediation_policies"
+          ]
+        },
+        {
+          "entity": "BoardReport",
+          "table_candidates": [
+            "board_report",
+            "board_reports",
+            "board_reportes"
+          ]
+        },
+        {
+          "entity": "BusinessUnit",
+          "table_candidates": [
+            "business_unit",
+            "business_units",
+            "business_unites"
+          ]
+        },
+        {
+          "entity": "ComplianceEvidenceAudit",
+          "table_candidates": [
+            "compliance_evidence_audit",
+            "compliance_evidence_audits",
+            "compliance_evidence_audites"
+          ]
+        },
+        {
+          "entity": "ComplianceGap",
+          "table_candidates": [
+            "compliance_gap",
+            "compliance_gaps",
+            "compliance_gapes"
+          ]
+        },
+        {
+          "entity": "ComplianceRecommendation",
+          "table_candidates": [
+            "compliance_recommendation",
+            "compliance_recommendations",
+            "compliance_recommendationes"
+          ]
+        },
+        {
+          "entity": "ContainmentAction",
+          "table_candidates": [
+            "containment_action",
+            "containment_actions",
+            "containment_actiones"
+          ]
+        },
+        {
+          "entity": "CopilotAuditLog",
+          "table_candidates": [
+            "copilot_audit_log",
+            "copilot_audit_logs",
+            "copilot_audit_loges"
+          ]
+        },
+        {
+          "entity": "CopilotReport",
+          "table_candidates": [
+            "copilot_report",
+            "copilot_reports",
+            "copilot_reportes"
+          ]
+        },
+        {
+          "entity": "CopilotSession",
+          "table_candidates": [
+            "copilot_session",
+            "copilot_sessions",
+            "copilot_sessiones"
+          ]
+        },
+        {
+          "entity": "CopilotTask",
+          "table_candidates": [
+            "copilot_task",
+            "copilot_tasks",
+            "copilot_taskes"
+          ]
+        },
+        {
+          "entity": "DataCatalog",
+          "table_candidates": [
+            "data_catalog",
+            "data_catalogs",
+            "data_cataloges"
+          ]
+        },
+        {
+          "entity": "DataLake",
+          "table_candidates": [
+            "data_lake",
+            "data_lakes",
+            "data_lakees"
+          ]
+        },
+        {
+          "entity": "DataQualityRule",
+          "table_candidates": [
+            "data_quality_rule",
+            "data_quality_rules",
+            "data_quality_rulees"
+          ]
+        },
+        {
+          "entity": "DataSource",
+          "table_candidates": [
+            "data_source",
+            "data_sources",
+            "data_sourcees"
+          ]
+        },
+        {
+          "entity": "EscalationPolicy",
+          "table_candidates": [
+            "escalation_policy",
+            "escalation_policys",
+            "escalation_policyes",
+            "escalation_policies"
+          ]
+        },
+        {
+          "entity": "EvidenceActivity",
+          "table_candidates": [
+            "evidence_activity",
+            "evidence_activitys",
+            "evidence_activityes",
+            "evidence_activities"
+          ]
+        },
+        {
+          "entity": "EvidenceLibrary",
+          "table_candidates": [
+            "evidence_library",
+            "evidence_librarys",
+            "evidence_libraryes",
+            "evidence_libraries"
+          ]
+        },
+        {
+          "entity": "ExecutiveInsight",
+          "table_candidates": [
+            "executive_insight",
+            "executive_insights",
+            "executive_insightes"
+          ]
+        },
+        {
+          "entity": "FleetScalingConfig",
+          "table_candidates": [
+            "fleet_scaling_config",
+            "fleet_scaling_configs",
+            "fleet_scaling_configes"
+          ]
+        },
+        {
+          "entity": "FleetScalingRun",
+          "table_candidates": [
+            "fleet_scaling_run",
+            "fleet_scaling_runs",
+            "fleet_scaling_runes"
+          ]
+        },
+        {
+          "entity": "IdentityThreat",
+          "table_candidates": [
+            "identity_threat",
+            "identity_threats",
+            "identity_threates"
+          ]
+        },
+        {
+          "entity": "IncidentComment",
+          "table_candidates": [
+            "incident_comment",
+            "incident_comments",
+            "incident_commentes"
+          ]
+        },
+        {
+          "entity": "LicenseRisk",
+          "table_candidates": [
+            "license_risk",
+            "license_risks",
+            "license_riskes"
+          ]
+        },
+        {
+          "entity": "MSSPClientOrganization",
+          "table_candidates": [
+            "mssp_client_organization",
+            "mssp_client_organizations",
+            "mssp_client_organizationes"
+          ]
+        },
+        {
+          "entity": "NationalThreat",
+          "table_candidates": [
+            "national_threat",
+            "national_threats",
+            "national_threates"
+          ]
+        },
+        {
+          "entity": "NotificationDispatch",
+          "table_candidates": [
+            "notification_dispatch",
+            "notification_dispatchs",
+            "notification_dispatches"
+          ]
+        },
+        {
+          "entity": "NotificationPreference",
+          "table_candidates": [
+            "notification_preference",
+            "notification_preferences",
+            "notification_preferencees"
+          ]
+        },
+        {
+          "entity": "Organization",
+          "table_candidates": [
+            "organization",
+            "organizations",
+            "organizationes"
+          ]
+        },
+        {
+          "entity": "OrganizationRiskProfile",
+          "table_candidates": [
+            "organization_risk_profile",
+            "organization_risk_profiles",
+            "organization_risk_profilees"
+          ]
+        },
+        {
+          "entity": "PentestCampaign",
+          "table_candidates": [
+            "pentest_campaign",
+            "pentest_campaigns",
+            "pentest_campaignes"
+          ]
+        },
+        {
+          "entity": "PostureAlertConfig",
+          "table_candidates": [
+            "posture_alert_config",
+            "posture_alert_configs",
+            "posture_alert_configes"
+          ]
+        },
+        {
+          "entity": "RiskScoringConfig",
+          "table_candidates": [
+            "risk_scoring_config",
+            "risk_scoring_configs",
+            "risk_scoring_configes"
+          ]
+        },
+        {
+          "entity": "SBOM",
+          "table_candidates": [
+            "sbom",
+            "sboms",
+            "sbomes"
+          ]
+        },
+        {
+          "entity": "SelfHealingEvent",
+          "table_candidates": [
+            "self_healing_event",
+            "self_healing_events",
+            "self_healing_eventes"
+          ]
+        },
+        {
+          "entity": "SlaTarget",
+          "table_candidates": [
+            "sla_target",
+            "sla_targets",
+            "sla_targetes"
+          ]
+        },
+        {
+          "entity": "SlackAlertSetting",
+          "table_candidates": [
+            "slack_alert_setting",
+            "slack_alert_settings",
+            "slack_alert_settinges"
+          ]
+        },
+        {
+          "entity": "Team",
+          "table_candidates": [
+            "team",
+            "teams",
+            "teames"
+          ]
+        },
+        {
+          "entity": "ZeroTrustPolicy",
+          "table_candidates": [
+            "zero_trust_policy",
+            "zero_trust_policys",
+            "zero_trust_policyes",
+            "zero_trust_policies"
+          ]
+        }
+      ]
+    },
+    "quarantined": {
+      "entities_used": 425,
+      "entities_mapped": 65,
+      "entities_unserved": 382,
+      "store_candidates": 5,
+      "declared_without_tenant_id": 1,
+      "undeclared_table": 376,
+      "tables_declared_in_migrations": 76,
+      "store": [
+        {
+          "entity": "AccessReview",
+          "table": "access_reviews"
+        },
+        {
+          "entity": "AccessReviewItem",
+          "table": "access_review_items"
+        },
+        {
+          "entity": "CorrectiveAction",
+          "table": "corrective_actions"
+        },
+        {
+          "entity": "IncidentTimeline",
+          "table": "incident_timeline"
+        },
+        {
+          "entity": "RegulatoryNotification",
+          "table": "regulatory_notifications"
+        }
+      ],
+      "declared_without_tenant_id_detail": [
+        {
+          "entity": "ComplianceControl",
+          "table": "compliance_controls"
+        }
+      ],
+      "undeclared_table_detail": [
+        {
+          "entity": "A2AAgent",
+          "table_candidates": [
+            "a2_a_agent",
+            "a2_a_agents",
+            "a2_a_agentes"
+          ]
+        },
+        {
+          "entity": "AIAgent",
+          "table_candidates": [
+            "ai_agent",
+            "ai_agents",
+            "ai_agentes"
+          ]
+        },
+        {
+          "entity": "AIInsight",
+          "table_candidates": [
+            "ai_insight",
+            "ai_insights",
+            "ai_insightes"
+          ]
+        },
+        {
+          "entity": "AIKernelSession",
+          "table_candidates": [
+            "ai_kernel_session",
+            "ai_kernel_sessions",
+            "ai_kernel_sessiones"
+          ]
+        },
+        {
+          "entity": "AIModelRiskScore",
+          "table_candidates": [
+            "ai_model_risk_score",
+            "ai_model_risk_scores",
+            "ai_model_risk_scorees"
+          ]
+        },
+        {
+          "entity": "AIScoreCard",
+          "table_candidates": [
+            "ai_score_card",
+            "ai_score_cards",
+            "ai_score_cardes"
+          ]
+        },
+        {
+          "entity": "AMLAlert",
+          "table_candidates": [
+            "aml_alert",
+            "aml_alerts",
+            "aml_alertes"
+          ]
+        },
+        {
+          "entity": "APIEndpoint",
+          "table_candidates": [
+            "api_endpoint",
+            "api_endpoints",
+            "api_endpointes"
+          ]
+        },
+        {
+          "entity": "APIFuzzFinding",
+          "table_candidates": [
+            "api_fuzz_finding",
+            "api_fuzz_findings",
+            "api_fuzz_findinges"
+          ]
+        },
+        {
+          "entity": "APIFuzzJob",
+          "table_candidates": [
+            "api_fuzz_job",
+            "api_fuzz_jobs",
+            "api_fuzz_jobes"
+          ]
+        },
+        {
+          "entity": "APIScan",
+          "table_candidates": [
+            "api_scan",
+            "api_scans",
+            "api_scanes"
+          ]
+        },
+        {
+          "entity": "ASMAPIEndpoint",
+          "table_candidates": [
+            "asmapi_endpoint",
+            "asmapi_endpoints",
+            "asmapi_endpointes"
+          ]
+        },
+        {
+          "entity": "ASMAsset",
+          "table_candidates": [
+            "asm_asset",
+            "asm_assets",
+            "asm_assetes"
+          ]
+        },
+        {
+          "entity": "ASMAssetCriticality",
+          "table_candidates": [
+            "asm_asset_criticality",
+            "asm_asset_criticalitys",
+            "asm_asset_criticalityes",
+            "asm_asset_criticalities"
+          ]
+        },
+        {
+          "entity": "ASMCertificate",
+          "table_candidates": [
+            "asm_certificate",
+            "asm_certificates",
+            "asm_certificatees"
+          ]
+        },
+        {
+          "entity": "ASMCloudAsset",
+          "table_candidates": [
+            "asm_cloud_asset",
+            "asm_cloud_assets",
+            "asm_cloud_assetes"
+          ]
+        },
+        {
+          "entity": "ASMDNSRecord",
+          "table_candidates": [
+            "asmdns_record",
+            "asmdns_records",
+            "asmdns_recordes"
+          ]
+        },
+        {
+          "entity": "ASMDiscoveryJob",
+          "table_candidates": [
+            "asm_discovery_job",
+            "asm_discovery_jobs",
+            "asm_discovery_jobes"
+          ]
+        },
+        {
+          "entity": "ASMDomain",
+          "table_candidates": [
+            "asm_domain",
+            "asm_domains",
+            "asm_domaines"
+          ]
+        },
+        {
+          "entity": "ASMExposureRecord",
+          "table_candidates": [
+            "asm_exposure_record",
+            "asm_exposure_records",
+            "asm_exposure_recordes"
+          ]
+        },
+        {
+          "entity": "ASMSubdomain",
+          "table_candidates": [
+            "asm_subdomain",
+            "asm_subdomains",
+            "asm_subdomaines"
+          ]
+        },
+        {
+          "entity": "ATTACKTactic",
+          "table_candidates": [
+            "attack_tactic",
+            "attack_tactics",
+            "attack_tactices"
+          ]
+        },
+        {
+          "entity": "ATTACKTechnique",
+          "table_candidates": [
+            "attack_technique",
+            "attack_techniques",
+            "attack_techniquees"
+          ]
+        },
+        {
+          "entity": "AccessDecision",
+          "table_candidates": [
+            "access_decision",
+            "access_decisions",
+            "access_decisiones"
+          ]
+        },
+        {
+          "entity": "AgentRole",
+          "table_candidates": [
+            "agent_role",
+            "agent_roles",
+            "agent_rolees"
+          ]
+        },
+        {
+          "entity": "AgentTrustRecord",
+          "table_candidates": [
+            "agent_trust_record",
+            "agent_trust_records",
+            "agent_trust_recordes"
+          ]
+        },
+        {
+          "entity": "AnalyticsModel",
+          "table_candidates": [
+            "analytics_model",
+            "analytics_models",
+            "analytics_modeles"
+          ]
+        },
+        {
+          "entity": "ApprovalAuditRecord",
+          "table_candidates": [
+            "approval_audit_record",
+            "approval_audit_records",
+            "approval_audit_recordes"
+          ]
+        },
+        {
+          "entity": "ApprovalDelegation",
+          "table_candidates": [
+            "approval_delegation",
+            "approval_delegations",
+            "approval_delegationes"
+          ]
+        },
+        {
+          "entity": "ApprovalEscalation",
+          "table_candidates": [
+            "approval_escalation",
+            "approval_escalations",
+            "approval_escalationes"
+          ]
+        },
+        {
+          "entity": "ApprovalEvidence",
+          "table_candidates": [
+            "approval_evidence",
+            "approval_evidences",
+            "approval_evidencees"
+          ]
+        },
+        {
+          "entity": "ApprovalPolicy",
+          "table_candidates": [
+            "approval_policy",
+            "approval_policys",
+            "approval_policyes",
+            "approval_policies"
+          ]
+        },
+        {
+          "entity": "ApprovalSLA",
+          "table_candidates": [
+            "approval_sla",
+            "approval_slas",
+            "approval_slaes"
+          ]
+        },
+        {
+          "entity": "ApprovalSignature",
+          "table_candidates": [
+            "approval_signature",
+            "approval_signatures",
+            "approval_signaturees"
+          ]
+        },
+        {
+          "entity": "Artifact",
+          "table_candidates": [
+            "artifact",
+            "artifacts",
+            "artifactes"
+          ]
+        },
+        {
+          "entity": "AttackFinding",
+          "table_candidates": [
+            "attack_finding",
+            "attack_findings",
+            "attack_findinges"
+          ]
+        },
+        {
+          "entity": "AttackGraph",
+          "table_candidates": [
+            "attack_graph",
+            "attack_graphs",
+            "attack_graphes"
+          ]
+        },
+        {
+          "entity": "AttackPath",
+          "table_candidates": [
+            "attack_path",
+            "attack_paths",
+            "attack_pathes"
+          ]
+        },
+        {
+          "entity": "AttackSimulation",
+          "table_candidates": [
+            "attack_simulation",
+            "attack_simulations",
+            "attack_simulationes"
+          ]
+        },
+        {
+          "entity": "AttackStep",
+          "table_candidates": [
+            "attack_step",
+            "attack_steps",
+            "attack_stepes"
+          ]
+        },
+        {
+          "entity": "AttributeRule",
+          "table_candidates": [
+            "attribute_rule",
+            "attribute_rules",
+            "attribute_rulees"
+          ]
+        },
+        {
+          "entity": "AuditEvidence",
+          "table_candidates": [
+            "audit_evidence",
+            "audit_evidences",
+            "audit_evidencees"
+          ]
+        },
+        {
+          "entity": "AuditMilestone",
+          "table_candidates": [
+            "audit_milestone",
+            "audit_milestones",
+            "audit_milestonees"
+          ]
+        },
+        {
+          "entity": "AuditReport",
+          "table_candidates": [
+            "audit_report",
+            "audit_reports",
+            "audit_reportes"
+          ]
+        },
+        {
+          "entity": "AuthenticationFlow",
+          "table_candidates": [
+            "authentication_flow",
+            "authentication_flows",
+            "authentication_flowes"
+          ]
+        },
+        {
+          "entity": "AuthorizationAuditRecord",
+          "table_candidates": [
+            "authorization_audit_record",
+            "authorization_audit_records",
+            "authorization_audit_recordes"
+          ]
+        },
+        {
+          "entity": "AutoFixPR",
+          "table_candidates": [
+            "auto_fix_pr",
+            "auto_fix_prs",
+            "auto_fix_pres"
+          ]
+        },
+        {
+          "entity": "BaseStation",
+          "table_candidates": [
+            "base_station",
+            "base_stations",
+            "base_stationes"
+          ]
+        },
+        {
+          "entity": "BlastRadius",
+          "table_candidates": [
+            "blast_radius",
+            "blast_radiuss",
+            "blast_radiuses",
+            "blast_radiu"
+          ]
+        },
+        {
+          "entity": "BoardRiskReport",
+          "table_candidates": [
+            "board_risk_report",
+            "board_risk_reports",
+            "board_risk_reportes"
+          ]
+        },
+        {
+          "entity": "BotEvent",
+          "table_candidates": [
+            "bot_event",
+            "bot_events",
+            "bot_eventes"
+          ]
+        },
+        {
+          "entity": "BreachRecord",
+          "table_candidates": [
+            "breach_record",
+            "breach_records",
+            "breach_recordes"
+          ]
+        },
+        {
+          "entity": "BusinessImpact",
+          "table_candidates": [
+            "business_impact",
+            "business_impacts",
+            "business_impactes"
+          ]
+        },
+        {
+          "entity": "BusinessMetric",
+          "table_candidates": [
+            "business_metric",
+            "business_metrics",
+            "business_metrices"
+          ]
+        },
+        {
+          "entity": "BusinessModel",
+          "table_candidates": [
+            "business_model",
+            "business_models",
+            "business_modeles"
+          ]
+        },
+        {
+          "entity": "CDDRecord",
+          "table_candidates": [
+            "cdd_record",
+            "cdd_records",
+            "cdd_recordes"
+          ]
+        },
+        {
+          "entity": "CIPipeline",
+          "table_candidates": [
+            "ci_pipeline",
+            "ci_pipelines",
+            "ci_pipelinees"
+          ]
+        },
+        {
+          "entity": "Campaign",
+          "table_candidates": [
+            "campaign",
+            "campaigns",
+            "campaignes"
+          ]
+        },
+        {
+          "entity": "CarrierRoute",
+          "table_candidates": [
+            "carrier_route",
+            "carrier_routes",
+            "carrier_routees"
+          ]
+        },
+        {
+          "entity": "Certification",
+          "table_candidates": [
+            "certification",
+            "certifications",
+            "certificationes"
+          ]
+        },
+        {
+          "entity": "ChaosExperiment",
+          "table_candidates": [
+            "chaos_experiment",
+            "chaos_experiments",
+            "chaos_experimentes"
+          ]
+        },
+        {
+          "entity": "CityIncident",
+          "table_candidates": [
+            "city_incident",
+            "city_incidents",
+            "city_incidentes"
+          ]
+        },
+        {
+          "entity": "ClinicalDepartment",
+          "table_candidates": [
+            "clinical_department",
+            "clinical_departments",
+            "clinical_departmentes"
+          ]
+        },
+        {
+          "entity": "ClinicalNetwork",
+          "table_candidates": [
+            "clinical_network",
+            "clinical_networks",
+            "clinical_networkes"
+          ]
+        },
+        {
+          "entity": "CloudMisconfiguration",
+          "table_candidates": [
+            "cloud_misconfiguration",
+            "cloud_misconfigurations",
+            "cloud_misconfigurationes"
+          ]
+        },
+        {
+          "entity": "CodeScanJob",
+          "table_candidates": [
+            "code_scan_job",
+            "code_scan_jobs",
+            "code_scan_jobes"
+          ]
+        },
+        {
+          "entity": "CodeToCloudTrace",
+          "table_candidates": [
+            "code_to_cloud_trace",
+            "code_to_cloud_traces",
+            "code_to_cloud_tracees"
+          ]
+        },
+        {
+          "entity": "ComplianceControlStatus",
+          "table_candidates": [
+            "compliance_control_status",
+            "compliance_control_statuss",
+            "compliance_control_statuses",
+            "compliance_control_statu"
+          ]
+        },
+        {
+          "entity": "ComplianceEvidence",
+          "table_candidates": [
+            "compliance_evidence",
+            "compliance_evidences",
+            "compliance_evidencees"
+          ]
+        },
+        {
+          "entity": "ComplianceEvidenceAudit",
+          "table_candidates": [
+            "compliance_evidence_audit",
+            "compliance_evidence_audits",
+            "compliance_evidence_audites"
+          ]
+        },
+        {
+          "entity": "ComplianceReport",
+          "table_candidates": [
+            "compliance_report",
+            "compliance_reports",
+            "compliance_reportes"
+          ]
+        },
+        {
+          "entity": "ComplianceReportSchedule",
+          "table_candidates": [
+            "compliance_report_schedule",
+            "compliance_report_schedules",
+            "compliance_report_schedulees"
+          ]
+        },
+        {
+          "entity": "ComplianceTrend",
+          "table_candidates": [
+            "compliance_trend",
+            "compliance_trends",
+            "compliance_trendes"
+          ]
+        },
+        {
+          "entity": "ConditionalAccessRule",
+          "table_candidates": [
+            "conditional_access_rule",
+            "conditional_access_rules",
+            "conditional_access_rulees"
+          ]
+        },
+        {
+          "entity": "ConfidenceScore",
+          "table_candidates": [
+            "confidence_score",
+            "confidence_scores",
+            "confidence_scorees"
+          ]
+        },
+        {
+          "entity": "ConnectorExecution",
+          "table_candidates": [
+            "connector_execution",
+            "connector_executions",
+            "connector_executiones"
+          ]
+        },
+        {
+          "entity": "ConnectorInstance",
+          "table_candidates": [
+            "connector_instance",
+            "connector_instances",
+            "connector_instancees"
+          ]
+        },
+        {
+          "entity": "ConnectorPackage",
+          "table_candidates": [
+            "connector_package",
+            "connector_packages",
+            "connector_packagees"
+          ]
+        },
+        {
+          "entity": "ConnectorRegistration",
+          "table_candidates": [
+            "connector_registration",
+            "connector_registrations",
+            "connector_registrationes"
+          ]
+        },
+        {
+          "entity": "ConnectorSDK",
+          "table_candidates": [
+            "connector_sdk",
+            "connector_sdks",
+            "connector_sdkes"
+          ]
+        },
+        {
+          "entity": "ConnectorTemplate",
+          "table_candidates": [
+            "connector_template",
+            "connector_templates",
+            "connector_templatees"
+          ]
+        },
+        {
+          "entity": "ConnectorVersion",
+          "table_candidates": [
+            "connector_version",
+            "connector_versions",
+            "connector_versiones"
+          ]
+        },
+        {
+          "entity": "ConsensusVote",
+          "table_candidates": [
+            "consensus_vote",
+            "consensus_votes",
+            "consensus_votees"
+          ]
+        },
+        {
+          "entity": "ContainerImage",
+          "table_candidates": [
+            "container_image",
+            "container_images",
+            "container_imagees"
+          ]
+        },
+        {
+          "entity": "ContainerVulnerability",
+          "table_candidates": [
+            "container_vulnerability",
+            "container_vulnerabilitys",
+            "container_vulnerabilityes",
+            "container_vulnerabilities"
+          ]
+        },
+        {
+          "entity": "ContainmentAction",
+          "table_candidates": [
+            "containment_action",
+            "containment_actions",
+            "containment_actiones"
+          ]
+        },
+        {
+          "entity": "ControlValidation",
+          "table_candidates": [
+            "control_validation",
+            "control_validations",
+            "control_validationes"
+          ]
+        },
+        {
+          "entity": "CopilotAgentAssignment",
+          "table_candidates": [
+            "copilot_agent_assignment",
+            "copilot_agent_assignments",
+            "copilot_agent_assignmentes"
+          ]
+        },
+        {
+          "entity": "CopilotApproval",
+          "table_candidates": [
+            "copilot_approval",
+            "copilot_approvals",
+            "copilot_approvales"
+          ]
+        },
+        {
+          "entity": "CopilotAuditLog",
+          "table_candidates": [
+            "copilot_audit_log",
+            "copilot_audit_logs",
+            "copilot_audit_loges"
+          ]
+        },
+        {
+          "entity": "CopilotCommand",
+          "table_candidates": [
+            "copilot_command",
+            "copilot_commands",
+            "copilot_commandes"
+          ]
+        },
+        {
+          "entity": "CopilotEvidence",
+          "table_candidates": [
+            "copilot_evidence",
+            "copilot_evidences",
+            "copilot_evidencees"
+          ]
+        },
+        {
+          "entity": "CopilotExecution",
+          "table_candidates": [
+            "copilot_execution",
+            "copilot_executions",
+            "copilot_executiones"
+          ]
+        },
+        {
+          "entity": "CopilotIntent",
+          "table_candidates": [
+            "copilot_intent",
+            "copilot_intents",
+            "copilot_intentes"
+          ]
+        },
+        {
+          "entity": "CopilotMemoryReference",
+          "table_candidates": [
+            "copilot_memory_reference",
+            "copilot_memory_references",
+            "copilot_memory_referencees"
+          ]
+        },
+        {
+          "entity": "CopilotRiskDecision",
+          "table_candidates": [
+            "copilot_risk_decision",
+            "copilot_risk_decisions",
+            "copilot_risk_decisiones"
+          ]
+        },
+        {
+          "entity": "CopilotSafetyEvent",
+          "table_candidates": [
+            "copilot_safety_event",
+            "copilot_safety_events",
+            "copilot_safety_eventes"
+          ]
+        },
+        {
+          "entity": "CopilotTask",
+          "table_candidates": [
+            "copilot_task",
+            "copilot_tasks",
+            "copilot_taskes"
+          ]
+        },
+        {
+          "entity": "CoreFunction",
+          "table_candidates": [
+            "core_function",
+            "core_functions",
+            "core_functiones"
+          ]
+        },
+        {
+          "entity": "CorrelationResult",
+          "table_candidates": [
+            "correlation_result",
+            "correlation_results",
+            "correlation_resultes"
+          ]
+        },
+        {
+          "entity": "CorrelationRule",
+          "table_candidates": [
+            "correlation_rule",
+            "correlation_rules",
+            "correlation_rulees"
+          ]
+        },
+        {
+          "entity": "CoverageScore",
+          "table_candidates": [
+            "coverage_score",
+            "coverage_scores",
+            "coverage_scorees"
+          ]
+        },
+        {
+          "entity": "CredentialLeak",
+          "table_candidates": [
+            "credential_leak",
+            "credential_leaks",
+            "credential_leakes"
+          ]
+        },
+        {
+          "entity": "CriticalInfrastructure",
+          "table_candidates": [
+            "critical_infrastructure",
+            "critical_infrastructures",
+            "critical_infrastructurees"
+          ]
+        },
+        {
+          "entity": "CustomerHealthScore",
+          "table_candidates": [
+            "customer_health_score",
+            "customer_health_scores",
+            "customer_health_scorees"
+          ]
+        },
+        {
+          "entity": "CustomerInvoice",
+          "table_candidates": [
+            "customer_invoice",
+            "customer_invoices",
+            "customer_invoicees"
+          ]
+        },
+        {
+          "entity": "CyberRisk",
+          "table_candidates": [
+            "cyber_risk",
+            "cyber_risks",
+            "cyber_riskes"
+          ]
+        },
+        {
+          "entity": "DASTFinding",
+          "table_candidates": [
+            "dast_finding",
+            "dast_findings",
+            "dast_findinges"
+          ]
+        },
+        {
+          "entity": "DASTScan",
+          "table_candidates": [
+            "dast_scan",
+            "dast_scans",
+            "dast_scanes"
+          ]
+        },
+        {
+          "entity": "DSPMAsset",
+          "table_candidates": [
+            "dspm_asset",
+            "dspm_assets",
+            "dspm_assetes"
+          ]
+        },
+        {
+          "entity": "DSPMFinding",
+          "table_candidates": [
+            "dspm_finding",
+            "dspm_findings",
+            "dspm_findinges"
+          ]
+        },
+        {
+          "entity": "DarkWebEvent",
+          "table_candidates": [
+            "dark_web_event",
+            "dark_web_events",
+            "dark_web_eventes"
+          ]
+        },
+        {
+          "entity": "DataCatalog",
+          "table_candidates": [
+            "data_catalog",
+            "data_catalogs",
+            "data_cataloges"
+          ]
+        },
+        {
+          "entity": "DataLake",
+          "table_candidates": [
+            "data_lake",
+            "data_lakes",
+            "data_lakees"
+          ]
+        },
+        {
+          "entity": "DataQualityRule",
+          "table_candidates": [
+            "data_quality_rule",
+            "data_quality_rules",
+            "data_quality_rulees"
+          ]
+        },
+        {
+          "entity": "DataSource",
+          "table_candidates": [
+            "data_source",
+            "data_sources",
+            "data_sourcees"
+          ]
+        },
+        {
+          "entity": "DataStream",
+          "table_candidates": [
+            "data_stream",
+            "data_streams",
+            "data_streames"
+          ]
+        },
+        {
+          "entity": "Dataset",
+          "table_candidates": [
+            "dataset",
+            "datasets",
+            "datasetes"
+          ]
+        },
+        {
+          "entity": "DecisionRecord",
+          "table_candidates": [
+            "decision_record",
+            "decision_records",
+            "decision_recordes"
+          ]
+        },
+        {
+          "entity": "DependencyRecord",
+          "table_candidates": [
+            "dependency_record",
+            "dependency_records",
+            "dependency_recordes"
+          ]
+        },
+        {
+          "entity": "DetectionGap",
+          "table_candidates": [
+            "detection_gap",
+            "detection_gaps",
+            "detection_gapes"
+          ]
+        },
+        {
+          "entity": "DetectionValidation",
+          "table_candidates": [
+            "detection_validation",
+            "detection_validations",
+            "detection_validationes"
+          ]
+        },
+        {
+          "entity": "DeviceAgent",
+          "table_candidates": [
+            "device_agent",
+            "device_agents",
+            "device_agentes"
+          ]
+        },
+        {
+          "entity": "DeviceTrustRecord",
+          "table_candidates": [
+            "device_trust_record",
+            "device_trust_records",
+            "device_trust_recordes"
+          ]
+        },
+        {
+          "entity": "DigitalTwin",
+          "table_candidates": [
+            "digital_twin",
+            "digital_twins",
+            "digital_twines"
+          ]
+        },
+        {
+          "entity": "EDDRecord",
+          "table_candidates": [
+            "edd_record",
+            "edd_records",
+            "edd_recordes"
+          ]
+        },
+        {
+          "entity": "EnterpriseRisk",
+          "table_candidates": [
+            "enterprise_risk",
+            "enterprise_risks",
+            "enterprise_riskes"
+          ]
+        },
+        {
+          "entity": "EntitlementRecord",
+          "table_candidates": [
+            "entitlement_record",
+            "entitlement_records",
+            "entitlement_recordes"
+          ]
+        },
+        {
+          "entity": "EradicationAction",
+          "table_candidates": [
+            "eradication_action",
+            "eradication_actions",
+            "eradication_actiones"
+          ]
+        },
+        {
+          "entity": "EscalationPolicy",
+          "table_candidates": [
+            "escalation_policy",
+            "escalation_policys",
+            "escalation_policyes",
+            "escalation_policies"
+          ]
+        },
+        {
+          "entity": "EventSubscription",
+          "table_candidates": [
+            "event_subscription",
+            "event_subscriptions",
+            "event_subscriptiones"
+          ]
+        },
+        {
+          "entity": "EvidenceLibrary",
+          "table_candidates": [
+            "evidence_library",
+            "evidence_librarys",
+            "evidence_libraryes",
+            "evidence_libraries"
+          ]
+        },
+        {
+          "entity": "EvidencePack",
+          "table_candidates": [
+            "evidence_pack",
+            "evidence_packs",
+            "evidence_packes"
+          ]
+        },
+        {
+          "entity": "EvidenceVault",
+          "table_candidates": [
+            "evidence_vault",
+            "evidence_vaults",
+            "evidence_vaultes"
+          ]
+        },
+        {
+          "entity": "ExecutionPlan",
+          "table_candidates": [
+            "execution_plan",
+            "execution_plans",
+            "execution_planes"
+          ]
+        },
+        {
+          "entity": "ExecutiveBriefing",
+          "table_candidates": [
+            "executive_briefing",
+            "executive_briefings",
+            "executive_briefinges"
+          ]
+        },
+        {
+          "entity": "ExecutiveInsight",
+          "table_candidates": [
+            "executive_insight",
+            "executive_insights",
+            "executive_insightes"
+          ]
+        },
+        {
+          "entity": "ExecutiveRiskScore",
+          "table_candidates": [
+            "executive_risk_score",
+            "executive_risk_scores",
+            "executive_risk_scorees"
+          ]
+        },
+        {
+          "entity": "ExerciseReport",
+          "table_candidates": [
+            "exercise_report",
+            "exercise_reports",
+            "exercise_reportes"
+          ]
+        },
+        {
+          "entity": "Factory",
+          "table_candidates": [
+            "factory",
+            "factorys",
+            "factoryes",
+            "factories"
+          ]
+        },
+        {
+          "entity": "Feature",
+          "table_candidates": [
+            "feature",
+            "features",
+            "featurees"
+          ]
+        },
+        {
+          "entity": "FiberSegment",
+          "table_candidates": [
+            "fiber_segment",
+            "fiber_segments",
+            "fiber_segmentes"
+          ]
+        },
+        {
+          "entity": "FinancialInstitution",
+          "table_candidates": [
+            "financial_institution",
+            "financial_institutions",
+            "financial_institutiones"
+          ]
+        },
+        {
+          "entity": "FinancialRisk",
+          "table_candidates": [
+            "financial_risk",
+            "financial_risks",
+            "financial_riskes"
+          ]
+        },
+        {
+          "entity": "FirewallRule",
+          "table_candidates": [
+            "firewall_rule",
+            "firewall_rules",
+            "firewall_rulees"
+          ]
+        },
+        {
+          "entity": "FraudAlert",
+          "table_candidates": [
+            "fraud_alert",
+            "fraud_alerts",
+            "fraud_alertes"
+          ]
+        },
+        {
+          "entity": "FraudCase",
+          "table_candidates": [
+            "fraud_case",
+            "fraud_cases",
+            "fraud_casees"
+          ]
+        },
+        {
+          "entity": "GlobalThreatLevel",
+          "table_candidates": [
+            "global_threat_level",
+            "global_threat_levels",
+            "global_threat_leveles"
+          ]
+        },
+        {
+          "entity": "Goal",
+          "table_candidates": [
+            "goal",
+            "goals",
+            "goales"
+          ]
+        },
+        {
+          "entity": "GovernancePolicy",
+          "table_candidates": [
+            "governance_policy",
+            "governance_policys",
+            "governance_policyes",
+            "governance_policies"
+          ]
+        },
+        {
+          "entity": "GovernmentAgency",
+          "table_candidates": [
+            "government_agency",
+            "government_agencys",
+            "government_agencyes",
+            "government_agencies"
+          ]
+        },
+        {
+          "entity": "GovernmentTenant",
+          "table_candidates": [
+            "government_tenant",
+            "government_tenants",
+            "government_tenantes"
+          ]
+        },
+        {
+          "entity": "HardenedImage",
+          "table_candidates": [
+            "hardened_image",
+            "hardened_images",
+            "hardened_imagees"
+          ]
+        },
+        {
+          "entity": "HealthcareIncident",
+          "table_candidates": [
+            "healthcare_incident",
+            "healthcare_incidents",
+            "healthcare_incidentes"
+          ]
+        },
+        {
+          "entity": "HealthcarePolicy",
+          "table_candidates": [
+            "healthcare_policy",
+            "healthcare_policys",
+            "healthcare_policyes",
+            "healthcare_policies"
+          ]
+        },
+        {
+          "entity": "HealthcareThreat",
+          "table_candidates": [
+            "healthcare_threat",
+            "healthcare_threats",
+            "healthcare_threates"
+          ]
+        },
+        {
+          "entity": "Hospital",
+          "table_candidates": [
+            "hospital",
+            "hospitals",
+            "hospitales"
+          ]
+        },
+        {
+          "entity": "ICSController",
+          "table_candidates": [
+            "ics_controller",
+            "ics_controllers",
+            "ics_controlleres"
+          ]
+        },
+        {
+          "entity": "IOCRecord",
+          "table_candidates": [
+            "ioc_record",
+            "ioc_records",
+            "ioc_recordes"
+          ]
+        },
+        {
+          "entity": "IaCDrift",
+          "table_candidates": [
+            "ia_c_drift",
+            "ia_c_drifts",
+            "ia_c_driftes"
+          ]
+        },
+        {
+          "entity": "IaCFinding",
+          "table_candidates": [
+            "ia_c_finding",
+            "ia_c_findings",
+            "ia_c_findinges"
+          ]
+        },
+        {
+          "entity": "IaCScan",
+          "table_candidates": [
+            "ia_c_scan",
+            "ia_c_scans",
+            "ia_c_scanes"
+          ]
+        },
+        {
+          "entity": "IdentityFinding",
+          "table_candidates": [
+            "identity_finding",
+            "identity_findings",
+            "identity_findinges"
+          ]
+        },
+        {
+          "entity": "IdentityProvider",
+          "table_candidates": [
+            "identity_provider",
+            "identity_providers",
+            "identity_provideres"
+          ]
+        },
+        {
+          "entity": "IdentityRemediation",
+          "table_candidates": [
+            "identity_remediation",
+            "identity_remediations",
+            "identity_remediationes"
+          ]
+        },
+        {
+          "entity": "IdentityRiskSignal",
+          "table_candidates": [
+            "identity_risk_signal",
+            "identity_risk_signals",
+            "identity_risk_signales"
+          ]
+        },
+        {
+          "entity": "IdentityWeeklyReport",
+          "table_candidates": [
+            "identity_weekly_report",
+            "identity_weekly_reports",
+            "identity_weekly_reportes"
+          ]
+        },
+        {
+          "entity": "IncidentEvidence",
+          "table_candidates": [
+            "incident_evidence",
+            "incident_evidences",
+            "incident_evidencees"
+          ]
+        },
+        {
+          "entity": "IncidentQueue",
+          "table_candidates": [
+            "incident_queue",
+            "incident_queues",
+            "incident_queuees"
+          ]
+        },
+        {
+          "entity": "IncidentResponse",
+          "table_candidates": [
+            "incident_response",
+            "incident_responses",
+            "incident_responsees"
+          ]
+        },
+        {
+          "entity": "IndustrialAsset",
+          "table_candidates": [
+            "industrial_asset",
+            "industrial_assets",
+            "industrial_assetes"
+          ]
+        },
+        {
+          "entity": "IndustrialIncident",
+          "table_candidates": [
+            "industrial_incident",
+            "industrial_incidents",
+            "industrial_incidentes"
+          ]
+        },
+        {
+          "entity": "IndustrialProtocol",
+          "table_candidates": [
+            "industrial_protocol",
+            "industrial_protocols",
+            "industrial_protocoles"
+          ]
+        },
+        {
+          "entity": "IndustrialThreat",
+          "table_candidates": [
+            "industrial_threat",
+            "industrial_threats",
+            "industrial_threates"
+          ]
+        },
+        {
+          "entity": "InfrastructureDependency",
+          "table_candidates": [
+            "infrastructure_dependency",
+            "infrastructure_dependencys",
+            "infrastructure_dependencyes",
+            "infrastructure_dependencies"
+          ]
+        },
+        {
+          "entity": "InfrastructureModel",
+          "table_candidates": [
+            "infrastructure_model",
+            "infrastructure_models",
+            "infrastructure_modeles"
+          ]
+        },
+        {
+          "entity": "InfrastructurePolicy",
+          "table_candidates": [
+            "infrastructure_policy",
+            "infrastructure_policys",
+            "infrastructure_policyes",
+            "infrastructure_policies"
+          ]
+        },
+        {
+          "entity": "InfrastructureSector",
+          "table_candidates": [
+            "infrastructure_sector",
+            "infrastructure_sectors",
+            "infrastructure_sectores"
+          ]
+        },
+        {
+          "entity": "InfrastructureThreat",
+          "table_candidates": [
+            "infrastructure_threat",
+            "infrastructure_threats",
+            "infrastructure_threates"
+          ]
+        },
+        {
+          "entity": "Insight",
+          "table_candidates": [
+            "insight",
+            "insights",
+            "insightes"
+          ]
+        },
+        {
+          "entity": "Integration",
+          "table_candidates": [
+            "integration",
+            "integrations",
+            "integrationes"
+          ]
+        },
+        {
+          "entity": "IntegrationConfig",
+          "table_candidates": [
+            "integration_config",
+            "integration_configs",
+            "integration_configes"
+          ]
+        },
+        {
+          "entity": "IntegrationFlow",
+          "table_candidates": [
+            "integration_flow",
+            "integration_flows",
+            "integration_flowes"
+          ]
+        },
+        {
+          "entity": "IntegrationPolicy",
+          "table_candidates": [
+            "integration_policy",
+            "integration_policys",
+            "integration_policyes",
+            "integration_policies"
+          ]
+        },
+        {
+          "entity": "IntelligenceSummary",
+          "table_candidates": [
+            "intelligence_summary",
+            "intelligence_summarys",
+            "intelligence_summaryes",
+            "intelligence_summaries"
+          ]
+        },
+        {
+          "entity": "Investigation",
+          "table_candidates": [
+            "investigation",
+            "investigations",
+            "investigationes"
+          ]
+        },
+        {
+          "entity": "InvestmentRecommendation",
+          "table_candidates": [
+            "investment_recommendation",
+            "investment_recommendations",
+            "investment_recommendationes"
+          ]
+        },
+        {
+          "entity": "JEAAccessScope",
+          "table_candidates": [
+            "jea_access_scope",
+            "jea_access_scopes",
+            "jea_access_scopees"
+          ]
+        },
+        {
+          "entity": "JITAccessGrant",
+          "table_candidates": [
+            "jit_access_grant",
+            "jit_access_grants",
+            "jit_access_grantes"
+          ]
+        },
+        {
+          "entity": "K8sAdmissionLog",
+          "table_candidates": [
+            "k8s_admission_log",
+            "k8s_admission_logs",
+            "k8s_admission_loges"
+          ]
+        },
+        {
+          "entity": "K8sAdmissionPolicy",
+          "table_candidates": [
+            "k8s_admission_policy",
+            "k8s_admission_policys",
+            "k8s_admission_policyes",
+            "k8s_admission_policies"
+          ]
+        },
+        {
+          "entity": "K8sFinding",
+          "table_candidates": [
+            "k8s_finding",
+            "k8s_findings",
+            "k8s_findinges"
+          ]
+        },
+        {
+          "entity": "K8sNamespace",
+          "table_candidates": [
+            "k8s_namespace",
+            "k8s_namespaces",
+            "k8s_namespacees"
+          ]
+        },
+        {
+          "entity": "K8sPod",
+          "table_candidates": [
+            "k8s_pod",
+            "k8s_pods",
+            "k8s_podes"
+          ]
+        },
+        {
+          "entity": "K8sRBACConfig",
+          "table_candidates": [
+            "k8s_rbac_config",
+            "k8s_rbac_configs",
+            "k8s_rbac_configes"
+          ]
+        },
+        {
+          "entity": "K8sScan",
+          "table_candidates": [
+            "k8s_scan",
+            "k8s_scans",
+            "k8s_scanes"
+          ]
+        },
+        {
+          "entity": "KYCProfile",
+          "table_candidates": [
+            "kyc_profile",
+            "kyc_profiles",
+            "kyc_profilees"
+          ]
+        },
+        {
+          "entity": "KernelApprovalRequest",
+          "table_candidates": [
+            "kernel_approval_request",
+            "kernel_approval_requests",
+            "kernel_approval_requestes"
+          ]
+        },
+        {
+          "entity": "KernelEvent",
+          "table_candidates": [
+            "kernel_event",
+            "kernel_events",
+            "kernel_eventes"
+          ]
+        },
+        {
+          "entity": "KubernetesCluster",
+          "table_candidates": [
+            "kubernetes_cluster",
+            "kubernetes_clusters",
+            "kubernetes_clusteres"
+          ]
+        },
+        {
+          "entity": "LLMUsageEvent",
+          "table_candidates": [
+            "llm_usage_event",
+            "llm_usage_events",
+            "llm_usage_eventes"
+          ]
+        },
+        {
+          "entity": "LearningEvent",
+          "table_candidates": [
+            "learning_event",
+            "learning_events",
+            "learning_eventes"
+          ]
+        },
+        {
+          "entity": "LessonsLearned",
+          "table_candidates": [
+            "lessons_learned",
+            "lessons_learneds",
+            "lessons_learnedes"
+          ]
+        },
+        {
+          "entity": "LicenseRisk",
+          "table_candidates": [
+            "license_risk",
+            "license_risks",
+            "license_riskes"
+          ]
+        },
+        {
+          "entity": "MCPServer",
+          "table_candidates": [
+            "mcp_server",
+            "mcp_servers",
+            "mcp_serveres"
+          ]
+        },
+        {
+          "entity": "MFASetting",
+          "table_candidates": [
+            "mfa_setting",
+            "mfa_settings",
+            "mfa_settinges"
+          ]
+        },
+        {
+          "entity": "MSSPTenant",
+          "table_candidates": [
+            "mssp_tenant",
+            "mssp_tenants",
+            "mssp_tenantes"
+          ]
+        },
+        {
+          "entity": "MalwareFamily",
+          "table_candidates": [
+            "malware_family",
+            "malware_familys",
+            "malware_familyes",
+            "malware_families"
+          ]
+        },
+        {
+          "entity": "MalwareFinding",
+          "table_candidates": [
+            "malware_finding",
+            "malware_findings",
+            "malware_findinges"
+          ]
+        },
+        {
+          "entity": "MarketplaceAgent",
+          "table_candidates": [
+            "marketplace_agent",
+            "marketplace_agents",
+            "marketplace_agentes"
+          ]
+        },
+        {
+          "entity": "MarketplaceDashboard",
+          "table_candidates": [
+            "marketplace_dashboard",
+            "marketplace_dashboards",
+            "marketplace_dashboardes"
+          ]
+        },
+        {
+          "entity": "MarketplaceInvoice",
+          "table_candidates": [
+            "marketplace_invoice",
+            "marketplace_invoices",
+            "marketplace_invoicees"
+          ]
+        },
+        {
+          "entity": "MarketplaceListing",
+          "table_candidates": [
+            "marketplace_listing",
+            "marketplace_listings",
+            "marketplace_listinges"
+          ]
+        },
+        {
+          "entity": "MarketplacePlaybook",
+          "table_candidates": [
+            "marketplace_playbook",
+            "marketplace_playbooks",
+            "marketplace_playbookes"
+          ]
+        },
+        {
+          "entity": "MarketplaceTemplate",
+          "table_candidates": [
+            "marketplace_template",
+            "marketplace_templates",
+            "marketplace_templatees"
+          ]
+        },
+        {
+          "entity": "MarketplaceWorkflow",
+          "table_candidates": [
+            "marketplace_workflow",
+            "marketplace_workflows",
+            "marketplace_workflowes"
+          ]
+        },
+        {
+          "entity": "MaturityAssessment",
+          "table_candidates": [
+            "maturity_assessment",
+            "maturity_assessments",
+            "maturity_assessmentes"
+          ]
+        },
+        {
+          "entity": "MedicalDevice",
+          "table_candidates": [
+            "medical_device",
+            "medical_devices",
+            "medical_devicees"
+          ]
+        },
+        {
+          "entity": "MedicalRisk",
+          "table_candidates": [
+            "medical_risk",
+            "medical_risks",
+            "medical_riskes"
+          ]
+        },
+        {
+          "entity": "MemoryRecord",
+          "table_candidates": [
+            "memory_record",
+            "memory_records",
+            "memory_recordes"
+          ]
+        },
+        {
+          "entity": "MissionExercise",
+          "table_candidates": [
+            "mission_exercise",
+            "mission_exercises",
+            "mission_exercisees"
+          ]
+        },
+        {
+          "entity": "ModelProvider",
+          "table_candidates": [
+            "model_provider",
+            "model_providers",
+            "model_provideres"
+          ]
+        },
+        {
+          "entity": "NationalDirective",
+          "table_candidates": [
+            "national_directive",
+            "national_directives",
+            "national_directivees"
+          ]
+        },
+        {
+          "entity": "NationalIncident",
+          "table_candidates": [
+            "national_incident",
+            "national_incidents",
+            "national_incidentes"
+          ]
+        },
+        {
+          "entity": "NationalPolicy",
+          "table_candidates": [
+            "national_policy",
+            "national_policys",
+            "national_policyes",
+            "national_policies"
+          ]
+        },
+        {
+          "entity": "NationalSector",
+          "table_candidates": [
+            "national_sector",
+            "national_sectors",
+            "national_sectores"
+          ]
+        },
+        {
+          "entity": "NationalThreat",
+          "table_candidates": [
+            "national_threat",
+            "national_threats",
+            "national_threates"
+          ]
+        },
+        {
+          "entity": "NetworkNode",
+          "table_candidates": [
+            "network_node",
+            "network_nodes",
+            "network_nodees"
+          ]
+        },
+        {
+          "entity": "NetworkOutage",
+          "table_candidates": [
+            "network_outage",
+            "network_outages",
+            "network_outagees"
+          ]
+        },
+        {
+          "entity": "NetworkRegion",
+          "table_candidates": [
+            "network_region",
+            "network_regions",
+            "network_regiones"
+          ]
+        },
+        {
+          "entity": "NetworkSlice",
+          "table_candidates": [
+            "network_slice",
+            "network_slices",
+            "network_slicees"
+          ]
+        },
+        {
+          "entity": "NotificationDispatch",
+          "table_candidates": [
+            "notification_dispatch",
+            "notification_dispatchs",
+            "notification_dispatches"
+          ]
+        },
+        {
+          "entity": "NotificationPreference",
+          "table_candidates": [
+            "notification_preference",
+            "notification_preferences",
+            "notification_preferencees"
+          ]
+        },
+        {
+          "entity": "OTAsset",
+          "table_candidates": [
+            "ot_asset",
+            "ot_assets",
+            "ot_assetes"
+          ]
+        },
+        {
+          "entity": "OnboardingProgress",
+          "table_candidates": [
+            "onboarding_progress",
+            "onboarding_progresss",
+            "onboarding_progresses",
+            "onboarding_progres"
+          ]
+        },
+        {
+          "entity": "OperationalMetric",
+          "table_candidates": [
+            "operational_metric",
+            "operational_metrics",
+            "operational_metrices"
+          ]
+        },
+        {
+          "entity": "OperationalRisk",
+          "table_candidates": [
+            "operational_risk",
+            "operational_risks",
+            "operational_riskes"
+          ]
+        },
+        {
+          "entity": "Organization",
+          "table_candidates": [
+            "organization",
+            "organizations",
+            "organizationes"
+          ]
+        },
+        {
+          "entity": "PLC",
+          "table_candidates": [
+            "plc",
+            "plcs",
+            "plces"
+          ]
+        },
+        {
+          "entity": "Partner",
+          "table_candidates": [
+            "partner",
+            "partners",
+            "partneres"
+          ]
+        },
+        {
+          "entity": "PartnerAgreement",
+          "table_candidates": [
+            "partner_agreement",
+            "partner_agreements",
+            "partner_agreementes"
+          ]
+        },
+        {
+          "entity": "PatientRecord",
+          "table_candidates": [
+            "patient_record",
+            "patient_records",
+            "patient_recordes"
+          ]
+        },
+        {
+          "entity": "PatternLibrary",
+          "table_candidates": [
+            "pattern_library",
+            "pattern_librarys",
+            "pattern_libraryes",
+            "pattern_libraries"
+          ]
+        },
+        {
+          "entity": "PentestCampaign",
+          "table_candidates": [
+            "pentest_campaign",
+            "pentest_campaigns",
+            "pentest_campaignes"
+          ]
+        },
+        {
+          "entity": "PentestFinding",
+          "table_candidates": [
+            "pentest_finding",
+            "pentest_findings",
+            "pentest_findinges"
+          ]
+        },
+        {
+          "entity": "PentestJob",
+          "table_candidates": [
+            "pentest_job",
+            "pentest_jobs",
+            "pentest_jobes"
+          ]
+        },
+        {
+          "entity": "PerformanceProfile",
+          "table_candidates": [
+            "performance_profile",
+            "performance_profiles",
+            "performance_profilees"
+          ]
+        },
+        {
+          "entity": "PermissionBundle",
+          "table_candidates": [
+            "permission_bundle",
+            "permission_bundles",
+            "permission_bundlees"
+          ]
+        },
+        {
+          "entity": "PhishingDomain",
+          "table_candidates": [
+            "phishing_domain",
+            "phishing_domains",
+            "phishing_domaines"
+          ]
+        },
+        {
+          "entity": "PlanningAudit",
+          "table_candidates": [
+            "planning_audit",
+            "planning_audits",
+            "planning_audites"
+          ]
+        },
+        {
+          "entity": "PlanningGoal",
+          "table_candidates": [
+            "planning_goal",
+            "planning_goals",
+            "planning_goales"
+          ]
+        },
+        {
+          "entity": "PlanningPlan",
+          "table_candidates": [
+            "planning_plan",
+            "planning_plans",
+            "planning_planes"
+          ]
+        },
+        {
+          "entity": "PostIncidentReview",
+          "table_candidates": [
+            "post_incident_review",
+            "post_incident_reviews",
+            "post_incident_reviewes"
+          ]
+        },
+        {
+          "entity": "PrivilegeConflict",
+          "table_candidates": [
+            "privilege_conflict",
+            "privilege_conflicts",
+            "privilege_conflictes"
+          ]
+        },
+        {
+          "entity": "PromptSecurityEvent",
+          "table_candidates": [
+            "prompt_security_event",
+            "prompt_security_events",
+            "prompt_security_eventes"
+          ]
+        },
+        {
+          "entity": "PromptTemplate",
+          "table_candidates": [
+            "prompt_template",
+            "prompt_templates",
+            "prompt_templatees"
+          ]
+        },
+        {
+          "entity": "PurpleFinding",
+          "table_candidates": [
+            "purple_finding",
+            "purple_findings",
+            "purple_findinges"
+          ]
+        },
+        {
+          "entity": "RAGQuery",
+          "table_candidates": [
+            "rag_query",
+            "rag_querys",
+            "rag_queryes",
+            "rag_queries"
+          ]
+        },
+        {
+          "entity": "RealSASTFinding",
+          "table_candidates": [
+            "real_sast_finding",
+            "real_sast_findings",
+            "real_sast_findinges"
+          ]
+        },
+        {
+          "entity": "RealSCAFinding",
+          "table_candidates": [
+            "real_sca_finding",
+            "real_sca_findings",
+            "real_sca_findinges"
+          ]
+        },
+        {
+          "entity": "RealSecretFinding",
+          "table_candidates": [
+            "real_secret_finding",
+            "real_secret_findings",
+            "real_secret_findinges"
+          ]
+        },
+        {
+          "entity": "ReasoningRecord",
+          "table_candidates": [
+            "reasoning_record",
+            "reasoning_records",
+            "reasoning_recordes"
+          ]
+        },
+        {
+          "entity": "RecoveryAction",
+          "table_candidates": [
+            "recovery_action",
+            "recovery_actions",
+            "recovery_actiones"
+          ]
+        },
+        {
+          "entity": "RecoveryModel",
+          "table_candidates": [
+            "recovery_model",
+            "recovery_models",
+            "recovery_modeles"
+          ]
+        },
+        {
+          "entity": "RecoveryPlan",
+          "table_candidates": [
+            "recovery_plan",
+            "recovery_plans",
+            "recovery_planes"
+          ]
+        },
+        {
+          "entity": "RedTeamScenario",
+          "table_candidates": [
+            "red_team_scenario",
+            "red_team_scenarios",
+            "red_team_scenarioes"
+          ]
+        },
+        {
+          "entity": "RegionalSOC",
+          "table_candidates": [
+            "regional_soc",
+            "regional_socs",
+            "regional_soces"
+          ]
+        },
+        {
+          "entity": "RemediationExecution",
+          "table_candidates": [
+            "remediation_execution",
+            "remediation_executions",
+            "remediation_executiones"
+          ]
+        },
+        {
+          "entity": "RemediationPlaybook",
+          "table_candidates": [
+            "remediation_playbook",
+            "remediation_playbooks",
+            "remediation_playbookes"
+          ]
+        },
+        {
+          "entity": "ResearchDataset",
+          "table_candidates": [
+            "research_dataset",
+            "research_datasets",
+            "research_datasetes"
+          ]
+        },
+        {
+          "entity": "ResearchProject",
+          "table_candidates": [
+            "research_project",
+            "research_projects",
+            "research_projectes"
+          ]
+        },
+        {
+          "entity": "ResponseTeam",
+          "table_candidates": [
+            "response_team",
+            "response_teams",
+            "response_teames"
+          ]
+        },
+        {
+          "entity": "RevenueShare",
+          "table_candidates": [
+            "revenue_share",
+            "revenue_shares",
+            "revenue_sharees"
+          ]
+        },
+        {
+          "entity": "RiskEstimate",
+          "table_candidates": [
+            "risk_estimate",
+            "risk_estimates",
+            "risk_estimatees"
+          ]
+        },
+        {
+          "entity": "RiskForecast",
+          "table_candidates": [
+            "risk_forecast",
+            "risk_forecasts",
+            "risk_forecastes"
+          ]
+        },
+        {
+          "entity": "RiskReport",
+          "table_candidates": [
+            "risk_report",
+            "risk_reports",
+            "risk_reportes"
+          ]
+        },
+        {
+          "entity": "RiskScore",
+          "table_candidates": [
+            "risk_score",
+            "risk_scores",
+            "risk_scorees"
+          ]
+        },
+        {
+          "entity": "RiskScoringRule",
+          "table_candidates": [
+            "risk_scoring_rule",
+            "risk_scoring_rules",
+            "risk_scoring_rulees"
+          ]
+        },
+        {
+          "entity": "RoamingSession",
+          "table_candidates": [
+            "roaming_session",
+            "roaming_sessions",
+            "roaming_sessiones"
+          ]
+        },
+        {
+          "entity": "RolePermission",
+          "table_candidates": [
+            "role_permission",
+            "role_permissions",
+            "role_permissiones"
+          ]
+        },
+        {
+          "entity": "RootCause",
+          "table_candidates": [
+            "root_cause",
+            "root_causes",
+            "root_causees"
+          ]
+        },
+        {
+          "entity": "RuntimeAlert",
+          "table_candidates": [
+            "runtime_alert",
+            "runtime_alerts",
+            "runtime_alertes"
+          ]
+        },
+        {
+          "entity": "RuntimePolicy",
+          "table_candidates": [
+            "runtime_policy",
+            "runtime_policys",
+            "runtime_policyes",
+            "runtime_policies"
+          ]
+        },
+        {
+          "entity": "SAR",
+          "table_candidates": [
+            "sar",
+            "sars",
+            "sares"
+          ]
+        },
+        {
+          "entity": "SASTFinding",
+          "table_candidates": [
+            "sast_finding",
+            "sast_findings",
+            "sast_findinges"
+          ]
+        },
+        {
+          "entity": "SBOM",
+          "table_candidates": [
+            "sbom",
+            "sboms",
+            "sbomes"
+          ]
+        },
+        {
+          "entity": "SCADAServer",
+          "table_candidates": [
+            "scada_server",
+            "scada_servers",
+            "scada_serveres"
+          ]
+        },
+        {
+          "entity": "SCAFinding",
+          "table_candidates": [
+            "sca_finding",
+            "sca_findings",
+            "sca_findinges"
+          ]
+        },
+        {
+          "entity": "SIMCard",
+          "table_candidates": [
+            "sim_card",
+            "sim_cards",
+            "sim_cardes"
+          ]
+        },
+        {
+          "entity": "SLA",
+          "table_candidates": [
+            "sla",
+            "slas",
+            "slaes"
+          ]
+        },
+        {
+          "entity": "SLATemplate",
+          "table_candidates": [
+            "sla_template",
+            "sla_templates",
+            "sla_templatees"
+          ]
+        },
+        {
+          "entity": "SLATracker",
+          "table_candidates": [
+            "sla_tracker",
+            "sla_trackers",
+            "sla_trackeres"
+          ]
+        },
+        {
+          "entity": "SOCMetrics",
+          "table_candidates": [
+            "soc_metrics",
+            "soc_metricss",
+            "soc_metricses",
+            "soc_metric"
+          ]
+        },
+        {
+          "entity": "SOCQueue",
+          "table_candidates": [
+            "soc_queue",
+            "soc_queues",
+            "soc_queuees"
+          ]
+        },
+        {
+          "entity": "SafetyRule",
+          "table_candidates": [
+            "safety_rule",
+            "safety_rules",
+            "safety_rulees"
+          ]
+        },
+        {
+          "entity": "SanctionsMatch",
+          "table_candidates": [
+            "sanctions_match",
+            "sanctions_matchs",
+            "sanctions_matches"
+          ]
+        },
+        {
+          "entity": "SatelliteLink",
+          "table_candidates": [
+            "satellite_link",
+            "satellite_links",
+            "satellite_linkes"
+          ]
+        },
+        {
+          "entity": "SecretFinding",
+          "table_candidates": [
+            "secret_finding",
+            "secret_findings",
+            "secret_findinges"
+          ]
+        },
+        {
+          "entity": "SecurityControl",
+          "table_candidates": [
+            "security_control",
+            "security_controls",
+            "security_controles"
+          ]
+        },
+        {
+          "entity": "SecurityGraph",
+          "table_candidates": [
+            "security_graph",
+            "security_graphs",
+            "security_graphes"
+          ]
+        },
+        {
+          "entity": "SecurityHeader",
+          "table_candidates": [
+            "security_header",
+            "security_headers",
+            "security_headeres"
+          ]
+        },
+        {
+          "entity": "SecurityMetric",
+          "table_candidates": [
+            "security_metric",
+            "security_metrics",
+            "security_metrices"
+          ]
+        },
+        {
+          "entity": "SecurityPolicy",
+          "table_candidates": [
+            "security_policy",
+            "security_policys",
+            "security_policyes",
+            "security_policies"
+          ]
+        },
+        {
+          "entity": "SelfHealingEvent",
+          "table_candidates": [
+            "self_healing_event",
+            "self_healing_events",
+            "self_healing_eventes"
+          ]
+        },
+        {
+          "entity": "SemanticDocument",
+          "table_candidates": [
+            "semantic_document",
+            "semantic_documents",
+            "semantic_documentes"
+          ]
+        },
+        {
+          "entity": "ServicePlan",
+          "table_candidates": [
+            "service_plan",
+            "service_plans",
+            "service_planes"
+          ]
+        },
+        {
+          "entity": "ServiceRole",
+          "table_candidates": [
+            "service_role",
+            "service_roles",
+            "service_rolees"
+          ]
+        },
+        {
+          "entity": "ServiceTrustRecord",
+          "table_candidates": [
+            "service_trust_record",
+            "service_trust_records",
+            "service_trust_recordes"
+          ]
+        },
+        {
+          "entity": "Session",
+          "table_candidates": [
+            "session",
+            "sessions",
+            "sessiones"
+          ]
+        },
+        {
+          "entity": "SessionRecord",
+          "table_candidates": [
+            "session_record",
+            "session_records",
+            "session_recordes"
+          ]
+        },
+        {
+          "entity": "ShadowAIApp",
+          "table_candidates": [
+            "shadow_ai_app",
+            "shadow_ai_apps",
+            "shadow_ai_appes"
+          ]
+        },
+        {
+          "entity": "Simulation",
+          "table_candidates": [
+            "simulation",
+            "simulations",
+            "simulationes"
+          ]
+        },
+        {
+          "entity": "SimulationExercise",
+          "table_candidates": [
+            "simulation_exercise",
+            "simulation_exercises",
+            "simulation_exercisees"
+          ]
+        },
+        {
+          "entity": "SimulationScenario",
+          "table_candidates": [
+            "simulation_scenario",
+            "simulation_scenarios",
+            "simulation_scenarioes"
+          ]
+        },
+        {
+          "entity": "StrategicObjective",
+          "table_candidates": [
+            "strategic_objective",
+            "strategic_objectives",
+            "strategic_objectivees"
+          ]
+        },
+        {
+          "entity": "Subscriber",
+          "table_candidates": [
+            "subscriber",
+            "subscribers",
+            "subscriberes"
+          ]
+        },
+        {
+          "entity": "SubscriberProfile",
+          "table_candidates": [
+            "subscriber_profile",
+            "subscriber_profiles",
+            "subscriber_profilees"
+          ]
+        },
+        {
+          "entity": "Subscription",
+          "table_candidates": [
+            "subscription",
+            "subscriptions",
+            "subscriptiones"
+          ]
+        },
+        {
+          "entity": "SuperAgentCollaboration",
+          "table_candidates": [
+            "super_agent_collaboration",
+            "super_agent_collaborations",
+            "super_agent_collaborationes"
+          ]
+        },
+        {
+          "entity": "SupplyChainEvent",
+          "table_candidates": [
+            "supply_chain_event",
+            "supply_chain_events",
+            "supply_chain_eventes"
+          ]
+        },
+        {
+          "entity": "SuspiciousTransaction",
+          "table_candidates": [
+            "suspicious_transaction",
+            "suspicious_transactions",
+            "suspicious_transactiones"
+          ]
+        },
+        {
+          "entity": "TelecomIncident",
+          "table_candidates": [
+            "telecom_incident",
+            "telecom_incidents",
+            "telecom_incidentes"
+          ]
+        },
+        {
+          "entity": "TelecomOperator",
+          "table_candidates": [
+            "telecom_operator",
+            "telecom_operators",
+            "telecom_operatores"
+          ]
+        },
+        {
+          "entity": "TelecomRisk",
+          "table_candidates": [
+            "telecom_risk",
+            "telecom_risks",
+            "telecom_riskes"
+          ]
+        },
+        {
+          "entity": "TelecomThreat",
+          "table_candidates": [
+            "telecom_threat",
+            "telecom_threats",
+            "telecom_threates"
+          ]
+        },
+        {
+          "entity": "Tenant",
+          "table_candidates": [
+            "tenant",
+            "tenants",
+            "tenantes"
+          ]
+        },
+        {
+          "entity": "TenantAuditLog",
+          "table_candidates": [
+            "tenant_audit_log",
+            "tenant_audit_logs",
+            "tenant_audit_loges"
+          ]
+        },
+        {
+          "entity": "TenantBranding",
+          "table_candidates": [
+            "tenant_branding",
+            "tenant_brandings",
+            "tenant_brandinges"
+          ]
+        },
+        {
+          "entity": "TenantConfiguration",
+          "table_candidates": [
+            "tenant_configuration",
+            "tenant_configurations",
+            "tenant_configurationes"
+          ]
+        },
+        {
+          "entity": "TenantFeatureFlag",
+          "table_candidates": [
+            "tenant_feature_flag",
+            "tenant_feature_flags",
+            "tenant_feature_flages"
+          ]
+        },
+        {
+          "entity": "TenantIsolationEvent",
+          "table_candidates": [
+            "tenant_isolation_event",
+            "tenant_isolation_events",
+            "tenant_isolation_eventes"
+          ]
+        },
+        {
+          "entity": "TenantProvisioningJob",
+          "table_candidates": [
+            "tenant_provisioning_job",
+            "tenant_provisioning_jobs",
+            "tenant_provisioning_jobes"
+          ]
+        },
+        {
+          "entity": "TenantRecoveryRecord",
+          "table_candidates": [
+            "tenant_recovery_record",
+            "tenant_recovery_records",
+            "tenant_recovery_recordes"
+          ]
+        },
+        {
+          "entity": "TenantResourceUsage",
+          "table_candidates": [
+            "tenant_resource_usage",
+            "tenant_resource_usages",
+            "tenant_resource_usagees"
+          ]
+        },
+        {
+          "entity": "TenantSubscription",
+          "table_candidates": [
+            "tenant_subscription",
+            "tenant_subscriptions",
+            "tenant_subscriptiones"
+          ]
+        },
+        {
+          "entity": "TenantWorkspace",
+          "table_candidates": [
+            "tenant_workspace",
+            "tenant_workspaces",
+            "tenant_workspacees"
+          ]
+        },
+        {
+          "entity": "ThreatActor",
+          "table_candidates": [
+            "threat_actor",
+            "threat_actors",
+            "threat_actores"
+          ]
+        },
+        {
+          "entity": "ThreatCampaign",
+          "table_candidates": [
+            "threat_campaign",
+            "threat_campaigns",
+            "threat_campaignes"
+          ]
+        },
+        {
+          "entity": "ThreatGraphEdge",
+          "table_candidates": [
+            "threat_graph_edge",
+            "threat_graph_edges",
+            "threat_graph_edgees"
+          ]
+        },
+        {
+          "entity": "ThreatGraphNode",
+          "table_candidates": [
+            "threat_graph_node",
+            "threat_graph_nodes",
+            "threat_graph_nodees"
+          ]
+        },
+        {
+          "entity": "ThreatPrediction",
+          "table_candidates": [
+            "threat_prediction",
+            "threat_predictions",
+            "threat_predictiones"
+          ]
+        },
+        {
+          "entity": "ThreatRelationship",
+          "table_candidates": [
+            "threat_relationship",
+            "threat_relationships",
+            "threat_relationshipes"
+          ]
+        },
+        {
+          "entity": "ThreatReport",
+          "table_candidates": [
+            "threat_report",
+            "threat_reports",
+            "threat_reportes"
+          ]
+        },
+        {
+          "entity": "ToolApprovalRequirement",
+          "table_candidates": [
+            "tool_approval_requirement",
+            "tool_approval_requirements",
+            "tool_approval_requirementes"
+          ]
+        },
+        {
+          "entity": "ToolAuditRecord",
+          "table_candidates": [
+            "tool_audit_record",
+            "tool_audit_records",
+            "tool_audit_recordes"
+          ]
+        },
+        {
+          "entity": "ToolGateway",
+          "table_candidates": [
+            "tool_gateway",
+            "tool_gateways",
+            "tool_gatewayes",
+            "tool_gatewaies"
+          ]
+        },
+        {
+          "entity": "ToolOutput",
+          "table_candidates": [
+            "tool_output",
+            "tool_outputs",
+            "tool_outputes"
+          ]
+        },
+        {
+          "entity": "ToolRiskProfile",
+          "table_candidates": [
+            "tool_risk_profile",
+            "tool_risk_profiles",
+            "tool_risk_profilees"
+          ]
+        },
+        {
+          "entity": "ToolTelemetry",
+          "table_candidates": [
+            "tool_telemetry",
+            "tool_telemetrys",
+            "tool_telemetryes",
+            "tool_telemetries"
+          ]
+        },
+        {
+          "entity": "Transaction",
+          "table_candidates": [
+            "transaction",
+            "transactions",
+            "transactiones"
+          ]
+        },
+        {
+          "entity": "TrustAuditRecord",
+          "table_candidates": [
+            "trust_audit_record",
+            "trust_audit_records",
+            "trust_audit_recordes"
+          ]
+        },
+        {
+          "entity": "TrustDecision",
+          "table_candidates": [
+            "trust_decision",
+            "trust_decisions",
+            "trust_decisiones"
+          ]
+        },
+        {
+          "entity": "TwinAsset",
+          "table_candidates": [
+            "twin_asset",
+            "twin_assets",
+            "twin_assetes"
+          ]
+        },
+        {
+          "entity": "TwinEnvironment",
+          "table_candidates": [
+            "twin_environment",
+            "twin_environments",
+            "twin_environmentes"
+          ]
+        },
+        {
+          "entity": "TwinSynchronization",
+          "table_candidates": [
+            "twin_synchronization",
+            "twin_synchronizations",
+            "twin_synchronizationes"
+          ]
+        },
+        {
+          "entity": "TwinVersion",
+          "table_candidates": [
+            "twin_version",
+            "twin_versions",
+            "twin_versiones"
+          ]
+        },
+        {
+          "entity": "UrbanInfrastructure",
+          "table_candidates": [
+            "urban_infrastructure",
+            "urban_infrastructures",
+            "urban_infrastructurees"
+          ]
+        },
+        {
+          "entity": "UserRole",
+          "table_candidates": [
+            "user_role",
+            "user_roles",
+            "user_rolees"
+          ]
+        },
+        {
+          "entity": "VMScan",
+          "table_candidates": [
+            "vm_scan",
+            "vm_scans",
+            "vm_scanes"
+          ]
+        },
+        {
+          "entity": "VectorIndex",
+          "table_candidates": [
+            "vector_index",
+            "vector_indexs",
+            "vector_indexes"
+          ]
+        },
+        {
+          "entity": "Vulnerability",
+          "table_candidates": [
+            "vulnerability",
+            "vulnerabilitys",
+            "vulnerabilityes",
+            "vulnerabilities"
+          ]
+        },
+        {
+          "entity": "VulnerabilityComplianceMapping",
+          "table_candidates": [
+            "vulnerability_compliance_mapping",
+            "vulnerability_compliance_mappings",
+            "vulnerability_compliance_mappinges"
+          ]
+        },
+        {
+          "entity": "WebEndpoint",
+          "table_candidates": [
+            "web_endpoint",
+            "web_endpoints",
+            "web_endpointes"
+          ]
+        },
+        {
+          "entity": "WeeklySecurityReport",
+          "table_candidates": [
+            "weekly_security_report",
+            "weekly_security_reports",
+            "weekly_security_reportes"
+          ]
+        },
+        {
+          "entity": "Workflow",
+          "table_candidates": [
+            "workflow",
+            "workflows",
+            "workflowes"
+          ]
+        },
+        {
+          "entity": "WorkflowAlert",
+          "table_candidates": [
+            "workflow_alert",
+            "workflow_alerts",
+            "workflow_alertes"
+          ]
+        },
+        {
+          "entity": "WorkflowAlertRule",
+          "table_candidates": [
+            "workflow_alert_rule",
+            "workflow_alert_rules",
+            "workflow_alert_rulees"
+          ]
+        },
+        {
+          "entity": "WorkflowApproval",
+          "table_candidates": [
+            "workflow_approval",
+            "workflow_approvals",
+            "workflow_approvales"
+          ]
+        },
+        {
+          "entity": "WorkflowRollback",
+          "table_candidates": [
+            "workflow_rollback",
+            "workflow_rollbacks",
+            "workflow_rollbackes"
+          ]
+        },
+        {
+          "entity": "WorkflowRun",
+          "table_candidates": [
+            "workflow_run",
+            "workflow_runs",
+            "workflow_runes"
+          ]
+        },
+        {
+          "entity": "WorkflowRunStep",
+          "table_candidates": [
+            "workflow_run_step",
+            "workflow_run_steps",
+            "workflow_run_stepes"
+          ]
+        },
+        {
+          "entity": "WorkflowSLA",
+          "table_candidates": [
+            "workflow_sla",
+            "workflow_slas",
+            "workflow_slaes"
+          ]
+        },
+        {
+          "entity": "WorkflowTemplate",
+          "table_candidates": [
+            "workflow_template",
+            "workflow_templates",
+            "workflow_templatees"
+          ]
+        },
+        {
+          "entity": "ZenFirewall",
+          "table_candidates": [
+            "zen_firewall",
+            "zen_firewalls",
+            "zen_firewalles"
+          ]
+        },
+        {
+          "entity": "ZeroTrustAlert",
+          "table_candidates": [
+            "zero_trust_alert",
+            "zero_trust_alerts",
+            "zero_trust_alertes"
+          ]
+        },
+        {
+          "entity": "ZeroTrustPolicy",
+          "table_candidates": [
+            "zero_trust_policy",
+            "zero_trust_policys",
+            "zero_trust_policyes",
+            "zero_trust_policies"
+          ]
+        }
+      ]
+    }
+  },
+  "note": "shipped = apps/web/src, the only tree the entry point reaches. quarantined = apps/web/quarantine, 908 modules nothing imported (measured 21 Dec 2026). The 402 figure in conversation and in docs/decisions/2026-12-21-entity-vocabulary.md is the combined one; the product only ever reads the shipped 44."
 }

@@ -50,3 +50,33 @@ them are.
   silently, and `entity-store-projection.json` records how much of it the store can reach.
 - The next P5 work is a per-entity decision, not a mapping pass. The input to that decision is which
   of the 464 the product actually needs; that is the owner's call, not a measurement.
+
+## Follow-up, same day: two thirds of the "402" were files nothing loaded
+
+The 402 figure was measured over the whole tree. It was measured wrong, in the direction that
+flattered the backlog: `scripts/ops/measure_page_reachability.py` walks the import graph from
+`apps/web/src/main.jsx` and found **908 of 1,263 modules unreachable**, including **684 of 784 page
+files**. There is no `import.meta.glob`, no `React.lazy` and no template-string dynamic import in the
+tree, so the static graph is the whole graph.
+
+The 908 were moved to `apps/web/quarantine/` with a manifest and a README (they are preserved, not
+deleted; restoring one is a `git mv` plus an import in `App.jsx`). Measured after the move:
+
+| | combined | shipped | quarantined |
+|---|---|---|---|
+| Entities called | 464 | **96** | 425 |
+| No explicit route | 402 | **44** | 382 |
+| …servable by the store route | 5 | **2** | 5 |
+
+So B24 is a 44-entity backlog, not 402, and the shipped surface is 96 entities and 16 functions, not
+464 and 137. Both figures are now pinned: `docs/product-surface/coverage-baseline.json` holds the
+shipped one and `entity-store-projection.json` holds both scopes with the reason they differ.
+
+Two guards: `tests/test_frontend_reachability.py` fails if any module under `src/` becomes
+unreachable again, and if the quarantine manifest and the tree disagree. `test_product_surface.py`
+recomputes the adapter's header, which now states the shipped figures.
+
+Three tests were found asserting on files that ship nothing, and were repointed rather than deleted:
+`attack-paths.test.mjs` guarded a second `pages/cloud/AttackPathsPage.jsx` (the router loads the
+redteam one), and `test_answer_card.py` guarded `shared/PageFooter.jsx`, which only quarantined pages
+imported, so the shipped app renders no footer at all.

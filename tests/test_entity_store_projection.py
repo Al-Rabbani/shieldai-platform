@@ -36,12 +36,24 @@ def _recomputed() -> dict:
 def test_the_committed_projection_matches_a_fresh_measurement():
     committed = json.loads(PROJECTION.read_text(encoding="utf-8"))
     fresh = _recomputed()
-    assert committed["entities_used"] == fresh["entities_used"]
-    assert committed["entities_mapped"] == fresh["entities_mapped"]
-    assert committed["entities_unserved"] == fresh["entities_unserved"]
-    assert committed["store_candidates"] == fresh["store_candidates"]
-    assert committed["declared_without_tenant_id"] == fresh["declared_without_tenant_id"]
-    assert committed["undeclared_table"] == fresh["undeclared_table"]
+    for key in ("entities_used", "entities_mapped", "entities_unserved", "store_candidates",
+                "declared_without_tenant_id", "undeclared_table"):
+        assert committed[key] == fresh[key], key
+    for scope in ("shipped", "quarantined"):
+        for key in ("entities_used", "entities_unserved", "store_candidates"):
+            assert committed["scopes"][scope][key] == fresh["scopes"][scope][key], (scope, key)
+
+
+def test_the_shipped_scope_is_smaller_than_the_combined_one():
+    """After 908 unreachable modules were quarantined, the product reads 44 unserved entities rather
+    than 402. A projection that only reports the combined tree would keep quoting a number that no
+    longer describes anything a user can reach."""
+    fresh = _recomputed()
+    shipped = fresh["scopes"]["shipped"]
+    assert shipped["entities_unserved"] == 44
+    assert shipped["store_candidates"] == 2
+    assert fresh["entities_unserved"] == 402, "the combined figure is the recorded finding"
+    assert shipped["entities_unserved"] < fresh["entities_unserved"]
 
 
 def test_the_three_buckets_account_for_every_unserved_entity():
@@ -68,6 +80,8 @@ def test_a_plural_table_name_is_matched():
     """The platform names tables in the plural and the frontend names entities in the singular, so an
     exact comparison under-reports. Measured before the plural candidates existed: 1 match, not 6."""
     fresh = _recomputed()
+    # AccessReview and AccessReviewItem are read only by quarantined files now, so the plural matching
+    # is checked on the combined scope, where the original 402 measurement lives.
     matched = {entry["entity"] for entry in fresh["store"]}
     assert "AccessReview" in matched, matched
     assert "AccessReviewItem" in matched, matched

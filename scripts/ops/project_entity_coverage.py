@@ -30,6 +30,7 @@ REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "apps" / "web" / "src"
 ADAPTER = SRC / "api" / "base44Client.js"
 MIGRATIONS = REPO / "migrations"
+QUARANTINE = REPO / "apps" / "web" / "quarantine"
 PROJECTION = REPO / "docs" / "product-surface" / "entity-store-projection.json"
 
 
@@ -51,13 +52,17 @@ def block_keys(source: str, marker: str) -> set[str]:
     return set(re.findall(r"^\s{2}([A-Za-z_][A-Za-z0-9_]*)\s*:", source[start:end], re.M))
 
 
-def entities_used() -> set[str]:
+def entities_used(roots: list[Path] | None = None) -> set[str]:
+    """Entity names referenced under the given roots. Default: the shipped surface only."""
     names: set[str] = set()
-    for path in SRC.rglob("*.js*"):
-        if path == ADAPTER:
+    for root in roots or [SRC]:
+        if not root.exists():
             continue
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        names |= set(re.findall(r"base44\.entities\.([A-Za-z_][A-Za-z0-9_]*)\s*\.", text))
+        for path in root.rglob("*.js*"):
+            if path == ADAPTER:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            names |= set(re.findall(r"base44\.entities\.([A-Za-z_][A-Za-z0-9_]*)\s*\.", text))
     return names
 
 
@@ -124,9 +129,9 @@ def table_candidates(name: str) -> list[str]:
     return out
 
 
-def project() -> dict:
+def project(roots: list[Path] | None = None) -> dict:
     adapter = ADAPTER.read_text(encoding="utf-8")
-    used = entities_used()
+    used = entities_used(roots)
     mapped = block_keys(adapter, "const ENTITY_ROUTES = {")
     tables = declared_tables()
     unserved = sorted(used - mapped)
@@ -169,7 +174,23 @@ def main() -> int:
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
 
-    result = project()
+    shipped = project([SRC])
+    quarantined = project([QUARANTINE])
+    combined = project([SRC, QUARANTINE])
+    # The top-level figures are the COMBINED tree, because that is the finding recorded on 21 Dec
+    # (402 unserved, 5 servable). The scopes below separate what ships from what was quarantined, and
+    # the shipped scope is the one that matters for the product.
+    result = dict(combined)
+    result["scopes"] = {
+        "shipped": {k: shipped[k] for k in shipped if k != "basis"},
+        "quarantined": {k: quarantined[k] for k in quarantined if k != "basis"},
+    }
+    result["note"] = (
+        "shipped = apps/web/src, the only tree the entry point reaches. quarantined = "
+        "apps/web/quarantine, 908 modules nothing imported (measured 21 Dec 2026). The 402 figure in "
+        "conversation and in docs/decisions/2026-12-21-entity-vocabulary.md is the combined one; the "
+        "product only ever reads the shipped 44."
+    )
     if args.write:
         PROJECTION.parent.mkdir(parents=True, exist_ok=True)
         PROJECTION.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
@@ -179,12 +200,15 @@ def main() -> int:
         print(json.dumps(result, indent=2))
         return 0
 
-    print(f"entities the frontend calls : {result['entities_used']}")
-    print(f"  mapped by the adapter     : {result['entities_mapped']}")
-    print(f"  left to the store route   : {result['entities_unserved']}")
-    print(f"    table declared + tenant_id : {result['store_candidates']}")
-    print(f"    table declared, no tenant_id : {result['declared_without_tenant_id']}")
-    print(f"    table not declared in a migration : {result['undeclared_table']}")
+    for label, scope in (("combined", result), ("shipped", result["scopes"]["shipped"]),
+                         ("quarantined", result["scopes"]["quarantined"])):
+        print(f"[{label}]")
+        print(f"  entities called            : {scope['entities_used']}")
+        print(f"  mapped by the adapter      : {scope['entities_mapped']}")
+        print(f"  left to the store route    : {scope['entities_unserved']}")
+        print(f"    table declared + tenant_id : {scope['store_candidates']}")
+        print(f"    table declared, no tenant_id : {scope['declared_without_tenant_id']}")
+        print(f"    table not declared in a migration : {scope['undeclared_table']}")
     print(f"tables declared in migrations : {result['tables_declared_in_migrations']}")
     return 0
 
