@@ -80,3 +80,44 @@ Three tests were found asserting on files that ship nothing, and were repointed 
 `attack-paths.test.mjs` guarded a second `pages/cloud/AttackPathsPage.jsx` (the router loads the
 redteam one), and `test_answer_card.py` guarded `shared/PageFooter.jsx`, which only quarantined pages
 imported, so the shipped app renders no footer at all.
+
+## Follow-up: the cheap fix is an alias, and it does not hold
+
+The 44 shipped entities with no route have a tempting one-commit answer: point each name at a table
+that already exists under a similar name. `ContainmentAction` → `incident_containment_actions`,
+`BoardReport` → `custom_reports`, `DataCatalog` → `data_inventory`, `SlackAlertSetting` →
+`webhook_endpoints`. Fifteen such pairs looked plausible enough to test.
+
+`scripts/ops/project_entity_aliases.py` scores each pair on two gates: does the table answer the fields
+the page actually reads, and is it the same object. The field lists come from the app's entity schema,
+or, where that was not available, from the page that reads it — a guessed contract would have measured
+my assumptions instead of the product.
+
+| entity | table | fields answered | verdict |
+|---|---|---|---|
+| PostureAlertConfig | drift_alert_configs | **100%** (1 of 1) | **different question** |
+| ContainmentAction | incident_containment_actions | 33% (5 of 15) | too few columns |
+| ComplianceEvidenceAudit | compliance_assessment_history | 33% (1 of 3) | too few columns |
+| SlackAlertSetting | webhook_endpoints | 20% (1 of 5) | too few columns |
+| LicenseRisk, NationalThreat | component_lifecycle, threat_intel_advisories | 10% | too few columns |
+| Organization, MSSPClientOrganization | org_settings, mssp_onboarding_records | 7–8% | too few columns |
+| DataCatalog, EvidenceLibrary, BoardReport, CopilotReport, OrganizationRiskProfile, SBOM, SelfHealingEvent | data_inventory, finding_evidence, custom_reports ×2, risk_register, component_lifecycle, remediation_plans | 0% | too few columns |
+
+**0 of 15.** The most useful row is the first. `PostureAlertConfig` answers 100% of what its page reads,
+because the page reads exactly one boolean, `is_enabled` — and it still must be refused: the page asks
+whether an alert fires when the **posture score drops**, while `drift_alert_configs` configures
+**configuration drift** alerts. Reading that column would put a confident "enabled" in front of a
+different question, which is the same failure as a dashboard printing a zero it did not measure.
+
+Two of the rejections are worth naming because the words are identical and the objects are not:
+`custom_reports` is a **saved query** (columns, filters, row limit) and `BoardReport` is a **generated
+document** (period, measured figures, content). `data_inventory` inventories database tables;
+`DataCatalog` is a catalogue of datasets with owners.
+
+`tests/test_entity_aliases.py` (8) pins the result: no candidate is an alias today, every candidate
+states where its contract came from, every rejection carries a reason, the column gate refuses
+ContainmentAction, the full-coverage case is refused on meaning, and the no-table branch is exercised
+directly. Adding an alias later is allowed, but it has to change that test with evidence.
+
+So the 44 stay a build-or-delete backlog. The next build is the first of the "generated from measured
+data" family, where no collector is needed because the figures already exist.
