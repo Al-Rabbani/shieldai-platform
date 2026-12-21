@@ -3,14 +3,18 @@
 Static-first SPA. No framework, no build step, no dependencies. Serve the
 directory as-is; there is nothing to compile.
 
-## Deploy
+## NOT PUBLISHED — reference only
 
-    rsync -a --delete web/app-v2/ root@<host>:/var/www/app-v2/
-    chown -R www-data:www-data /var/www/app-v2
+**Do not rsync this directory to the host.** The deploy instruction that used to live here targeted
+`/var/www/app-v2/`, which is the same path `scripts/ops/deploy.sh` publishes the built React app
+(`apps/web/dist`) to. Following it would replace an artifact whose bytes are verified against its own
+build with one that nothing verifies, and it would do so with `--delete`.
 
-Served by the existing nginx `root /var/www`, so no nginx change is required.
-Reach it at `/app-v2/index.html` on the app host. The directory index 403s on
-this nginx config, hence the explicit `index.html` path.
+This directory is kept as a reference implementation: it is the smallest honest reading of the same
+API (8 pages, 13 endpoints, no mock data, no comforting zeros), and its rules are the ones B24 and B25
+ask for. The declared product surface is recorded in
+`docs/decisions/2026-12-21-product-surface.md`; whether the front door is this client, `apps/web` or
+the single-file `gds_app.html` is still open.
 
 ## Layout
 
