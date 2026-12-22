@@ -12,6 +12,7 @@ export default function AIResponseModal({ title, loading, response, codeOutput, 
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
   const [elapsed, setElapsed] = useState(0);
   const timerRef = useRef(null);
 
@@ -41,19 +42,29 @@ export default function AIResponseModal({ title, loading, response, codeOutput, 
     URL.revokeObjectURL(url);
   }
 
+  /* "Saved" used to appear whether or not anything was stored: the create() rejection was swallowed and the
+   * flag was set unconditionally. A confirmation is the reason a person stops keeping their own copy, so it is
+   * now only shown after the platform confirms the row. */
   async function saveToReport() {
     if (!response || saving) return;
     setSaving(true);
-    await base44.entities.CopilotReport.create({
-      report_type: "soc_summary",
-      title: title || "Co-Pilot Response",
-      audience: "security_team",
-      executive_summary: response.slice(0, 2000),
-      status: "ready",
-    }).catch(() => {});
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setSaveError(null);
+    try {
+      const stored = await base44.entities.CopilotReport.create({
+        report_type: "soc_summary",
+        title: title || "Co-Pilot Response",
+        audience: "security_team",
+        executive_summary: response.slice(0, 2000),
+        status: "ready",
+      });
+      if (!stored || !stored.id) throw new Error("The platform did not return the stored report.");
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (error) {
+      setSaveError(error?.message || "The report was not saved.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -113,6 +124,7 @@ export default function AIResponseModal({ title, loading, response, codeOutput, 
               <div className="flex items-center gap-3 mt-4 pt-3 border-t border-slate-800">
                 <button onClick={copyCode} className="text-[11px] font-medium text-blue-400 hover:text-blue-300">📋 {copied ? "Copied!" : "Copy"}</button>
                 <button onClick={saveToReport} disabled={saving} className="text-[11px] font-medium text-blue-400 hover:text-blue-300 disabled:opacity-50">💾 {saving ? "Saving..." : saved ? "Saved!" : "Save to Report"}</button>
+                {saveError && <span className="text-[10px] text-red-400 ml-2" title={saveError}>Not saved: {saveError}</span>}
                 {onRegenerate && (
                   <button onClick={onRegenerate} className="text-[11px] font-medium text-blue-400 hover:text-blue-300">🔄 Regenerate</button>
                 )}

@@ -527,10 +527,13 @@ app.include_router(slo_router)
 # reasoning.routes, and all six tables it reads (conversation_threads, copilot_memory, cost_records,
 # capability_decisions, knowledge_documents, missions). Nothing here needed rewriting to fit main.
 from gds_api.copilot_api import router as copilot_router  # noqa: E402
+from gds_api.copilot_history_api import router as copilot_history_api
 from gds_api.copilot_orchestrate_api import router as copilot_orchestrate_router  # noqa: E402
 
 app.include_router(copilot_router)
 app.include_router(copilot_orchestrate_router)
+# The Co-Pilot's own history (missions) and the answers an operator kept (m155).
+app.include_router(copilot_history_api)
 
 # --- OpenAPI security declarations (P4 / B21) ------------------------------------------------
 # The API had no securitySchemes at all: 0 of 324 operations declared how they are authenticated,

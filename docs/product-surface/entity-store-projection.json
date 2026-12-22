@@ -1,12 +1,12 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 462,
-  "entities_mapped": 71,
-  "entities_unserved": 394,
+  "entities_mapped": 73,
+  "entities_unserved": 392,
   "store_candidates": 9,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 384,
-  "tables_declared_in_migrations": 87,
+  "undeclared_table": 382,
+  "tables_declared_in_migrations": 88,
   "store": [
     {
       "entity": "AccessReview",
@@ -836,14 +836,6 @@
       ]
     },
     {
-      "entity": "CopilotReport",
-      "table_candidates": [
-        "copilot_report",
-        "copilot_reports",
-        "copilot_reportes"
-      ]
-    },
-    {
       "entity": "CopilotRiskDecision",
       "table_candidates": [
         "copilot_risk_decision",
@@ -857,14 +849,6 @@
         "copilot_safety_event",
         "copilot_safety_events",
         "copilot_safety_eventes"
-      ]
-    },
-    {
-      "entity": "CopilotSession",
-      "table_candidates": [
-        "copilot_session",
-        "copilot_sessions",
-        "copilot_sessiones"
       ]
     },
     {
@@ -3158,12 +3142,12 @@
   "scopes": {
     "shipped": {
       "entities_used": 94,
-      "entities_mapped": 71,
-      "entities_unserved": 36,
+      "entities_mapped": 73,
+      "entities_unserved": 34,
       "store_candidates": 6,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 30,
-      "tables_declared_in_migrations": 87,
+      "undeclared_table": 28,
+      "tables_declared_in_migrations": 88,
       "store": [
         {
           "entity": "BoardReport",
@@ -3248,22 +3232,6 @@
             "copilot_audit_log",
             "copilot_audit_logs",
             "copilot_audit_loges"
-          ]
-        },
-        {
-          "entity": "CopilotReport",
-          "table_candidates": [
-            "copilot_report",
-            "copilot_reports",
-            "copilot_reportes"
-          ]
-        },
-        {
-          "entity": "CopilotSession",
-          "table_candidates": [
-            "copilot_session",
-            "copilot_sessions",
-            "copilot_sessiones"
           ]
         },
         {
@@ -3441,12 +3409,12 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 71,
+      "entities_mapped": 73,
       "entities_unserved": 381,
       "store_candidates": 6,
       "declared_without_tenant_id": 1,
       "undeclared_table": 374,
-      "tables_declared_in_migrations": 87,
+      "tables_declared_in_migrations": 88,
       "store": [
         {
           "entity": "AccessReview",

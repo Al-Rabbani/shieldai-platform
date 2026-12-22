@@ -119,6 +119,14 @@ const ENTITY_ROUTES = {
   /* Item 26. CustomReportsPage runs real reports over six served sources; only the saved definition had no
    * table, and the refused Drive function already told the user the report was stored on the platform. */
   CustomReport: { path: "/custom-reports" },
+  /* The Co-Pilot's history is the mission register, not a second one: every mission and every chat turn is a
+   * row in `missions`. The sidebar read CopilotSession, which has no table, so it said "No sessions yet" for
+   * every tenant while the missions existed. GET /copilot/sessions joins the mission's own task count, and
+   * reports channel as null because the platform records no channel. */
+  CopilotSession: { path: "/copilot/sessions" },
+  /* "Save Report" wrote CopilotReport, swallowed the rejection and then said "Saved". m155 gives it a table
+   * and POST /copilot/reports refuses a blank title or body rather than storing a document that is not one. */
+  CopilotReport: { path: "/copilot/reports" },
   RemediationTemplate: { path: "/remediation-templates" },
 
   /* The settings page reads and saves org settings; both calls used to be swallowed, so nothing was ever written. The
