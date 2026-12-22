@@ -10,8 +10,8 @@
  * 1,263 files / 464 entities / 137 functions described a tree where two thirds of the pages were
  * unreachable from the entry point, and tests/test_product_surface.py recomputes every number below
  * and fails if this comment and the code disagree):
- *   entities.<Name>.list 223, .filter 45, .update 32, .create 29, .delete 10,
- *   .bulkUpdate 20, .subscribe 6, .bulkCreate 4, .get 0, .count 2   over 96 distinct entity names
+ *   entities.<Name>.list 222, .filter 45, .update 32, .create 29, .delete 10,
+ *   .bulkUpdate 19, .subscribe 6, .bulkCreate 3, .get 0, .count 2   over 95 distinct entity names
  *   functions.invoke 35 times over 17 distinct function names
  *   auth.me 9, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
  *   .updateMe 1
@@ -321,6 +321,10 @@ const REFUSAL_REASONS = {
 };
 
 const FUNCTION_ROUTES = {
+  /* lib/slaTargets.js reads the hours the server actually clocks findings with. It used to read the SlaTarget
+   * entity, which has no table, so every countdown fell back to a client default that disagreed with the server
+   * on low (336h vs 720h), invented a deadline for info, and ignored the tenant's own setting. */
+  slaTargets: { path: '/sla/targets', method: 'GET' },
   /* AssignmentRulesPage's escalate button asked this name and nothing answered it, while the platform has run the
    * age policy from scripts/ops/escalate_stale_findings.py by cron since step 14 - /executive/risk-score has been
    * counting the stale findings all along. POST /findings/escalate-stale runs that same policy. The page's own

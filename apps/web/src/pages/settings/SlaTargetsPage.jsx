@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import {
   DEFAULT_SLA_HOURS,
-  SLA_SEVERITIES,
+  NO_DEADLINE_SEVERITIES,
   formatSlaHours,
   loadSlaTargets,
   resetSlaTargetsCache,
@@ -17,6 +17,14 @@ const SEV_STYLE = {
   info: "text-slate-300 border-slate-600 bg-slate-700/20",
 };
 
+/**
+ * Only critical, high and medium are settable, because org_settings carries a column for exactly those three and
+ * that table is the only store the server's finding clock reads. The page used to offer five severities and save
+ * them to SlaTarget, an entity with no table: the write was discarded, and low/info were shown as editable hours
+ * the server never applied. Low is stated as the platform default and info as not clocked, because both are.
+ */
+const SETTABLE = ["critical", "high", "medium"];
+
 export default function SlaTargetsPage() {
   const [rows, setRows] = useState({});
   const [values, setValues] = useState({ ...DEFAULT_SLA_HOURS });
@@ -26,14 +34,14 @@ export default function SlaTargetsPage() {
 
   useEffect(() => {
     (async () => {
-      const existing = await base44.entities.SlaTarget.list("-created_date", 50).catch(() => []);
-      const map = {};
+      const org = await base44.entities.OrgSettings.list("-created_date", 1).catch(() => []);
+      const row = (org || [])[0] || {};
       const next = { ...DEFAULT_SLA_HOURS };
-      (existing || []).forEach((row) => {
-        map[row.severity] = row;
-        if (Number(row.hours) > 0) next[row.severity] = Number(row.hours);
+      SETTABLE.forEach((severity) => {
+        const stored = Number(row[`sla_${severity}_hours`]);
+        if (Number.isFinite(stored) && stored > 0) next[severity] = stored;
       });
-      setRows(map);
+      setRows(row);
       setValues(next);
       setLoading(false);
     })();
@@ -48,23 +56,22 @@ export default function SlaTargetsPage() {
     setSaving(true);
     setMessage(null);
     try {
-      const updates = [];
-      const creates = [];
-      SLA_SEVERITIES.forEach((severity) => {
+      const payload = { ...(rows || {}) };
+      delete payload.stored;
+      delete payload.updated_at;
+      SETTABLE.forEach((severity) => {
         const hours = Number(values[severity]);
         if (!Number.isFinite(hours) || hours <= 0) return;
-        const existing = rows[severity];
-        if (existing) {
-          if (Number(existing.hours) !== hours) updates.push({ id: existing.id, hours });
-        } else {
-          creates.push({ severity, hours });
-        }
+        payload[`sla_${severity}_hours`] = hours;
       });
-      if (updates.length) await base44.entities.SlaTarget.bulkUpdate(updates);
-      if (creates.length) await base44.entities.SlaTarget.bulkCreate(creates);
-      resetSlaTargetsCache();
-      await loadSlaTargets();
-      setMessage(`Deadlines saved · countdowns and the SLA radar now use these hours.`);
+      const saved = await base44.entities.OrgSettings.upsert(payload);
+      if (saved?.stored === false) {
+        setMessage("The platform answered but reported the hours were not stored.");
+      } else {
+        resetSlaTargetsCache();
+        await loadSlaTargets();
+        setMessage("Deadlines saved. Countdowns, warning badges and the SLA radar now use these hours.");
+      }
     } catch (error) {
       setMessage(`Could not save: ${error.message}`);
     }
@@ -91,7 +98,10 @@ export default function SlaTargetsPage() {
           </div>
         ) : (
           <div className="space-y-2.5">
-            {SLA_SEVERITIES.map((severity) => (
+            {["critical", "high", "medium", "low", "info"].map((severity) => {
+              const editable = SETTABLE.includes(severity);
+              const clocked = !NO_DEADLINE_SEVERITIES.includes(severity);
+              return (
               <div key={severity} className="flex flex-wrap items-center gap-2.5">
                 <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border w-20 text-center ${SEV_STYLE[severity]}`}>
                   {severity}
@@ -99,15 +109,26 @@ export default function SlaTargetsPage() {
                 <input
                   type="number"
                   min="1"
-                  value={values[severity]}
+                  value={editable ? values[severity] : ""}
+                  placeholder={editable ? "" : formatSlaHours(values[severity])}
+                  disabled={!editable}
                   onChange={(e) => change(severity, e.target.value)}
-                  className="w-24 px-2.5 py-1.5 rounded-lg text-xs bg-[#0a0f1e] border border-slate-700 text-white focus:border-blue-500 outline-none"
+                  className="w-24 px-2.5 py-1.5 rounded-lg text-xs bg-[#0a0f1e] border border-slate-700 text-white focus:border-blue-500 outline-none disabled:opacity-50"
                   aria-label={`${severity} deadline in hours`}
                 />
-                <span className="text-[11px] text-slate-500">hours before the deadline</span>
-                <span className="ml-auto text-[11px] font-mono text-slate-400">{formatSlaHours(values[severity])}</span>
+                <span className="text-[11px] text-slate-500">
+                  {!clocked
+                    ? "not clocked · the server sets no deadline for this severity"
+                    : editable
+                      ? "hours before the deadline"
+                      : "platform default · org_settings has no column for this severity"}
+                </span>
+                <span className="ml-auto text-[11px] font-mono text-slate-400">
+                  {clocked ? formatSlaHours(values[severity]) : "—"}
+                </span>
               </div>
-            ))}
+              );
+            })}
             <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
               <button
                 onClick={save}
@@ -123,7 +144,8 @@ export default function SlaTargetsPage() {
       </div>
 
       <p className="text-[10px] text-slate-600">
-        A finding with its own SLA date keeps that date; these hours apply whenever no SLA has been set.
+        These are the hours the server clocks findings with. A finding that already carries its own SLA date keeps
+        that date; these apply to the rest. Informational observations are recorded and deliberately not clocked.
       </p>
     </div>
   );

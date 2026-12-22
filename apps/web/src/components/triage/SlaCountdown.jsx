@@ -1,12 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
-import { loadSlaTargets, slaHours, subscribeSlaHours } from "@/lib/slaTargets";
+import { hasDeadline, loadSlaTargets, slaHours, subscribeSlaHours } from "@/lib/slaTargets";
 
+/**
+ * The finding's own deadline wins, because the server wrote it from org_settings. The fallback exists only for a
+ * finding the server never clocked, and it now returns null instead of a guess: a severity the server does not
+ * clock (info) has no deadline to show, and a severity missing from the map is a reason to show nothing rather
+ * than to invent a week.
+ */
 export function slaDeadline(finding) {
   if (finding.sla_deadline) return new Date(finding.sla_deadline);
+  const severity = String(finding.severity || finding.normalized_severity || "").toLowerCase();
+  if (!severity || !hasDeadline(severity)) return null;
   const base = finding.detected_at || finding.created_date;
   if (!base) return null;
-  return new Date(new Date(base).getTime() + (slaHours()[finding.severity] || 168) * 3600000);
+  const hours = Number(slaHours()[severity]);
+  if (!Number.isFinite(hours) || hours <= 0) return null;
+  return new Date(new Date(base).getTime() + hours * 3600000);
 }
 
 function formatRemaining(ms) {
