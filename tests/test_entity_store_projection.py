@@ -57,7 +57,10 @@ def test_the_shipped_scope_is_smaller_than_the_combined_one():
     # 2 -> 5 on 21 Dec: m146 declared board_reports, m147 compliance_gaps, m148 teams. BoardReport,
     # ComplianceGap and Team left the undeclared bucket and are served by the store route. The number
     # moves when a table is built, which is the point of pinning it.
-    assert shipped["store_candidates"] == 5
+    # 5 -> 6 on 22 Dec, and NOTHING WAS BUILT: the projection simply did not read ENTITY_STORE_MAP, so
+    # ContainmentAction was counted as having no store while the route had been serving it from
+    # incident_containment_actions. A pin can also move because the measurement was wrong.
+    assert shipped["store_candidates"] == 6
     # 402 -> 401 for the same reason: the combined tree counts EvidenceActivity as unserved until it had
     # a route. The recorded finding is the measurement, and the measurement moved.
     assert fresh["entities_unserved"] == 394, "the combined figure is the recorded finding"

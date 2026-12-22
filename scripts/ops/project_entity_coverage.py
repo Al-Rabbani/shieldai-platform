@@ -28,6 +28,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "apps" / "web" / "src"
+STORE_ROUTE = Path(__file__).resolve().parents[2] / "apps" / "api" / "gds_api" / "entity_read_api.py"
 ADAPTER = SRC / "api" / "base44Client.js"
 MIGRATIONS = REPO / "migrations"
 QUARANTINE = REPO / "apps" / "web" / "quarantine"
@@ -129,6 +130,29 @@ def table_candidates(name: str) -> list[str]:
     return out
 
 
+def curated_store_map() -> dict[str, str]:
+    """The hand-declared store names in entity_read_api.py, parsed from that module's source.
+
+    The store route keeps ENTITY_STORE_MAP because the plural convention cannot reach a PREFIXED table:
+    ContainmentAction reads incident_containment_actions. This script did not know about it, so it
+    counted ContainmentAction as having no store at all while the route had been serving it - an
+    inventory that sends the next build at something that already exists. Parsed rather than imported
+    because the API module needs the application's dependencies; a parse that finds nothing RAISES,
+    because a silent zero here reads as "no curated mappings" and restores the over-count.
+    """
+    source = STORE_ROUTE.read_text(encoding="utf-8")
+    start = source.find("ENTITY_STORE_MAP")
+    if start < 0:
+        raise SystemExit(f"{STORE_ROUTE} no longer declares ENTITY_STORE_MAP; this script's model of the "
+                         "store route is stale, so it will not report a coverage figure it cannot justify")
+    block = source[start:source.find("\n}", start)]
+    pairs = re.findall(r'^\s{4}"(\w+)":\s*\(\s*"([a-z0-9_]+)"', block, re.M)
+    if not pairs:
+        raise SystemExit(f"ENTITY_STORE_MAP in {STORE_ROUTE} parsed to zero entries; the block format "
+                         "changed and a silent empty map would over-count the backlog again")
+    return dict(pairs)
+
+
 def project(roots: list[Path] | None = None) -> dict:
     adapter = ADAPTER.read_text(encoding="utf-8")
     used = entities_used(roots)
@@ -136,9 +160,22 @@ def project(roots: list[Path] | None = None) -> dict:
     tables = declared_tables()
     unserved = sorted(used - mapped)
 
+    curated = curated_store_map()
     store, no_tenant, undeclared = [], [], []
     for name in unserved:
         candidates = table_candidates(name)
+        # A curated mapping names a table the convention cannot derive. It is only trusted as far as the
+        # migrations go: a mapped table the migrations do not declare is reported with the mapping shown,
+        # never counted as served on the route's word alone.
+        if name in curated:
+            table = curated[name]
+            if table in tables:
+                (store if tables[table] else no_tenant).append(
+                    {"entity": name, "table": table, "via": "entity_store_map"}
+                )
+                continue
+            undeclared.append({"entity": name, "table_candidates": candidates, "curated_table": table})
+            continue
         matched = next((c for c in candidates if c in tables), None)
         if matched is None:
             undeclared.append({"entity": name, "table_candidates": candidates})

@@ -3,9 +3,9 @@
   "entities_used": 462,
   "entities_mapped": 71,
   "entities_unserved": 394,
-  "store_candidates": 8,
+  "store_candidates": 9,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 385,
+  "undeclared_table": 384,
   "tables_declared_in_migrations": 87,
   "store": [
     {
@@ -23,6 +23,11 @@
     {
       "entity": "ComplianceGap",
       "table": "compliance_gaps"
+    },
+    {
+      "entity": "ContainmentAction",
+      "table": "incident_containment_actions",
+      "via": "entity_store_map"
     },
     {
       "entity": "CorrectiveAction",
@@ -756,14 +761,6 @@
         "container_vulnerabilitys",
         "container_vulnerabilityes",
         "container_vulnerabilities"
-      ]
-    },
-    {
-      "entity": "ContainmentAction",
-      "table_candidates": [
-        "containment_action",
-        "containment_actions",
-        "containment_actiones"
       ]
     },
     {
@@ -3163,9 +3160,9 @@
       "entities_used": 94,
       "entities_mapped": 71,
       "entities_unserved": 36,
-      "store_candidates": 5,
+      "store_candidates": 6,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 31,
+      "undeclared_table": 30,
       "tables_declared_in_migrations": 87,
       "store": [
         {
@@ -3175,6 +3172,11 @@
         {
           "entity": "ComplianceGap",
           "table": "compliance_gaps"
+        },
+        {
+          "entity": "ContainmentAction",
+          "table": "incident_containment_actions",
+          "via": "entity_store_map"
         },
         {
           "entity": "IncidentTimeline",
@@ -3238,14 +3240,6 @@
             "compliance_recommendation",
             "compliance_recommendations",
             "compliance_recommendationes"
-          ]
-        },
-        {
-          "entity": "ContainmentAction",
-          "table_candidates": [
-            "containment_action",
-            "containment_actions",
-            "containment_actiones"
           ]
         },
         {
@@ -3449,9 +3443,9 @@
       "entities_used": 425,
       "entities_mapped": 71,
       "entities_unserved": 381,
-      "store_candidates": 5,
+      "store_candidates": 6,
       "declared_without_tenant_id": 1,
-      "undeclared_table": 375,
+      "undeclared_table": 374,
       "tables_declared_in_migrations": 87,
       "store": [
         {
@@ -3461,6 +3455,11 @@
         {
           "entity": "AccessReviewItem",
           "table": "access_review_items"
+        },
+        {
+          "entity": "ContainmentAction",
+          "table": "incident_containment_actions",
+          "via": "entity_store_map"
         },
         {
           "entity": "CorrectiveAction",
@@ -4165,14 +4164,6 @@
             "container_vulnerabilitys",
             "container_vulnerabilityes",
             "container_vulnerabilities"
-          ]
-        },
-        {
-          "entity": "ContainmentAction",
-          "table_candidates": [
-            "containment_action",
-            "containment_actions",
-            "containment_actiones"
           ]
         },
         {
