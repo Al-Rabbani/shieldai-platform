@@ -210,3 +210,94 @@ def test_both_entities_are_mapped_to_the_routes_that_serve_them():
     adapter = _code_only(ADAPTER.read_text(encoding="utf-8"))
     assert 'CopilotSession: { path: "/copilot/sessions" }' in adapter
     assert 'CopilotReport: { path: "/copilot/reports" }' in adapter
+
+
+# --- the per-agent audit trail is the task lifecycle, not a second table --------------------------------------
+
+
+def _task(**overrides):
+    base = {
+        "id": "t1",
+        "agent_id": "ai-vuln-director",
+        "task_name": "Re-scan production database cluster",
+        "created_by": "user-7",
+        "status": "completed",
+        "claimed_by": "worker-1",
+        "claimed_at": None,
+        "started_at": None,
+        "completed_at": None,
+        "outcome_summary": None,
+        "error": None,
+        "created_at": dt.datetime(2026, 12, 22, 8, 0, tzinfo=dt.timezone.utc),
+    }
+    base.update(overrides)
+    return base
+
+
+def test_a_pending_task_produces_exactly_the_assignment_event():
+    """The drawer said "no audit events" for an agent whose tasks recorded the assignment. One event, not none."""
+    events = history.audit_events([_task(status="pending")])
+    assert [event["event_type"] for event in events] == ["agent_assigned"]
+    assert "user-7" in events[0]["action_summary"], "the caller who asked is part of the record"
+    assert events[0]["pipeline_stage"] == "task_assignment"
+
+
+def test_a_finished_task_produces_every_recorded_transition():
+    started = dt.datetime(2026, 12, 22, 8, 5, tzinfo=dt.timezone.utc)
+    done = dt.datetime(2026, 12, 22, 8, 9, tzinfo=dt.timezone.utc)
+    events = history.audit_events(
+        [_task(claimed_at=started, started_at=started, completed_at=done, outcome_summary="3 findings")]
+    )
+    kinds = [event["event_type"] for event in events]
+    assert kinds == ["agent_task_completed", "agent_task_started", "agent_task_claimed", "agent_assigned"]
+    assert "3 findings" in events[0]["action_summary"]
+
+
+def test_a_task_that_was_assigned_and_never_claimed_shows_only_what_happened():
+    """A transition that never occurred must not be emitted: an event list that invents steps is not an audit."""
+    events = history.audit_events([_task(status="pending", claimed_at=None, started_at=None, completed_at=None)])
+    assert len(events) == 1
+
+
+def test_a_failed_task_is_a_failure_event_and_carries_the_error():
+    done = dt.datetime(2026, 12, 22, 8, 9, tzinfo=dt.timezone.utc)
+    events = history.audit_events(
+        [_task(status="failed", completed_at=done, error="the agent was not reachable")]
+    )
+    assert events[0]["event_type"] == "agent_task_failed"
+    assert "not reachable" in events[0]["action_summary"]
+
+
+def test_no_risk_level_is_reported_because_none_was_assessed():
+    """The write this replaces invented risk_level "low" and policy_verdict "pass"."""
+    for task in (_task(status="pending"), _task(status="completed", completed_at=dt.datetime(2026, 12, 22, tzinfo=dt.timezone.utc))):
+        for event in history.audit_events([task]):
+            assert event["risk_level"] is None
+            assert "policy_verdict" not in event
+
+
+def test_event_ids_are_unique_per_transition_so_polls_do_not_collide():
+    done = dt.datetime(2026, 12, 22, 8, 9, tzinfo=dt.timezone.utc)
+    events = history.audit_events([_task(claimed_at=done, started_at=done, completed_at=done)])
+    ids = [event["id"] for event in events]
+    assert len(ids) == len(set(ids)) == 4
+
+
+def test_the_audit_read_is_tenant_predicated_and_can_select_one_agent():
+    source = _code_only((ROOT / "apps" / "api" / "gds_api" / "copilot_history_api.py").read_text(encoding="utf-8"))
+    assert "FROM agent_tasks" in source
+    assert "WHERE tenant_id = CAST(:tenant AS uuid)" in source
+    assert 'predicate = " AND agent_id = :agent_id"' in source
+
+
+def test_the_assign_modal_no_longer_writes_an_audit_row_it_cannot_verify():
+    modal = _code_only(
+        (ROOT / "apps" / "web" / "src" / "components" / "settings" / "AgentTaskAssignModal.jsx").read_text(encoding="utf-8")
+    )
+    assert "CopilotAuditLog.create" not in modal
+    assert 'policy_verdict: "pass"' not in modal
+
+
+def test_the_audit_entity_is_mapped_to_the_route_that_serves_it():
+    adapter = _code_only(ADAPTER.read_text(encoding="utf-8"))
+    assert 'CopilotAuditLog: { path: "/copilot/audit-logs" }' in adapter

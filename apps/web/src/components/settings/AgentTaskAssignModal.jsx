@@ -22,15 +22,10 @@ export default function AgentTaskAssignModal({ agent, onClose, onAssigned }) {
         status: "pending",
         explainability: notes.trim() || `Assigned manually to ${agent.display_name || agent.name}.`,
       });
-      await base44.entities.CopilotAuditLog.create({
-        event_type: "agent_assigned",
-        pipeline_stage: "task_assignment",
-        action_summary: `Task "${taskName.trim()}" assigned to ${agent.display_name || agent.name}`,
-        risk_level: "low",
-        policy_verdict: "pass",
-        status: "logged",
-        actor_id: agent.agent_id || agent.id,
-      }).catch(() => {});
+      /* No audit row is written here. The assignment IS the task row: it carries created_by from the session
+       * and created_at from the server, and the audit view derives the "assigned" event from it. The write
+       * this replaces was swallowed by .catch(() => {}) and carried risk_level "low" and policy_verdict
+       * "pass" - two values nothing had assessed. */
       onAssigned?.();
       onClose();
     } catch (err) {

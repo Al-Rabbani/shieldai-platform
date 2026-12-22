@@ -10,7 +10,7 @@
  * 1,263 files / 464 entities / 137 functions described a tree where two thirds of the pages were
  * unreachable from the entry point, and tests/test_product_surface.py recomputes every number below
  * and fails if this comment and the code disagree):
- *   entities.<Name>.list 222, .filter 44, .update 32, .create 28, .delete 10,
+ *   entities.<Name>.list 222, .filter 44, .update 32, .create 27, .delete 10,
  *   .bulkUpdate 19, .subscribe 5, .bulkCreate 3, .get 0, .count 2   over 94 distinct entity names
  *   functions.invoke 35 times over 17 distinct function names
  *   auth.me 8, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
@@ -127,6 +127,10 @@ const ENTITY_ROUTES = {
   /* "Save Report" wrote CopilotReport, swallowed the rejection and then said "Saved". m155 gives it a table
    * and POST /copilot/reports refuses a blank title or body rather than storing a document that is not one. */
   CopilotReport: { path: "/copilot/reports" },
+  /* The per-agent audit trail is derived from agent_tasks, which already records who asked, when it was
+   * claimed, started and finished, and what came back. GET /copilot/audit-logs emits one event per recorded
+   * transition, so the drawer stops reporting "no audit events" for an agent whose tasks carry that history. */
+  CopilotAuditLog: { path: "/copilot/audit-logs" },
   RemediationTemplate: { path: "/remediation-templates" },
 
   /* The settings page reads and saves org settings; both calls used to be swallowed, so nothing was ever written. The

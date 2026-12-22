@@ -188,3 +188,144 @@ async def create_report(
         "status": row["status"],
         "created_date": row["created_at"].isoformat() if row["created_at"] else None,
     }
+
+
+# --- the agent audit trail -----------------------------------------------------------------------------------
+
+# A task's lifecycle, not a second table of the same facts. agent_tasks (m150) already records who asked
+# (created_by), when it was claimed, started and finished, and what came back (outcome_summary / error).
+# components/settings/AgentLogsDrawer.jsx asks for CopilotAuditLog, which has no table, so every agent read
+# "No audit events recorded for this agent yet" while its tasks carried exactly that history.
+#
+# The modal that assigns a task used to write a separate audit row and throw the result away, inventing
+# risk_level "low" and policy_verdict "pass" - two values nothing had assessed. This view reports only what
+# the row holds and returns null for a risk level, because no risk was classified.
+# The order a task moves through, used ONLY to break a tie when two transitions carry the same timestamp -
+# which a fast worker really produces (claimed and started inside the same millisecond). Without it the sort
+# is stable but arbitrary, and the list could show "started" above "completed" for one instant.
+EVENT_RANK = {"agent_assigned": 0, "agent_task_claimed": 1, "agent_task_started": 2, "agent_task_completed": 3,
+              "agent_task_failed": 3}
+
+EVENT_STAGE = {
+    "agent_assigned": "task_assignment",
+    "agent_task_claimed": "dispatch",
+    "agent_task_started": "execution",
+    "agent_task_completed": "execution",
+    "agent_task_failed": "execution",
+}
+
+
+def _iso(value: Any) -> str | None:
+    return value.isoformat() if value else None
+
+
+def audit_events(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One event per recorded transition, newest first.
+
+    A task that is still pending produces exactly one event (it was assigned). A finished task produces three
+    or four. The id is task id plus the transition, so React keys are stable across polls and two transitions
+    on the same task can never collide.
+    """
+    ranked: list[tuple[tuple[str, int], dict[str, Any]]] = []
+
+    def add(event: dict[str, Any]) -> None:
+        ranked.append(((event["created_date"] or "", EVENT_RANK.get(event["event_type"], 0)), event))
+
+    for task in tasks:
+        task_id = str(task.get("id"))
+        name = task.get("task_name") or "(unnamed task)"
+        agent = task.get("agent_id") or "unknown agent"
+        status = task.get("status") or "pending"
+
+        if task.get("created_at"):
+            asked_by = task.get("created_by") or "an unidentified caller"
+            add(
+                {
+                    "id": f"{task_id}:assigned",
+                    "event_type": "agent_assigned",
+                    "pipeline_stage": EVENT_STAGE["agent_assigned"],
+                    "action_summary": f'Task "{name}" assigned to {agent} by {asked_by}',
+                    "created_date": _iso(task.get("created_at")),
+                    "risk_level": None,
+                    "status": status,
+                }
+            )
+        if task.get("claimed_at"):
+            add(
+                {
+                    "id": f"{task_id}:claimed",
+                    "event_type": "agent_task_claimed",
+                    "pipeline_stage": EVENT_STAGE["agent_task_claimed"],
+                    "action_summary": f'Task "{name}" claimed by {task.get("claimed_by") or "a worker"}',
+                    "created_date": _iso(task.get("claimed_at")),
+                    "risk_level": None,
+                    "status": status,
+                }
+            )
+        if task.get("started_at"):
+            add(
+                {
+                    "id": f"{task_id}:started",
+                    "event_type": "agent_task_started",
+                    "pipeline_stage": EVENT_STAGE["agent_task_started"],
+                    "action_summary": f'Task "{name}" started',
+                    "created_date": _iso(task.get("started_at")),
+                    "risk_level": None,
+                    "status": status,
+                }
+            )
+        if task.get("completed_at"):
+            failed = status in ("failed", "error") or bool(task.get("error"))
+            detail = task.get("error") or task.get("outcome_summary")
+            add(
+                {
+                    "id": f"{task_id}:finished",
+                    "event_type": "agent_task_failed" if failed else "agent_task_completed",
+                    "pipeline_stage": EVENT_STAGE["agent_task_failed" if failed else "agent_task_completed"],
+                    "action_summary": f'Task "{name}" {("failed: " + str(detail)) if failed and detail else ("completed" + (": " + str(detail) if detail else ""))}',
+                    "created_date": _iso(task.get("completed_at")),
+                    "risk_level": None,
+                    "status": status,
+                }
+            )
+    ranked.sort(key=lambda pair: pair[0], reverse=True)
+    return [event for _, event in ranked]
+
+
+@router.get("/audit-logs")
+async def list_audit_logs(
+    actor_id: str | None = Query(None, max_length=200),
+    limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """The recorded lifecycle of this tenant's agent tasks, optionally for one agent.
+
+    The limit applies to TASKS read, and the event list can therefore be longer than the limit: truncating
+    the event list instead would drop a task's later transitions and show a finished task as merely assigned.
+    """
+    if not isinstance(limit, int):
+        limit = DEFAULT_LIMIT
+    params: dict[str, Any] = {"tenant": _tenant(current_user), "limit": limit}
+    predicate = ""
+    if actor_id:
+        predicate = " AND agent_id = :agent_id"
+        params["agent_id"] = actor_id
+    rows = (
+        await db.execute(
+            text(
+                """
+                SELECT id, agent_id, task_name, created_by, status, claimed_by, claimed_at,
+                       started_at, completed_at, outcome_summary, error, created_at
+                  FROM agent_tasks
+                 WHERE tenant_id = CAST(:tenant AS uuid)"""
+                + predicate
+                + """
+                 ORDER BY created_at DESC
+                 LIMIT :limit
+                """
+            ),
+            params,
+        )
+    ).mappings().all()
+    return audit_events([dict(row) for row in rows])
