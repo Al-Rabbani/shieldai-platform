@@ -135,6 +135,11 @@ const ENTITY_ROUTES = {
    * decision is taken: decision, reason, channel, provider message id, delivery outcome. status is derived
    * from that outcome and a suppressed decision is reported as suppressed, never as delivered. */
   NotificationDispatch: { path: "/notifications/dispatches" },
+  /* One record, two page vocabularies: pentest_agent_runs (m136) is both the campaign a page lists and the
+   * simulation run a results page tracks. Fields the run does not record (critical_findings, coverage,
+   * blast radius, scenario) come back null, never zero. */
+  PentestCampaign: { path: "/pentest/engagements" },
+  AttackSimulation: { path: "/pentest/engagements" },
   RemediationTemplate: { path: "/remediation-templates" },
 
   /* The settings page reads and saves org settings; both calls used to be swallowed, so nothing was ever written. The

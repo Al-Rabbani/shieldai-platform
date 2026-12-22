@@ -31,12 +31,12 @@ export default function AssessmentsTable({ campaigns }) {
             {campaigns.map(c => (
               <tr key={c.id} className="border-t border-slate-800/60 hover:bg-white/5">
                 <td className="px-4 py-2 font-medium text-white">{c.name}</td>
-                <td className="px-4 py-2 text-slate-400 capitalize">{c.type}</td>
+                <td className="px-4 py-2 text-slate-400">{c.tools || "—"}</td>
                 <td className="px-4 py-2">
-                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${c.status === "active" ? "bg-red-500/20 text-red-400 animate-pulse" : "bg-slate-700/40 text-slate-300"}`}>{c.status}</span>
+                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${["running", "queued"].includes(c.status) ? "bg-red-500/20 text-red-400 animate-pulse" : "bg-slate-700/40 text-slate-300"}`}>{c.status}</span>
                 </td>
                 <td className="px-4 py-2 text-slate-300">{c.total_findings || 0}</td>
-                <td className="px-4 py-2 text-red-400 font-bold">{c.critical_findings || 0}</td>
+                <td className="px-4 py-2 text-red-400 font-bold">{c.critical_findings ?? "—"}</td>
                 <td className="px-4 py-2 text-slate-300">{c.coverage_percent != null ? `${c.coverage_percent}%` : "—"}</td>
                 <td className="px-4 py-2 text-slate-500">{duration(c.start_date, c.end_date)}</td>
               </tr>

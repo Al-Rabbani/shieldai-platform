@@ -1,11 +1,11 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 462,
-  "entities_mapped": 75,
-  "entities_unserved": 390,
+  "entities_mapped": 77,
+  "entities_unserved": 388,
   "store_candidates": 9,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 380,
+  "undeclared_table": 378,
   "tables_declared_in_migrations": 88,
   "store": [
     {
@@ -357,14 +357,6 @@
         "attack_path",
         "attack_paths",
         "attack_pathes"
-      ]
-    },
-    {
-      "entity": "AttackSimulation",
-      "table_candidates": [
-        "attack_simulation",
-        "attack_simulations",
-        "attack_simulationes"
       ]
     },
     {
@@ -2051,14 +2043,6 @@
       ]
     },
     {
-      "entity": "PentestCampaign",
-      "table_candidates": [
-        "pentest_campaign",
-        "pentest_campaigns",
-        "pentest_campaignes"
-      ]
-    },
-    {
       "entity": "PentestFinding",
       "table_candidates": [
         "pentest_finding",
@@ -3126,11 +3110,11 @@
   "scopes": {
     "shipped": {
       "entities_used": 94,
-      "entities_mapped": 75,
-      "entities_unserved": 32,
+      "entities_mapped": 77,
+      "entities_unserved": 30,
       "store_candidates": 6,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 26,
+      "undeclared_table": 24,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3167,14 +3151,6 @@
             "attack_finding",
             "attack_findings",
             "attack_findinges"
-          ]
-        },
-        {
-          "entity": "AttackSimulation",
-          "table_candidates": [
-            "attack_simulation",
-            "attack_simulations",
-            "attack_simulationes"
           ]
         },
         {
@@ -3341,14 +3317,6 @@
           ]
         },
         {
-          "entity": "PentestCampaign",
-          "table_candidates": [
-            "pentest_campaign",
-            "pentest_campaigns",
-            "pentest_campaignes"
-          ]
-        },
-        {
           "entity": "SBOM",
           "table_candidates": [
             "sbom",
@@ -3377,11 +3345,11 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 75,
-      "entities_unserved": 379,
+      "entities_mapped": 77,
+      "entities_unserved": 377,
       "store_candidates": 6,
       "declared_without_tenant_id": 1,
-      "undeclared_table": 372,
+      "undeclared_table": 370,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3721,14 +3689,6 @@
             "attack_path",
             "attack_paths",
             "attack_pathes"
-          ]
-        },
-        {
-          "entity": "AttackSimulation",
-          "table_candidates": [
-            "attack_simulation",
-            "attack_simulations",
-            "attack_simulationes"
           ]
         },
         {
@@ -5347,14 +5307,6 @@
             "pattern_librarys",
             "pattern_libraryes",
             "pattern_libraries"
-          ]
-        },
-        {
-          "entity": "PentestCampaign",
-          "table_candidates": [
-            "pentest_campaign",
-            "pentest_campaigns",
-            "pentest_campaignes"
           ]
         },
         {
