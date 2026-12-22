@@ -10,10 +10,10 @@
  * 1,263 files / 464 entities / 137 functions described a tree where two thirds of the pages were
  * unreachable from the entry point, and tests/test_product_surface.py recomputes every number below
  * and fails if this comment and the code disagree):
- *   entities.<Name>.list 222, .filter 45, .update 32, .create 29, .delete 10,
- *   .bulkUpdate 19, .subscribe 6, .bulkCreate 3, .get 0, .count 2   over 95 distinct entity names
+ *   entities.<Name>.list 222, .filter 44, .update 32, .create 28, .delete 10,
+ *   .bulkUpdate 19, .subscribe 5, .bulkCreate 3, .get 0, .count 2   over 94 distinct entity names
  *   functions.invoke 35 times over 17 distinct function names
- *   auth.me 9, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
+ *   auth.me 8, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
  *   .updateMe 1
  *
  * Two rules this file exists to enforce:
@@ -1052,6 +1052,22 @@ export const base44 = {
      * linear_issue_links facts, which the status route does not read. */
     async linearStatus() {
       return request('/integrations/linear/status');
+    },
+  },
+
+  incidentComms: {
+    /* components/incidents/IncidentCommsPanel.jsx is a war-room chat. It used IncidentComment, an entity with no
+     * table, so every message was discarded and the panel always read "No updates yet". A comment is now a hashed
+     * entry in incident_timeline, which is the incident's own append-only history, so a message cannot be edited
+     * afterwards without breaking its hash. The author is the session's user, never a name the browser supplies. */
+    async list(incidentId, { limit = 200 } = {}) {
+      return request(`/incidents/${encodeURIComponent(incidentId)}/comments`, { query: { limit } });
+    },
+    async post(incidentId, message) {
+      return request(`/incidents/${encodeURIComponent(incidentId)}/comments`, {
+        method: 'POST',
+        body: { message },
+      });
     },
   },
 

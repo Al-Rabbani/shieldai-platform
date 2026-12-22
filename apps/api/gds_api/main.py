@@ -197,6 +197,7 @@ except Exception as e:
 app.include_router(reasoning_router)
 from gds_api import (
     agent_tasks_api,
+    incident_comms_api,
     sla_api,
     auto_remediation_api,
     posture_alert_api,
@@ -249,6 +250,8 @@ app.include_router(fix_strategy_api.router)
 app.include_router(org_settings_api.router)
 # One answer for the SLA hours the server would apply, so no UI re-derives them from its own defaults.
 app.include_router(sla_api.router)
+# Incident war-room messages, written into the hashed incident_timeline rather than a second history.
+app.include_router(incident_comms_api.router)
 # The posture-drop alert settings the settings card writes (m151), with the score history it needs.
 app.include_router(posture_alert_api.router)
 # The asset weighting model the settings page writes and the Assets page reads (m153).

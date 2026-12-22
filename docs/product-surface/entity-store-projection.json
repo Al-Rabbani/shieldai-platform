@@ -1,11 +1,11 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
-  "entities_used": 463,
+  "entities_used": 462,
   "entities_mapped": 71,
-  "entities_unserved": 395,
+  "entities_unserved": 394,
   "store_candidates": 8,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 386,
+  "undeclared_table": 385,
   "tables_declared_in_migrations": 87,
   "store": [
     {
@@ -1450,14 +1450,6 @@
         "identity_weekly_report",
         "identity_weekly_reports",
         "identity_weekly_reportes"
-      ]
-    },
-    {
-      "entity": "IncidentComment",
-      "table_candidates": [
-        "incident_comment",
-        "incident_comments",
-        "incident_commentes"
       ]
     },
     {
@@ -3168,12 +3160,12 @@
   ],
   "scopes": {
     "shipped": {
-      "entities_used": 95,
+      "entities_used": 94,
       "entities_mapped": 71,
-      "entities_unserved": 37,
+      "entities_unserved": 36,
       "store_candidates": 5,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 32,
+      "undeclared_table": 31,
       "tables_declared_in_migrations": 87,
       "store": [
         {
@@ -3360,14 +3352,6 @@
             "identity_threat",
             "identity_threats",
             "identity_threates"
-          ]
-        },
-        {
-          "entity": "IncidentComment",
-          "table_candidates": [
-            "incident_comment",
-            "incident_comments",
-            "incident_commentes"
           ]
         },
         {
