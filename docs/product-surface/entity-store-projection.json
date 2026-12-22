@@ -1,12 +1,12 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 464,
-  "entities_mapped": 70,
-  "entities_unserved": 397,
+  "entities_mapped": 71,
+  "entities_unserved": 396,
   "store_candidates": 8,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 388,
-  "tables_declared_in_migrations": 86,
+  "undeclared_table": 387,
+  "tables_declared_in_migrations": 87,
   "store": [
     {
       "entity": "AccessReview",
@@ -433,15 +433,6 @@
         "auto_fix_pr",
         "auto_fix_prs",
         "auto_fix_pres"
-      ]
-    },
-    {
-      "entity": "AutoRemediationPolicy",
-      "table_candidates": [
-        "auto_remediation_policy",
-        "auto_remediation_policys",
-        "auto_remediation_policyes",
-        "auto_remediation_policies"
       ]
     },
     {
@@ -3186,12 +3177,12 @@
   "scopes": {
     "shipped": {
       "entities_used": 96,
-      "entities_mapped": 70,
-      "entities_unserved": 39,
+      "entities_mapped": 71,
+      "entities_unserved": 38,
       "store_candidates": 5,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 34,
-      "tables_declared_in_migrations": 86,
+      "undeclared_table": 33,
+      "tables_declared_in_migrations": 87,
       "store": [
         {
           "entity": "BoardReport",
@@ -3239,15 +3230,6 @@
             "authorization_policys",
             "authorization_policyes",
             "authorization_policies"
-          ]
-        },
-        {
-          "entity": "AutoRemediationPolicy",
-          "table_candidates": [
-            "auto_remediation_policy",
-            "auto_remediation_policys",
-            "auto_remediation_policyes",
-            "auto_remediation_policies"
           ]
         },
         {
@@ -3497,12 +3479,12 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 70,
+      "entities_mapped": 71,
       "entities_unserved": 381,
       "store_candidates": 5,
       "declared_without_tenant_id": 1,
       "undeclared_table": 375,
-      "tables_declared_in_migrations": 86,
+      "tables_declared_in_migrations": 87,
       "store": [
         {
           "entity": "AccessReview",

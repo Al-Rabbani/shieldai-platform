@@ -38,6 +38,7 @@ from gds_api.finding_lifecycle import FindingStatus, validate_finding_transition
 from gds_api.tenant_binding import bind_tenant
 from gds_api.logging_config import get_logger
 from gds_api.models import Finding
+from gds_api.remediation_policy import decide_for_tenant
 
 _logger = get_logger("gds_api.remediation")
 
@@ -777,15 +778,36 @@ async def api_verify_plan(
 async def auto_remediate_finding(
     tenant_id: uuid.UUID,
     finding_id: uuid.UUID,
+    asset_type: str | None = None,
 ) -> bool:
     """Auto-generate and (if auto-fixable) execute a remediation plan.
 
-    Called automatically after a finding is triaged + prioritised.
+    THE POLICY GATE COMES FIRST (m154). This is the only path in the platform that changes the estate without a
+    person asking, so it refuses unless the tenant has an explicit auto_remediation_policies row with
+    is_enabled = true for the finding's asset type. No row means no consent, and an asset type the policy
+    vocabulary does not name cannot be authorised at all - both refuse, and the refusal is logged with its
+    reason rather than returning a bare False.
+
+    NOTE ON CALLERS: nothing in this tree calls this function today, and `asset_type` is not a column on the
+    findings register, so no caller can supply one yet. The gate therefore makes the path inert rather than
+    quietly dangerous, which is the correct state until a caller and an asset-type derivation exist.
+
     Only auto-executes for dependency upgrades with a known fixed version.
     All other types require human approval.
     """
     async with async_session_factory() as db:
         try:
+            try:
+                decision = await decide_for_tenant(db, tenant_id, asset_type)
+            except Exception as exc:  # noqa: BLE001 - a failed policy read must not read as permission
+                _logger.error("auto_remediation_policy_unreadable", finding_id=str(finding_id),
+                              error=f"{type(exc).__name__}: {exc}")
+                return False
+            if not decision.allowed:
+                _logger.info("auto_remediation_refused", finding_id=str(finding_id),
+                             verdict=decision.verdict, reason=decision.reason)
+                return False
+
             plan = await generate_remediation_plan(
                 db,
                 finding_id=finding_id,

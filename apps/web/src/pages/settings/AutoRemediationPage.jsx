@@ -26,23 +26,20 @@ export default function AutoRemediationPage() {
   const [message, setMessage] = useState(null);
 
   async function load() {
-    const [rows, aggregate] = await Promise.all([
-      base44.entities.AutoRemediationPolicy.list("-created_date", 50).catch(() => []),
-      base44.entities.TriagedFinding
-        .aggregate({ query: { severity: "low", status: "open" }, groupBy: "asset_type" })
-        .catch(() => ({ rows: [] })),
-    ]);
+    // The "eligible now" count is gone: it came from TriagedFinding.aggregate, and no triaged_findings table exists
+    // on this platform, so every tile read 0 and looked like a measurement of the estate.
+    const rows = await base44.entities.AutoRemediationPolicy.list("-created_date", 50).catch(() => []);
     setPolicies(rows || []);
-    const counts = {};
-    (aggregate?.rows || []).forEach((row) => { counts[row.asset_type] = row.count; });
-    setEligible(counts);
+    setEligible({});
     setLoading(false);
   }
 
   useEffect(() => { load(); }, []);
 
   const policyFor = (assetType) => policies.find((policy) => policy.asset_type === assetType);
-  const isEnabled = (assetType) => policyFor(assetType)?.is_enabled !== false;
+  // Absence reads OFF. `!== false` drew all eleven types as enabled while no policy existed anywhere, which for an
+  // automatic change to the estate is the wrong way to be wrong.
+  const isEnabled = (assetType) => policyFor(assetType)?.is_enabled === true;
 
   async function toggle(assetType, next) {
     setBusyType(assetType);
@@ -72,7 +69,7 @@ export default function AutoRemediationPage() {
         <div>
           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">AUT-014 | AUTO-REMEDIATION</span>
           <h1 className="text-xl font-bold text-white mt-1">Auto-remediation controls</h1>
-          <p className="text-xs text-slate-500">Low-severity findings are patched automatically only on the asset types you leave switched on. Everything else waits for manual triage.</p>
+          <p className="text-xs text-slate-500">Each switch records whether automatic remediation is <span className="text-slate-300">permitted</span> for that asset type. Permission is not automation: nothing on this platform patches a finding without a person asking yet, so an enabled type stores consent the pipeline will require once it has a caller.</p>
         </div>
       </div>
 
@@ -83,11 +80,11 @@ export default function AutoRemediationPage() {
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl p-3" style={{ background: "#111827", border: "1px solid #1F2937" }}>
           <p className="text-lg font-bold font-mono text-emerald-300">{enabledCount}/{ASSET_TYPES.length}</p>
-          <p className="text-[10px] text-slate-500">Asset types on autopilot</p>
+          <p className="text-[10px] text-slate-500">Asset types permitted</p>
         </div>
         <div className="rounded-xl p-3" style={{ background: "#111827", border: "1px solid #1F2937" }}>
-          <p className="text-lg font-bold font-mono text-blue-300">{totalEligible}</p>
-          <p className="text-[10px] text-slate-500">Open low-risk findings eligible</p>
+          <p className="text-lg font-bold font-mono text-blue-300">{ASSET_TYPES.length - enabledCount}</p>
+          <p className="text-[10px] text-slate-500">Types with no consent recorded</p>
         </div>
       </div>
 
@@ -109,8 +106,8 @@ export default function AutoRemediationPage() {
                     <p className="text-[11px] font-semibold text-white">{type.label}</p>
                     <p className="text-[10px] text-slate-500 truncate">{type.hint}</p>
                     <p className="text-[10px] mt-0.5">
-                      <span className={on ? "text-emerald-300" : "text-slate-500"}>{on ? "auto-patching low-risk findings" : "manual triage only"}</span>
-                      <span className="text-slate-600"> · {count} eligible now</span>
+                      <span className={on ? "text-emerald-300" : "text-slate-500"}>{on ? "permitted · nothing acts on this yet" : "not permitted · manual triage"}</span>
+                      <span className="text-slate-600"> · {count ? `${count} eligible` : "no eligible count available"}</span>
                     </p>
                   </div>
                   <Switch
@@ -125,7 +122,8 @@ export default function AutoRemediationPage() {
           </div>
           <div className="px-3 py-2 border-t border-slate-800 flex flex-wrap items-center gap-2">
             <p className="text-[10px] text-slate-500 flex-1">
-              Only low-severity findings are auto-patched, and each one takes its fix from the strategy library.
+              A policy is a decision, and the reason is stored with it. Automatic execution still requires a caller and an
+              asset type on the finding, neither of which exists today.
             </p>
             <Link to="/fix-library" className="flex items-center gap-1 text-[10px] font-bold text-blue-400 hover:text-blue-300">
               <BookOpen size={11} /> Fix Strategy Library

@@ -197,6 +197,7 @@ except Exception as e:
 app.include_router(reasoning_router)
 from gds_api import (
     agent_tasks_api,
+    auto_remediation_api,
     posture_alert_api,
     risk_scoring_api,
     slack_alert_api,
@@ -249,6 +250,8 @@ app.include_router(org_settings_api.router)
 app.include_router(posture_alert_api.router)
 # The asset weighting model the settings page writes and the Assets page reads (m153).
 app.include_router(risk_scoring_api.router)
+# The per-asset-type auto-remediation policy (m154), default off, read by the only path that acts unasked.
+app.include_router(auto_remediation_api.router)
 # The Slack alert filter the settings card writes (m152), read by alerts/slack_gate.py before delivery.
 app.include_router(slack_alert_api.router)
 app.include_router(assignment_api.router)

@@ -180,6 +180,13 @@ const ENTITY_ROUTES = {
     path: "/risk-scoring-configs",
     readOnly: false,
   },
+  /* The per-asset-type auto-remediation policy (m154). Saved through AutoRemediationPolicy, which had no table,
+   * so every switch was discarded and the page drew all eleven as ON. The default is now OFF in the schema and in
+   * the gate that the one unasked-for path consults before it changes anything. */
+  AutoRemediationPolicy: {
+    path: "/auto-remediation-policies",
+    readOnly: false,
+  },
   TeamMember: {
     path: "/team/members",
     summaryPath: "/team/summary",
