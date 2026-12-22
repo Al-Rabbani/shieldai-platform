@@ -131,6 +131,10 @@ const ENTITY_ROUTES = {
    * claimed, started and finished, and what came back. GET /copilot/audit-logs emits one event per recorded
    * transition, so the drawer stops reporting "no audit events" for an agent whose tasks carry that history. */
   CopilotAuditLog: { path: "/copilot/audit-logs" },
+  /* Dispatches are read from threat_notifications (m117), the record the comms layer writes when a threat
+   * decision is taken: decision, reason, channel, provider message id, delivery outcome. status is derived
+   * from that outcome and a suppressed decision is reported as suppressed, never as delivered. */
+  NotificationDispatch: { path: "/notifications/dispatches" },
   RemediationTemplate: { path: "/remediation-templates" },
 
   /* The settings page reads and saves org settings; both calls used to be swallowed, so nothing was ever written. The

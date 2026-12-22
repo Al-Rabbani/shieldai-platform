@@ -53,7 +53,7 @@ def test_the_shipped_scope_is_smaller_than_the_combined_one():
     # 44 -> 43 -> 42 on 21 Dec: m149 gave EvidenceActivity a real store behind GET/POST /evidence/activity
     # and m150 gave CopilotTask a real queue behind /agent-tasks with a scheduled consumer, so both left
     # the unserved bucket. The pin moves when a capability is built, which is the point of it.
-    assert shipped["entities_unserved"] == 33
+    assert shipped["entities_unserved"] == 32
     # 2 -> 5 on 21 Dec: m146 declared board_reports, m147 compliance_gaps, m148 teams. BoardReport,
     # ComplianceGap and Team left the undeclared bucket and are served by the store route. The number
     # moves when a table is built, which is the point of pinning it.
@@ -63,7 +63,7 @@ def test_the_shipped_scope_is_smaller_than_the_combined_one():
     assert shipped["store_candidates"] == 6
     # 402 -> 401 for the same reason: the combined tree counts EvidenceActivity as unserved until it had
     # a route. The recorded finding is the measurement, and the measurement moved.
-    assert fresh["entities_unserved"] == 391, "the combined figure is the recorded finding"
+    assert fresh["entities_unserved"] == 390, "the combined figure is the recorded finding"
     assert shipped["entities_unserved"] < fresh["entities_unserved"]
 
 
@@ -96,3 +96,43 @@ def test_a_plural_table_name_is_matched():
     matched = {entry["entity"] for entry in fresh["store"]}
     assert "AccessReview" in matched, matched
     assert "AccessReviewItem" in matched, matched
+
+
+# --- the measurement can only see what is written out ---------------------------------------------------------
+
+DYNAMIC_ACCESS_ALLOWED = {"pages/CustomReportsPage.jsx"}
+
+
+def test_no_new_surface_reads_entities_through_a_computed_name():
+    """scripts/ops/project_entity_coverage.py counts `entities.<Name>.<method>` call sites. A computed lookup,
+    `entities[key]`, is invisible to it, so a page written that way removes its own entities from the backlog
+    instead of serving them - which is what happened when AlertsNotificationsPage was first refactored and four
+    live surfaces silently stopped being counted (used 94 -> 90).
+
+    CustomReportsPage is the one permitted case: it is a report builder, and every entity it can reach is
+    declared in lib/reportSources.js as a static `key: "<Entity>"` list, so nothing is hidden.
+    """
+    import re as _re
+
+    src = REPO / "apps" / "web" / "src"
+    offenders = []
+    for path in src.rglob("*.jsx"):
+        relative = path.relative_to(src).as_posix()
+        if relative in DYNAMIC_ACCESS_ALLOWED:
+            continue
+        body = _re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=_re.S)
+        body = _re.sub(r"^\s*//.*$", "", body, flags=_re.M)
+        if "entities[" in body:
+            offenders.append(relative)
+    assert offenders == [], f"computed entity access hides these files from the projection: {offenders}"
+
+
+def test_the_permitted_dynamic_surface_declares_its_entities_statically():
+    """The allowance above is only sound while the reachable entities are written out in one place."""
+    import re as _re
+
+    sources = (REPO / "apps" / "web" / "src" / "lib" / "reportSources.js").read_text(encoding="utf-8")
+    keys = _re.findall(r'key:\s*"([A-Za-z0-9_]+)"', sources)
+    assert len(keys) >= 6, "the report builder's source list must stay explicit"
+    page = (REPO / "apps" / "web" / "src" / "pages" / "CustomReportsPage.jsx").read_text(encoding="utf-8")
+    assert "REPORT_SOURCES" in page and "base44.entities[key]" in page

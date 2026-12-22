@@ -36,6 +36,7 @@ from gds_api import (
     memory,
     mission_api,
     missions,
+    notification_log_api,
     notifications,
     platform_intel_api,
     agent_pages_api,
@@ -232,6 +233,9 @@ app.include_router(evidence.router)
 from gds_api import webhooks as _webhooks  # noqa: E402
 app.include_router(_webhooks.router)
 app.include_router(notifications.router)
+# The dispatch log (threat_notifications, m117). Registered after notifications.router; its only path is the
+# literal /notifications/dispatches, which no parameterised route in notifications.py can shadow.
+app.include_router(notification_log_api.router)
 app.include_router(missions.router)
 app.include_router(agents_router.router)
 # The manual agent work queue (m150). Its prefix is /agent-tasks rather than /agents/tasks because

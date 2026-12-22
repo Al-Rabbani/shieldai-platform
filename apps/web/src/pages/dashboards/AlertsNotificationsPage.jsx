@@ -9,13 +9,25 @@ export default function AlertsNotificationsPage() {
   const [escalations, setEscalations] = useState([]);
   const [prefs, setPrefs] = useState([]);
   const [loading, setLoading] = useState(true);
+  /* A read that FAILED is not an empty table. The two distinction matters here: "No escalation policies" told an
+   * operator the platform was configured with none, when in fact the platform stores none. */
+  const [missing, setMissing] = useState({});
 
   useEffect(() => {
+    /* Each read names its entity statically on purpose: scripts/ops/project_entity_coverage.py measures this
+     * surface by parsing `entities.<Name>.<method>` call sites, so a dynamic entities[entity] lookup makes four
+     * live surfaces invisible to the projection and under-reports the backlog. */
+    const track = (entity, call) => call
+      .then((rows) => Array.isArray(rows) ? rows : [])
+      .catch(() => {
+        setMissing((current) => ({ ...current, [entity]: true }));
+        return [];
+      });
     Promise.all([
-      base44.entities.AlertRule.list().catch(() => []),
-      base44.entities.NotificationDispatch.list("-sent_at", 20).catch(() => []),
-      base44.entities.EscalationPolicy.list().catch(() => []),
-      base44.entities.NotificationPreference.list().catch(() => []),
+      track("AlertRule", base44.entities.AlertRule.list()),
+      track("NotificationDispatch", base44.entities.NotificationDispatch.list("-sent_at", 20)),
+      track("EscalationPolicy", base44.entities.EscalationPolicy.list()),
+      track("NotificationPreference", base44.entities.NotificationPreference.list()),
     ]).then(([r, d, e, p]) => {
       setRules(r); setDispatches(d); setEscalations(e); setPrefs(p); setLoading(false);
     });
@@ -30,7 +42,7 @@ export default function AlertsNotificationsPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatTile icon={Bell} label="Alert Rules" value={rules.length} sublabel={`${activeRules} active`} accent="#3b82f6" />
         <StatTile icon={AlertTriangle} label="Active Rules" value={activeRules} sublabel={`${rules.length - activeRules} disabled`} accent="#10b981" />
-        <StatTile icon={ArrowUp} label="Notifications Dispatched" value={dispatches.length} sublabel={`${dispatches.filter(d => d.status === "delivered").length} delivered`} accent="#f59e0b" />
+        <StatTile icon={ArrowUp} label="Recent Dispatches" value={dispatches.length} sublabel={`${dispatches.filter(d => d.status === "delivered").length} delivered, ${dispatches.filter(d => d.status === "suppressed").length} suppressed`} accent="#f59e0b" />
         <StatTile icon={Settings} label="Escalation Policies" value={escalations.length} sublabel={`${escalations.filter(e => e.is_active).length} active`} accent="#8b5cf6" />
       </div>
 
@@ -61,14 +73,18 @@ export default function AlertsNotificationsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <SectionCard title="Recent Notifications">
-          {dispatches.length === 0 ? <EmptyState message="No notifications dispatched" /> : (
+          {missing.NotificationDispatch ? <EmptyState message="Notification dispatches are not stored on this platform." />
+          : dispatches.length === 0 ? <EmptyState message="No notification decisions recorded yet" /> : (
             <div className="space-y-2">
               {dispatches.map(d => (
                 <div key={d.id} className="rounded-lg p-3 flex items-start gap-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
                   <Tag>{d.channel}</Tag>
                   <div className="flex-1">
                     <p className="text-sm font-semibold text-white">{d.subject || d.message?.slice(0, 60)}</p>
-                    <p className="text-[10px] text-slate-500">To: {d.recipient} · {d.sent_at ? new Date(d.sent_at).toLocaleString() : ""}</p>
+                    <p className="text-[10px] text-slate-500">
+                      {d.recipient ? `To: ${d.recipient} · ` : ""}{d.sent_at ? new Date(d.sent_at).toLocaleString() : "no timestamp"}
+                    </p>
+                    {d.decision_reason && <p className="text-[10px] text-slate-600">{d.decision_reason}</p>}
                   </div>
                   <StatusBadge status={d.status} />
                 </div>
@@ -78,7 +94,8 @@ export default function AlertsNotificationsPage() {
         </SectionCard>
 
         <SectionCard title="Escalation Policies">
-          {escalations.length === 0 ? <EmptyState message="No escalation policies" /> : (
+          {missing.EscalationPolicy ? <EmptyState message="Escalation policies are not stored on this platform." />
+          : escalations.length === 0 ? <EmptyState message="No escalation policies configured" /> : (
             <div className="space-y-3">
               {escalations.map(e => (
                 <div key={e.id} className="rounded-lg p-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
@@ -105,7 +122,8 @@ export default function AlertsNotificationsPage() {
       </div>
 
       <SectionCard title="Notification Preferences">
-        {prefs.length === 0 ? <EmptyState message="No notification preferences configured" /> : (
+        {missing.NotificationPreference ? <EmptyState message="Per-user notification preferences are not stored on this platform. Tenant channel settings live under Slack alert settings." />
+        : prefs.length === 0 ? <EmptyState message="No notification preferences configured" /> : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {prefs.map(p => (
               <div key={p.id} className="rounded-lg p-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
