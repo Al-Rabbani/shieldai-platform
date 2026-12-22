@@ -5,11 +5,13 @@ import MagneticCard from "@/components/home/MagneticCard";
 
 const fmt = (value, unit) => (value === null || value === undefined ? "not recorded here" : `${value} ${unit}`);
 
-export default function HermesCapabilityTiles({ activeScans, pathsMapped, exploitsPending, simsRun }) {
+export default function HermesCapabilityTiles({ activeScans, pathsMapped, exploitsPending, simsRun, findingsProduced }) {
   const tiles = [
     { icon: Swords, title: "Continuous Pentesting", desc: "AI-powered hybrid pentesting", stat: fmt(activeScans, "pentest authorisation(s)"), cta: "Launch Pentest →", to: "/red-team/pentest" },
     { icon: Map, title: "Attack Path Discovery", desc: "Graph-based lateral movement analysis", stat: fmt(pathsMapped, "paths mapped"), cta: "View Paths →", to: "/red-team/attack-paths" },
-    { icon: Target, title: "Exploit Validation", desc: "Safe CVE exploitation proof", stat: fmt(exploitsPending, "pending review"), cta: "View →", to: "/offensive/exploits" },
+    /* The offensive findings are real (findings JOIN pentest_finding_provenance), so the tile can say how many
+       exist. Nothing here validates that any of them was exploited, so it says "pending review", never "validated". */
+    { icon: Target, title: "Exploit Validation", desc: "Safe CVE exploitation proof", stat: exploitsPending === null ? fmt(null) : `${exploitsPending} pending review of ${findingsProduced ?? 0} finding(s)`, cta: "View →", to: "/offensive/exploits" },
     { icon: Zap, title: "Adversary Simulation", desc: "LockBit · Scattered Spider · APT", stat: fmt(simsRun, "simulations"), cta: "Run New →", to: "/red-team/adversary-sim" },
     { icon: Crosshair, title: "Kill Chain Analyzer", desc: "MITRE ATT&CK 14-tactic coverage", stat: "coverage not measured", cta: "Improve →", to: "/red-team/kill-chain" },
     { icon: Search, title: "Recon & OSINT", desc: "External exposure & attack surface", stat: "ASM live", cta: "Run Recon →", to: "/offensive/osint" },

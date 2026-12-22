@@ -140,6 +140,9 @@ const ENTITY_ROUTES = {
    * blast radius, scenario) come back null, never zero. */
   PentestCampaign: { path: "/pentest/engagements" },
   AttackSimulation: { path: "/pentest/engagements" },
+  /* findings JOIN pentest_finding_provenance (m140). `exploited` is null on every row: nothing on this platform
+   * validates exploitation, so a false count of zero would be a claim nobody measured. */
+  AttackFinding: { path: "/red-team/attack-findings" },
   RemediationTemplate: { path: "/remediation-templates" },
 
   /* The settings page reads and saves org settings; both calls used to be swallowed, so nothing was ever written. The

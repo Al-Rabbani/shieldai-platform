@@ -20,7 +20,9 @@ export default function RedTeamCommandPage() {
     const [riskList, camp, findings, paths, sims] = await Promise.all([
       base44.entities.GlobalRiskScore.list("-calculated_at", 1).catch(() => []),
       base44.entities.PentestCampaign.list("-created_date", 10).catch(() => []),
-      base44.entities.AttackFinding.list("-detected_at", 200).catch(() => []),
+      /* null, not []: an unreadable list and a list of zero findings are different facts, and this page
+         reports the count. */
+      base44.entities.AttackFinding.list("-detected_at", 200).catch(() => null),
       base44.entities.CloudAttackPath.list("-detected_at", 30).catch(() => []),
       base44.entities.AttackSimulation.list("-started_at", 10).catch(() => []),
     ]);
@@ -35,8 +37,14 @@ export default function RedTeamCommandPage() {
   useEffect(() => { load(); }, [load]);
 
   const activeAssessments = campaigns.filter(c => c.status === "active").length;
-  const exploitsValidated = attackFindings.filter(f => f.exploited === true).length;
-  const exploitsPending = attackFindings.filter(f => f.status === "in_review").length;
+  /* `exploited` is null on every attack finding: nuclei and sqlmap confirm a signature or an injection
+     response, they do not establish that anything was exploited, and no exploitation-validation record exists
+     here. So "validated" is unmeasured, not zero. "Pending" counts the findings still sitting in EDP-007's
+     pre-decision states, which the route derives from the lifecycle rather than from the word "in_review" -
+     a status that exists in no lifecycle on this platform and so could only ever count 0. */
+  const findingRows = attackFindings || [];
+  const exploitsPending = attackFindings === null ? null : findingRows.filter(f => f.pending_validation === true).length;
+  const attackFindingsTotal = attackFindings === null ? null : findingRows.length;
 
   return (
     <div className="min-h-screen p-4 space-y-4" style={{ background: "#0a0f1e" }}>
@@ -50,9 +58,9 @@ export default function RedTeamCommandPage() {
       ) : (
         <>
           <RedTeamEvidenceBasis onLoad={setOverview} />
-          {/* Counts come from stores that exist. attackPaths and exploitsValidated are null because no attack-path or
-              attack-finding store exists here, and MITRE coverage is not measured on this platform - a hardcoded 43%
-              used to sit in that tile. */}
+          {/* Counts come from stores that exist. attackPaths is null because no attack-path store is served here,
+              exploitsValidated is null because exploitation is never validated on this platform, and MITRE coverage
+              is not measured at all - a hardcoded 43% used to sit in that tile. */}
           <OffensiveMetricsRow
             attackSurfaceScore={risk?.cloud_score}
             activeAssessments={overview ? overview.engagements_total : null}
@@ -64,8 +72,9 @@ export default function RedTeamCommandPage() {
           <HermesCapabilityTiles
             activeScans={overview ? overview.authorizations_total : null}
             pathsMapped={null}
-            exploitsPending={null}
-            simsRun={null}
+            exploitsPending={exploitsPending}
+            simsRun={simulations.length}
+            findingsProduced={attackFindingsTotal}
           />
 
           <AssessmentsTable campaigns={campaigns} />

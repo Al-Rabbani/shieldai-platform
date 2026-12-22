@@ -1,11 +1,11 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 462,
-  "entities_mapped": 77,
-  "entities_unserved": 388,
+  "entities_mapped": 78,
+  "entities_unserved": 387,
   "store_candidates": 9,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 378,
+  "undeclared_table": 377,
   "tables_declared_in_migrations": 88,
   "store": [
     {
@@ -333,14 +333,6 @@
         "artifact",
         "artifacts",
         "artifactes"
-      ]
-    },
-    {
-      "entity": "AttackFinding",
-      "table_candidates": [
-        "attack_finding",
-        "attack_findings",
-        "attack_findinges"
       ]
     },
     {
@@ -3110,11 +3102,11 @@
   "scopes": {
     "shipped": {
       "entities_used": 94,
-      "entities_mapped": 77,
-      "entities_unserved": 30,
+      "entities_mapped": 78,
+      "entities_unserved": 29,
       "store_candidates": 6,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 24,
+      "undeclared_table": 23,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3145,14 +3137,6 @@
       ],
       "declared_without_tenant_id_detail": [],
       "undeclared_table_detail": [
-        {
-          "entity": "AttackFinding",
-          "table_candidates": [
-            "attack_finding",
-            "attack_findings",
-            "attack_findinges"
-          ]
-        },
         {
           "entity": "AuthorizationPolicy",
           "table_candidates": [
@@ -3345,11 +3329,11 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 77,
-      "entities_unserved": 377,
+      "entities_mapped": 78,
+      "entities_unserved": 376,
       "store_candidates": 6,
       "declared_without_tenant_id": 1,
-      "undeclared_table": 370,
+      "undeclared_table": 369,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3665,14 +3649,6 @@
             "artifact",
             "artifacts",
             "artifactes"
-          ]
-        },
-        {
-          "entity": "AttackFinding",
-          "table_candidates": [
-            "attack_finding",
-            "attack_findings",
-            "attack_findinges"
           ]
         },
         {
