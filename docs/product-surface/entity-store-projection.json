@@ -1,12 +1,12 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 464,
-  "entities_mapped": 69,
-  "entities_unserved": 398,
+  "entities_mapped": 70,
+  "entities_unserved": 397,
   "store_candidates": 8,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 389,
-  "tables_declared_in_migrations": 85,
+  "undeclared_table": 388,
+  "tables_declared_in_migrations": 86,
   "store": [
     {
       "entity": "AccessReview",
@@ -2376,14 +2376,6 @@
       ]
     },
     {
-      "entity": "RiskScoringConfig",
-      "table_candidates": [
-        "risk_scoring_config",
-        "risk_scoring_configs",
-        "risk_scoring_configes"
-      ]
-    },
-    {
       "entity": "RiskScoringRule",
       "table_candidates": [
         "risk_scoring_rule",
@@ -3194,12 +3186,12 @@
   "scopes": {
     "shipped": {
       "entities_used": 96,
-      "entities_mapped": 69,
-      "entities_unserved": 40,
+      "entities_mapped": 70,
+      "entities_unserved": 39,
       "store_candidates": 5,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 35,
-      "tables_declared_in_migrations": 85,
+      "undeclared_table": 34,
+      "tables_declared_in_migrations": 86,
       "store": [
         {
           "entity": "BoardReport",
@@ -3469,14 +3461,6 @@
           ]
         },
         {
-          "entity": "RiskScoringConfig",
-          "table_candidates": [
-            "risk_scoring_config",
-            "risk_scoring_configs",
-            "risk_scoring_configes"
-          ]
-        },
-        {
           "entity": "SBOM",
           "table_candidates": [
             "sbom",
@@ -3513,12 +3497,12 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 69,
+      "entities_mapped": 70,
       "entities_unserved": 381,
       "store_candidates": 5,
       "declared_without_tenant_id": 1,
       "undeclared_table": 375,
-      "tables_declared_in_migrations": 85,
+      "tables_declared_in_migrations": 86,
       "store": [
         {
           "entity": "AccessReview",

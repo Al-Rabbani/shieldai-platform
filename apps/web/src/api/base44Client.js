@@ -173,6 +173,13 @@ const ENTITY_ROUTES = {
   SlackAlertSetting: {
     path: "/slack-alert-settings",
   },
+  /* The asset weighting model (m153). pages/settings/RiskScoringPage.jsx saved through RiskScoringConfig, which
+   * had no table, so "Scoring model saved" was written over a discarded write and lib/riskScoring.js always
+   * resolved to DEFAULT_SCORING_CONFIG. The Assets page reads it for real: the weights change every band it shows. */
+  RiskScoringConfig: {
+    path: "/risk-scoring-configs",
+    readOnly: false,
+  },
   TeamMember: {
     path: "/team/members",
     summaryPath: "/team/summary",

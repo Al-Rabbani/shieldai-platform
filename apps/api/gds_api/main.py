@@ -198,6 +198,7 @@ app.include_router(reasoning_router)
 from gds_api import (
     agent_tasks_api,
     posture_alert_api,
+    risk_scoring_api,
     slack_alert_api,
     compliance_api,
     integrations_api,
@@ -246,6 +247,8 @@ app.include_router(fix_strategy_api.router)
 app.include_router(org_settings_api.router)
 # The posture-drop alert settings the settings card writes (m151), with the score history it needs.
 app.include_router(posture_alert_api.router)
+# The asset weighting model the settings page writes and the Assets page reads (m153).
+app.include_router(risk_scoring_api.router)
 # The Slack alert filter the settings card writes (m152), read by alerts/slack_gate.py before delivery.
 app.include_router(slack_alert_api.router)
 app.include_router(assignment_api.router)
