@@ -70,6 +70,9 @@ const ENTITY_ROUTES = {
   // Item 7: stores that exist and hold rows but had no read route before 22 Nov 2026.
   WebhookEndpoint: { path: '/webhooks' },
   RemediationPlan: { path: '/remediation/plans' },
+  /* remediation_plans rows the platform EXECUTED. success is true only where the original check was re-run and
+   * passed ('verified'), false only for 'failed', null for executed-not-yet-rechecked. */
+  SelfHealingEvent: { path: '/remediation/self-healing' },
   /* Item 9: drift and runtime posture have stores and collectors behind them as of 22 Nov 2026. */
   ConfigurationDrift: { path: '/drift/findings' },
   ConfigurationBaseline: { path: '/drift/baselines' },

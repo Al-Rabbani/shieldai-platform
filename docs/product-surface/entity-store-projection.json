@@ -1,11 +1,11 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 462,
-  "entities_mapped": 78,
-  "entities_unserved": 387,
+  "entities_mapped": 79,
+  "entities_unserved": 386,
   "store_candidates": 9,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 377,
+  "undeclared_table": 376,
   "tables_declared_in_migrations": 88,
   "store": [
     {
@@ -2511,14 +2511,6 @@
       ]
     },
     {
-      "entity": "SelfHealingEvent",
-      "table_candidates": [
-        "self_healing_event",
-        "self_healing_events",
-        "self_healing_eventes"
-      ]
-    },
-    {
       "entity": "SemanticDocument",
       "table_candidates": [
         "semantic_document",
@@ -3102,11 +3094,11 @@
   "scopes": {
     "shipped": {
       "entities_used": 94,
-      "entities_mapped": 78,
-      "entities_unserved": 29,
+      "entities_mapped": 79,
+      "entities_unserved": 28,
       "store_candidates": 6,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 23,
+      "undeclared_table": 22,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3309,14 +3301,6 @@
           ]
         },
         {
-          "entity": "SelfHealingEvent",
-          "table_candidates": [
-            "self_healing_event",
-            "self_healing_events",
-            "self_healing_eventes"
-          ]
-        },
-        {
           "entity": "ZeroTrustPolicy",
           "table_candidates": [
             "zero_trust_policy",
@@ -3329,11 +3313,11 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 78,
-      "entities_unserved": 376,
+      "entities_mapped": 79,
+      "entities_unserved": 375,
       "store_candidates": 6,
       "declared_without_tenant_id": 1,
-      "undeclared_table": 369,
+      "undeclared_table": 368,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -5759,14 +5743,6 @@
             "security_policys",
             "security_policyes",
             "security_policies"
-          ]
-        },
-        {
-          "entity": "SelfHealingEvent",
-          "table_candidates": [
-            "self_healing_event",
-            "self_healing_events",
-            "self_healing_eventes"
           ]
         },
         {

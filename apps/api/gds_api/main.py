@@ -40,6 +40,7 @@ from gds_api import (
     notifications,
     pentest_engagements_api,
     redteam_findings_api,
+    self_healing_api,
     platform_intel_api,
     agent_pages_api,
     threat_intel_api,
@@ -242,6 +243,8 @@ app.include_router(notification_log_api.router)
 app.include_router(pentest_engagements_api.router)
 # Attack findings (findings + pentest_finding_provenance, m140): what an offensive run produced, by which tool.
 app.include_router(redteam_findings_api.router)
+# Self-healing events (remediation_plans, executed): the repairs the platform performed on the estate.
+app.include_router(self_healing_api.router)
 app.include_router(missions.router)
 app.include_router(agents_router.router)
 # The manual agent work queue (m150). Its prefix is /agent-tasks rather than /agents/tasks because

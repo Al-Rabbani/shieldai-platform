@@ -20,7 +20,9 @@ export default function BlueTeamCommandPage() {
     setLoading(true);
     const [inc, heal, rp, ca] = await Promise.all([
       base44.entities.Incident.list("-opened_at", 50).catch(() => []),
-      base44.entities.SelfHealingEvent.list("-triggered_at", 50).catch(() => []),
+      /* null, not []: an unreadable list and "nothing was ever repaired" are different facts, and this page
+         reports the count. */
+      base44.entities.SelfHealingEvent.list("-triggered_at", 50).catch(() => null),
       base44.entities.RemediationPlan.list("-created_date", 50).catch(() => []),
       base44.entities.ContainmentAction.list("-executed_at", 50).catch(() => []),
     ]);
@@ -40,7 +42,13 @@ export default function BlueTeamCommandPage() {
   const activeIncidents = incidents.filter(
     (i) => !TERMINAL_INCIDENT_STATUSES.has(String(i.status || "").toLowerCase())
   ).length;
-  const autoRemediated = served.healing ? healingEvents.filter((h) => h.success).length : null;
+  /* success is true only where the original check was re-run and passed, false only where it failed, and null
+     where the plan ran but was never re-checked - so this counts verified repairs, not attempts. */
+  const healingRows = healingEvents || [];
+  const healingRead = served.healing && healingEvents !== null;
+  const autoRemediated = healingRead ? healingRows.filter((h) => h.success === true).length : null;
+  const unverifiedRepairs = healingRead ? healingRows.filter((h) => h.success === null).length : null;
+  const withoutApproval = healingRead ? healingRows.filter((h) => h.was_automated === true).length : null;
   const remediationPlans = served.plans ? plans.length : null;
   const containmentActions = served.containment ? actions.length : null;
 
@@ -49,8 +57,10 @@ export default function BlueTeamCommandPage() {
     served.plans
       ? `${plans.length} remediation plan${plans.length === 1 ? "" : "s"} stored.`
       : "Remediation plans have no store here.",
-    served.healing
-      ? `${healingEvents.length} self-healing events recorded.`
+    healingRead
+      ? `${healingRows.length} repair${healingRows.length === 1 ? "" : "s"} executed, ${autoRemediated} re-checked and verified, ${unverifiedRepairs} executed but never re-checked; ${withoutApproval} needed no approval gate.`
+      : served.healing
+      ? "The self-healing record could not be read, so that tile states nothing rather than zero."
       : "Self-healing events have no store here, so that tile reads \u201Cnot recorded here\u201D rather than 0.",
     served.containment
       ? `${actions.length} containment actions recorded.`
