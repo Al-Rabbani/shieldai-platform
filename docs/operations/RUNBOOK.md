@@ -200,7 +200,12 @@ would have erased a recurring schedule on its first run. Security updates are ha
 
 ## 6. Findings that are recorded as accepted risk rather than fixed
 
-- **MinIO (7 critical CVEs).** The image is unobtainable: `minio/minio` returns pull access denied on Docker Hub,
+- **MinIO (7 critical CVEs).** *This entry was written against the container set as it stood on 3 Dec 2026. The
+  repository's current definition, `scripts/ops/services_up.sh`, starts **SeaweedFS** in its place and no MinIO at
+  all, because the MinIO community edition was withdrawn upstream in 2026 (`install/SERVICES.md`, correction 1).
+  Whether the host was still running MinIO on 19 Dec is not recorded, so this accepted risk is kept rather than
+  deleted: it applies to whatever MinIO process is still there, and it stops applying when none is.* The image is
+  unobtainable: `minio/minio` returns pull access denied on Docker Hub,
   quay.io, ghcr.io and bitnami. It cannot be removed because the evidence vault stores objects in its `gds-evidence`
   bucket. All four containers are bound to 127.0.0.1 and UFW denies 9000/9001, so the CVEs are not network-reachable.
 - **Temporal (7 critical CVEs).** No better image exists: `1.23.1.1` scans at 23 criticals against 22 on the running

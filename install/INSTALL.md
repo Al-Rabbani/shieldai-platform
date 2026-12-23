@@ -73,8 +73,22 @@ it does not will either stop for nothing or waste hours rebuilding what already 
    There is still no compose file in the tree, and that is deliberate: the definitions were
    recovered from the running host rather than invented. Use `scripts/ops/services_up.sh`
    (authoritative, rebuilt from `docker inspect`) plus `install/services-redis.addendum.sh` for
-   Redis, which the recovered set omitted. Read `install/SERVICES.md` first. Expected containers:
-   temporal, qdrant, minio, nats. Neo4j is systemd-managed on this host.
+   Redis, which the recovered set omitted. Read `install/SERVICES.md` first.
+
+   **`services_up.sh` defines exactly five containers: `nats`, `neo4j`, `qdrant`, `seaweedfs`,
+   `temporal`.** This line used to say "temporal, qdrant, minio, nats. Neo4j is systemd-managed on
+   this host", which was wrong in two ways that cost an installer time (corrected 23 Dec 2026):
+
+   - **Neo4j is a container here, not systemd-managed.** `services_up.sh` runs
+     `gds/neo4j-patched:local` with a `cypher-shell` healthcheck. An installer who believes it is
+     systemd-managed never checks that container, and its healthcheck is the thing the
+     `container_health` collector reads.
+   - **The object store is SeaweedFS, not MinIO.** The MinIO community edition was withdrawn
+     upstream in 2026 (Docker Hub and quay images deleted, `dl.min.io` returning 410), so any plan
+     that starts a MinIO container is dead on arrival. SeaweedFS speaks the same S3 API on port
+     9000, so the client code is unchanged. `scripts/ops/docker_services.sh` is the older
+     definition and still names minio; `services_up.sh` supersedes it. An installer who expects
+     `minio` will look for a container that never appears and conclude the object store failed.
 
 2. **`/opt/tools` — CLOSED.**
    `scripts/ops/install_scanners.sh` installs the scanner fleet; `install/tools-residual.sh`
