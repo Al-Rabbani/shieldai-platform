@@ -418,8 +418,8 @@ def chk_encryption_at_rest():
                   "the root volume is LUKS-encrypted")
     return bad({"root_luks": False, "backups_encrypted": backups_encrypted,
                 "transport": "TLS"},
-               "the root filesystem is plain ext4 on /dev/sda1 with no LUKS mapping: backups are gpg AES256 "
-               "encrypted and transport is TLS, but the live database volume is unencrypted at rest")
+               "no block device reports a crypto_LUKS filesystem, so the disk is unencrypted at rest: backups are "
+               "gpg AES256 encrypted and transport is TLS, but the live database volume is not")
 
 
 def chk_mfa_enforced(row=None):
@@ -1424,6 +1424,51 @@ def chk_crypto_policy(row=None):
                    f"hashes and none hold anything weaker; assertions use {alg}")
 
 
+LUKS_FSTYPE = "crypto_LUKS"
+
+
+def luks_devices_from(lsblk_output: str) -> list:
+    """Every block device that carries a LUKS header, discovered rather than assumed.
+
+    The collector used to run `cryptsetup luksDump /dev/sda2` and the encryption check named /dev/sda1 in its own
+    failure message. Both are guesses at a device name. Measured on srv1869692 on 19 Dec 2026 from Hostinger
+    recovery mode, the encrypted root is /dev/sdb2 - so the keyslot collector was inspecting a device that is not
+    the encrypted volume, taking an exception, and reporting "the encrypted volume has no usable keyslot" on a host
+    whose disk is encrypted. A compliance register that reports a failure it did not measure is worse than one that
+    reports nothing: it sends someone to re-key a healthy disk.
+
+    lsblk -rno NAME,FSTYPE emits one "name fstype" line per device; a device with no filesystem type yields a single
+    field, which is skipped.
+    """
+    devices = []
+    for line in (lsblk_output or "").splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[1] == LUKS_FSTYPE:
+            name = fields[0]
+            devices.append(name if name.startswith("/dev/") else "/dev/" + name)
+    return devices
+
+
+def luks_keyslots(dump_output: str) -> int:
+    """Count ONLY the Keyslots section of a luksDump.
+
+    Counting every "N:" line across the whole dump also matches the Tokens and Digests sections and reported 3 live
+    keyslots on a volume that has exactly 1 - which would hide a stale slot, i.e. a second passphrase that still
+    opens the disk.
+    """
+    slots, in_keyslots = 0, False
+    for line in (dump_output or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("Keyslots:"):
+            in_keyslots = True
+            continue
+        if in_keyslots and stripped.endswith(":") and not stripped[0].isdigit():
+            break
+        if in_keyslots and stripped[:1].isdigit() and "luks2" in stripped:
+            slots += 1
+    return slots
+
+
 def chk_key_management(row=None):
     """Key custody is measurable: permissions, keyslots, secret length, and whether secrets are in the repository."""
     if row is None:
@@ -1433,22 +1478,21 @@ def chk_key_management(row=None):
         except OSError:
             perms = 0
         try:
-            dump = _sp.run(["cryptsetup", "luksDump", "/dev/sda2"], capture_output=True, text=True, timeout=30).stdout
-            # Count ONLY the Keyslots section. Counting every "N:" line across the whole dump also matches the
-            # Tokens and Digests sections and reported 3 live keyslots on a volume that has exactly 1 - which would
-            # hide a stale slot, i.e. a second passphrase that still opens the disk.
-            slots, in_keyslots = 0, False
-            for line in dump.splitlines():
-                stripped = line.strip()
-                if stripped.startswith("Keyslots:"):
-                    in_keyslots = True
-                    continue
-                if in_keyslots and stripped.endswith(":") and not stripped[0].isdigit():
-                    break
-                if in_keyslots and stripped[:1].isdigit() and "luks2" in stripped:
-                    slots += 1
+            listing = _sp.run(["lsblk", "-rno", "NAME,FSTYPE"], capture_output=True, text=True, timeout=30).stdout
+            devices = luks_devices_from(listing)
         except Exception:
-            slots = 0
+            devices = []
+        slots = 0
+        measured = []
+        for device in devices:
+            try:
+                dump = _sp.run(["cryptsetup", "luksDump", device], capture_output=True, text=True, timeout=30).stdout
+            except Exception:
+                continue
+            found = luks_keyslots(dump)
+            if found:
+                measured.append(device)
+            slots += found
         jwt_len = len(_os.environ.get("JWT_SECRET_KEY", ""))
         backups = len(_glob.glob("/root/luks-header-*.img"))
         repo = _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
@@ -1457,19 +1501,21 @@ def chk_key_management(row=None):
             env_tracked = sum(1 for f in tracked.splitlines() if f.split("/")[-1].startswith(".env"))
         except Exception:
             env_tracked = 0
-        row = f"{perms}|{slots}|{jwt_len}|{backups}|{env_tracked}"
-    perms, slots, jwt_len, backups, env_tracked = (int(x) for x in row.split("|"))
-    obs = {"env_mode": perms, "luks_keyslots": slots, "jwt_secret_bytes": jwt_len,
+        row = f"{perms}|{slots}|{jwt_len}|{backups}|{env_tracked}|{','.join(measured) or '-'}"
+    perms_s, slots_s, jwt_s, backups_s, env_s, devices_s = (row.split("|") + ["-"] * 6)[:6]
+    perms, slots, jwt_len, backups, env_tracked = (int(perms_s), int(slots_s), int(jwt_s), int(backups_s), int(env_s))
+    obs = {"env_mode": perms, "luks_keyslots": slots, "luks_device": devices_s, "jwt_secret_bytes": jwt_len,
            "luks_header_backups": backups, "env_files_tracked_in_git": env_tracked}
     if perms not in (600, 400):
         return bad(obs, f"/opt/.env is mode {perms:03d}; secrets are readable beyond root")
     if slots < 1:
-        return bad(obs, "the encrypted volume has no usable keyslot")
+        return bad(obs, "no LUKS device reported a usable keyslot (lsblk found: "
+                        + (devices_s if devices_s != "-" else "no crypto_LUKS device at all") + ")")
     if jwt_len < 32:
         return bad(obs, f"the JWT signing secret is {jwt_len} bytes, below the 32-byte floor")
     if env_tracked:
         return bad(obs, f"{env_tracked} .env file(s) are tracked in git")
-    return ok(obs, f"/opt/.env is mode {perms:03d}; {slots} live LUKS keyslot(s) with {backups} off-system header "
+    return ok(obs, f"/opt/.env is mode {perms:03d}; {slots} live LUKS keyslot(s) on {devices_s} with {backups} off-system header "
                    f"backup(s); JWT secret is {jwt_len} bytes; no .env file is tracked in git")
 
 

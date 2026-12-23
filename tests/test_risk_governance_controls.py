@@ -482,12 +482,18 @@ def test_key_management_measures_custody_not_intentions():
 
 def test_keyslot_count_reads_only_the_keyslots_section():
     """Counting every 'N:' line also matched Tokens and Digests and reported 3 slots on a 1-slot volume,
-    which would hide a stale slot: a second passphrase that still opens the disk."""
+    which would hide a stale slot: a second passphrase that still opens the disk.
+
+    The counting moved out of chk_key_management into luks_keyslots() on 23 Dec 2026 so the device could be
+    discovered instead of guessed, and so the parser could be tested without a disk. This guard follows the
+    behaviour to where it now lives - the rule is the same, and tests/test_luks_measurement.py pins the counts
+    themselves (1 slot, 2 slots, empty)."""
     import inspect
     mod = load()
-    src = inspect.getsource(mod.chk_key_management)
+    src = inspect.getsource(mod.luks_keyslots)
     assert 'startswith("Keyslots:")' in src, "keyslot counting is not scoped to the Keyslots section"
     assert 'endswith(":")' in src, "keyslot counting has no section terminator"
+    assert mod.luks_keyslots("Keyslots:\n  0: luks2\nTokens:\n  0: tpm2\n") == 1
 
 
 def test_certificate_lifecycle_fails_before_expiry_not_after():

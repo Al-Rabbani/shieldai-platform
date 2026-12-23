@@ -205,6 +205,18 @@ would have erased a recurring schedule on its first run. Security updates are ha
   bucket. All four containers are bound to 127.0.0.1 and UFW denies 9000/9001, so the CVEs are not network-reachable.
 - **Temporal (7 critical CVEs).** No better image exists: `1.23.1.1` scans at 23 criticals against 22 on the running
   digest, so the newer tag is worse. Temporal stays because `mission_workflow` and `conversation_workflow` use it.
-- **Volume encryption at rest.** The root filesystem is plain ext4 with no LUKS mapping. Backups are gpg AES256 and
-  transport is TLS, but the live database volume is unencrypted. This needs a rebuild or a maintenance window and is
-  an owner decision, not a code change.
+- **Unattended boot, not encryption at rest.** This row said "the root filesystem is plain ext4 with no LUKS
+  mapping" from 3 Dec 2026 until 23 Dec 2026. **It was wrong, and it is corrected here rather than deleted**, because
+  the wrong version changes what an operator does. Measured on srv1869692 on 19 Dec 2026 from Hostinger recovery
+  mode with `cryptsetup luksDump`: the root filesystem is on **LUKS2, `/dev/sdb2`, 198.9GB, aes-xts-plain64,
+  argon2id, ONE active keyslot**, with a **dropbear-enabled initramfs**. `docs/security/cryptography-policy.md`
+  (LUKS2 / AES-256-XTS, one live keyslot) agreed with the measurement, not with this row.
+
+  The real accepted risk is the opposite of the one written down. The disk is encrypted, and the encryption is
+  arranged so the host **cannot boot without a human**: the initramfs stops at a dropbear prompt, and until someone
+  connects and unlocks, nothing listens on 22, 80 or 443. That is the most likely reason the box has been dark since
+  11 Dec. It also means on-call cannot be trusted from on the host: backup-watch, service-watch and the restore
+  drills all live on the machine, so they could not report their own host's death.
+
+  The choice between a manual prompt, a TPM2-bound slot, a keyfile and network-bound unlocking is set out with its
+  costs in `docs/ops/boot-unlock-decision.md`. It is an owner decision, not a code change.
