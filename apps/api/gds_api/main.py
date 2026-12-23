@@ -80,11 +80,12 @@ from gds_api.alerts import routes as alert_routes
 
 
 from gds_api.agentic.action_triggers import ActionTriggerRouter
-from gds_api.agentic.execution import AgentTaskQueue, AgentFleetManager
+# AgentTaskQueue and AgentFleetManager were imported here and never used: the fleet loop is started
+# nowhere, so importing its manager only made the module look wired. PostgresTaskQueue is the queue the
+# trigger routes write to, and run_agent_task.py is what drains it.
 from gds_api.agentic.task_queue_pg import PostgresTaskQueue
 from gds_api.agentic.message_bus import AgentMessageBus
 from gds_api.agentic.event_router import EventRouter
-from gds_api.agentic.self_healing import SelfHealingEngine
 from gds_api.agentic.threat_stream import ThreatStreamHub
 from gds_api.config import settings
 from gds_api.health import check_all_services

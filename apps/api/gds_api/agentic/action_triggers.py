@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from gds_api.agentic.execution_engine import AgentTaskQueue, TaskPriority
+from gds_api.agentic.execution import AgentTaskQueue, TaskPriority
 from gds_api.agentic.message_bus import AgentMessageBus, MessageType
 from gds_api.db import get_db
 from gds_api.models import Approval, Evidence, Finding, Incident, User

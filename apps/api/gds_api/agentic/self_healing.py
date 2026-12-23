@@ -19,7 +19,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-from gds_api.agentic.execution_engine import AgentTaskQueue, TaskPriority
+from gds_api.agentic.execution import AgentTaskQueue, TaskPriority
+from gds_api.agentic.task_queue_pg import PostgresTaskQueue
 from gds_api.agentic.message_bus import AgentCommunicator, MessageType
 
 logger = logging.getLogger("gds_api.agentic.self_healing")
@@ -264,7 +265,9 @@ class SelfHealingEngine:
                     payload={"drift": drift, "assessment": assessment},
                 )
 
-                # Queue task in AgentTaskQueue for tracking human approval workflow
+                # requires_approval=True is only a control on the Postgres queue: run_agent_task.py refuses to
+                # claim such a row until approved_at is set. The Redis queue stored this flag and read it
+                # nowhere, so a healing approval was a comment.
                 await self.queue.enqueue(
                     task_name=f"Self-Healing Approval: {drift.get('drift_type')} on {drift.get('resource_id')}",
                     task_type="healing_approval",

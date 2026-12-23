@@ -369,7 +369,7 @@ Ensure every step selects the correct tool and parameters. Estimate execution du
     def _fallback_plan(self, task: dict[str, Any]) -> AgentPlan:
         """Rule-based planning fallback when LLM is unavailable or unconfigured.
 
-        Matches and extends execution_engine.py's task_type rule-based plans.
+        Matches and extends execution.py's task_type rule-based plans.
         """
         task_id = task.get("task_id", str(uuid.uuid4()))
         task_name = task.get("task_name", "Security Task")

@@ -92,3 +92,49 @@ def test_the_migration_adds_exactly_the_columns_the_queue_writes():
     added = set(re.findall(r"ADD COLUMN IF NOT EXISTS (\w+)", sql))
     assert {"task_type", "correlation_id", "payload", "requires_approval", "approved_at", "approved_by"} <= added
     assert "IF NOT EXISTS" in sql, "the migration must be safe on a database where m150 landed or did not"
+
+
+# ---------------------------------------------------------------------------------------------------------
+# The same seam had three more mouths. Measured 23 Dec 2026: event_router.py (14 enqueue sites) and
+# self_healing.py (1) both defaulted to the Redis queue, and both imported `execution_engine.py` - a stale
+# fork of execution.py whose `pipe.execute()` was never awaited, so even with a consumer a task it enqueued
+# might never have been written. Neither module is constructed anywhere, but a default that quietly carries
+# requests into a list no worker drains is how the first defect survived.
+# ---------------------------------------------------------------------------------------------------------
+
+
+def test_the_stale_fork_of_the_execution_module_is_gone():
+    fork = REPO / "apps" / "api" / "gds_api" / "agentic" / "execution_engine.py"
+    assert not fork.exists(), (
+        "execution_engine.py is back: it is a copy of execution.py with `pipe.execute()` un-awaited and "
+        "kwarg-style logging the formatter drops"
+    )
+    for path in (REPO / "apps" / "api").rglob("*.py"):
+        assert "execution_engine import" not in path.read_text(encoding="utf-8", errors="ignore"), (
+            f"{path.relative_to(REPO)} imports the deleted fork"
+        )
+
+
+def test_no_router_defaults_to_the_queue_nothing_drains():
+    for name in ("event_router.py", "self_healing.py"):
+        text_ = (REPO / "apps" / "api" / "gds_api" / "agentic" / name).read_text(encoding="utf-8")
+        assert "queue or AgentTaskQueue()" not in text_, f"{name} still defaults to the Redis queue"
+    router = (REPO / "apps" / "api" / "gds_api" / "agentic" / "event_router.py").read_text(encoding="utf-8")
+    assert "queue or PostgresTaskQueue()" in router
+
+
+def test_the_unused_agent_runtime_imports_are_not_left_in_main():
+    """An import that constructs nothing is how a module looks wired while nothing runs it."""
+    # Read the code, not the prose: the comment left where the imports were names them on purpose, and an
+    # assertion over the raw file matches that comment instead of an import (a trap this repo has hit before).
+    code = "\n".join(
+        line.split("#", 1)[0]
+        for line in MAIN.read_text(encoding="utf-8").splitlines()
+    )
+    for name in ("AgentFleetManager", "SelfHealingEngine"):
+        assert name not in code, f"main.py imports {name} and never uses it"
+
+
+def test_the_app_still_builds_with_the_fork_removed():
+    """Cheap structural check; the suite's own import of gds_api.main is the real proof."""
+    assert MAIN.exists() and "ActionTriggerRouter(queue=_agentic_queue" in MAIN.read_text(encoding="utf-8")

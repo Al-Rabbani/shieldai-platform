@@ -65,8 +65,10 @@ they start cleanly on a fresh Ubuntu host, which is normal for any rebuild and i
 Redis is the only dependency with no definition anywhere in this repository.
 `docker_services.sh` defines nats, qdrant, temporal and minio. `services_up.sh` defines
 seaweedfs, temporal, qdrant, nats and neo4j. `deploy.sh` has no redis line and installs no
-redis package. Yet `apps/api/gds_api/agentic/execution.py` and `execution_engine.py` both
-import `redis.asyncio`, and `REDIS_URL` defaults to `redis://localhost:6379/0`.
+redis package. Yet `apps/api/gds_api/agentic/execution.py` imports `redis.asyncio`, and
+`REDIS_URL` defaults to `redis://localhost:6379/0`. (`execution_engine.py`, an unawaited fork of
+that file, was deleted 23 Dec 2026: its `pipe.execute()` was never awaited, so a task it enqueued
+might never have been written, and three modules imported it.)
 
 So Redis ran, was healthy, and its provisioning was never captured in the rebuild kit.
 

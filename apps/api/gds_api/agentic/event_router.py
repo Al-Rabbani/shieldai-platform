@@ -20,7 +20,8 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Any
 
-from gds_api.agentic.execution_engine import AgentTaskQueue, TaskPriority
+from gds_api.agentic.execution import AgentTaskQueue, TaskPriority
+from gds_api.agentic.task_queue_pg import PostgresTaskQueue
 
 logger = logging.getLogger("gds_api.agentic.event_router")
 
@@ -107,7 +108,11 @@ class EventRouter:
             rate_limit_per_min: Max events allowed per event type in a 60-second window.
             dedup_ttl_seconds: Time window in seconds for deduplicating identical events.
         """
-        self._queue = queue or AgentTaskQueue()
+        # NOT AgentTaskQueue: that writes to Redis, and the only reader of it (AgentExecutionLoop.start)
+        # is called nowhere in this repository. A default that silently carries requests into a list no
+        # worker drains is how this router came to be theatre; PostgresTaskQueue is drained by
+        # run_agent_task.py on a five-minute cron.
+        self._queue = queue or PostgresTaskQueue()
         self._rate_limit_per_min = max(1, rate_limit_per_min)
         self._dedup_ttl = max(1.0, dedup_ttl_seconds)
 
