@@ -34,13 +34,47 @@ def duplicate_versions(files: list[Path]) -> dict[str, list[str]]:
     return {v: names for v, names in seen.items() if len(names) > 1}
 
 def psql(sql: str, *, tuples_only: bool = False) -> str:
-    cmd = ["sudo", "-u", "postgres", "psql", "-d", DB, "-v", "ON_ERROR_STOP=1"]
-    cmd.append("-tAc" if tuples_only else "-c")
-    cmd.append(sql)
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    """Run SQL through stdin, not -c.
+
+    A migration is a SCRIPT. `psql -c` refuses psql meta-commands, and two files in this directory already use
+    `\set ON_ERROR_STOP on` (001, 002), so a runner that pipes through -c cannot apply its own directory: it dies
+    with `syntax error at or near "\"` and the message points at the SQL rather than at the runner. Reading the
+    script from stdin is what psql expects and handles both plain statements and meta-commands.
+    """
+    cmd = ["sudo", "-u", "postgres", "psql", "-d", DB, "-v", "ON_ERROR_STOP=1", "-X", "-q"]
+    if tuples_only:
+        cmd.append("-tA")
+    cmd += ["-f", "-"]
+    r = subprocess.run(cmd, input=sql, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip()[:400])
     return r.stdout.strip()
+
+# The tables the FIRST migrations in this directory alter rather than create. They come from the base schema, which
+# was applied by hand before this runner existed and which the repository cannot reproduce: measured 23 Dec 2026, a
+# database created empty and migrated in order applies 44 of 130 files and stops at 001 on `security_findings`.
+# The reinstall path is dump-then-migrate, so this check exists to make the wrong order fail with a sentence instead
+# of a psql error that reads like a broken migration.
+BASE_SCHEMA_TABLES = ("security_findings", "tenants", "users", "incidents")
+
+
+def has_migration_history() -> bool:
+    """Whether this database has ever been migrated by this runner.
+
+    A restored dump carries schema_migrations with 001-145 recorded, which is itself proof the base schema was in
+    place when they were applied. Only a database with NO history needs the base-schema check, so this guard can
+    never block a healthy restore."""
+    return psql("SELECT to_regclass('public.schema_migrations') IS NOT NULL;", tuples_only=True).strip() == "t"
+
+
+def missing_base_tables() -> list[str]:
+    present = set()
+    for table in BASE_SCHEMA_TABLES:
+        out = psql("SELECT to_regclass('public." + table + "') IS NOT NULL;", tuples_only=True)
+        if out.strip() == "t":
+            present.add(table)
+    return [t for t in BASE_SCHEMA_TABLES if t not in present]
+
 
 def applied() -> dict[str, str]:
     psql("""CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -62,6 +96,13 @@ def main() -> int:
         print("ERROR refusing to run: migrations sharing a version number (the later one would be skipped silently): "
               + "; ".join(f"{v}: {', '.join(n)}" for v, n in clashes.items()))
         return 4
+    absent = [] if has_migration_history() else missing_base_tables()
+    if absent:
+        print("ERROR refusing to run: this database does not have the platform's base schema (missing: "
+              + ", ".join(absent) + "). These migrations alter those tables; they do not create them, and the "
+              "repository cannot build them from nothing. Restore the gds-db dump into " + DB
+              + " first, then run this runner again to apply whatever is still pending.")
+        return 5
     done = applied()
     if not files:
         print("no migration files found"); return 0

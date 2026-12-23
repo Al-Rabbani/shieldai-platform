@@ -538,6 +538,34 @@ const unmapped = new Set();
  */
 const storeServed = new Set();
 const storeReasons = new Map();
+
+/* READS THAT FAILED, kept so a page cannot present one as an empty result.
+ *
+ * Most pages wrap their reads in .catch(() => []), which is reasonable for an optional panel and a lie for a
+ * required one: a 500, a timeout or a dropped connection then renders as "no open findings" - the same picture
+ * as a measured zero. The adapter sees every request before that catch does, so it records the failure here and
+ * the platform banner states it. A 404 from the store route is NOT recorded: that is a stated absence with its
+ * own reason (see readStore), which the banner already reports separately.
+ *
+ * Only GET is recorded. A failed write is a different claim and its caller is expected to handle it. */
+const readFailures = new Map();
+
+function recordReadFailure(path, method, status, detail) {
+  readFailures.set(`${method} ${path}`, {
+    path,
+    method,
+    status: typeof status === 'number' ? status : null,
+    detail: detail == null ? null : String(detail).slice(0, 200),
+    at: new Date().toISOString(),
+  });
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('gds:read-failure'));
+    }
+  } catch {
+    /* A registry write must never be the reason a read fails differently. */
+  }
+}
 const STORE_READ_ONLY =
   'This entity is read from its table. The store route is read-only, so it cannot be written from this surface yet.';
 
@@ -558,6 +586,8 @@ async function readStore(name, query) {
     if (error && error.status === 404) {
       unmapped.add(name);
       storeReasons.set(name, storeReasonOf(error));
+      /* The absence is the answer, so it is not also a failure. */
+      readFailures.delete(`${error.method || 'GET'} ${error.path || `/entities/${name}`}`);
       return [];
     }
     throw error;
@@ -597,6 +627,16 @@ export function unavailableReasons() {
   return Object.fromEntries(Array.from(storeReasons.entries()).sort());
 }
 
+/* Reads that failed, newest record per route. A page that catches its own error and renders an empty state
+ * leaves this as the only evidence the panel is blank because the request failed, not because nothing exists. */
+export function failedReads() {
+  return Array.from(readFailures.values()).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+export function clearFailedReads() {
+  readFailures.clear();
+}
+
 /* Entities served from their own table rather than an explicit route. Exposed so the surface can say
  * which of its reads are store reads, rather than presenting both as identical. */
 export function storeServedEntities() {
@@ -633,12 +673,24 @@ async function request(path, { method = 'GET', body, query } = {}) {
   /* A multipart body must keep the browser-generated boundary, so FormData is passed through with no Content-Type of
    * our own. Sending it as JSON.stringify(body) would post "[object FormData]" and the upload route would 422. */
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
-  const response = await fetch(url, {
-    method,
-    credentials: 'same-origin',
-    headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
-    body: isForm ? body : (body ? JSON.stringify(body) : undefined),
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
+      body: isForm ? body : (body ? JSON.stringify(body) : undefined),
+    });
+  } catch (cause) {
+    /* fetch rejects when the request never completed: offline, DNS, a dropped connection, a CORS refusal.
+     * That is not an empty result and must not be caught into one silently. */
+    if (method === 'GET') recordReadFailure(path, method, null, cause && cause.message);
+    const error = new Error(`${method} ${path} could not be sent: ${cause && cause.message}`);
+    error.status = 0;
+    error.path = path;
+    error.method = method;
+    throw error;
+  }
 
   if (response.status === 401) {
     const error = new Error('Not authenticated');
@@ -662,6 +714,10 @@ async function request(path, { method = 'GET', body, query } = {}) {
      * reason instead of inventing one, which is the difference between "not available yet" and "no
      * tenant-scoped store exists for this entity". */
     error.detail = payload && payload.detail;
+    /* The path and method travel on the error so a caller that swallows it still leaves the failure recorded. */
+    error.path = path;
+    error.method = method;
+    if (method === 'GET') recordReadFailure(path, method, response.status, detail);
     throw error;
   }
   return payload;
