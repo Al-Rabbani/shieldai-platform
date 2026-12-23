@@ -82,6 +82,10 @@ const ENTITY_ROUTES = {
   /* mssp_onboarding_records for the caller only (030 forces the same rule): plan, SLA, services configured,
    * whether isolation was MEASURED. A client list would need a provider scope that does not exist. */
   MSSPClientOrganization: { path: '/organization/onboarding-records' },
+  /* evidence_activity (m149): the append-only chain-of-custody trail. The row's `action` IS the event
+   * (upload / view / download / export / share / verify / delete / collect / seal / transfer /
+   * access_denied), and each row carries a sha256 of its own canonical content. */
+  ComplianceEvidenceAudit: { path: '/evidence/activity' },
   /* Item 9: drift and runtime posture have stores and collectors behind them as of 22 Nov 2026. */
   ConfigurationDrift: { path: '/drift/findings' },
   ConfigurationBaseline: { path: '/drift/baselines' },

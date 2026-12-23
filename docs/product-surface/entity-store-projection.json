@@ -1,11 +1,11 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 462,
-  "entities_mapped": 82,
-  "entities_unserved": 383,
+  "entities_mapped": 83,
+  "entities_unserved": 382,
   "store_candidates": 9,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 373,
+  "undeclared_table": 372,
   "tables_declared_in_migrations": 88,
   "store": [
     {
@@ -608,14 +608,6 @@
         "compliance_evidence",
         "compliance_evidences",
         "compliance_evidencees"
-      ]
-    },
-    {
-      "entity": "ComplianceEvidenceAudit",
-      "table_candidates": [
-        "compliance_evidence_audit",
-        "compliance_evidence_audits",
-        "compliance_evidence_audites"
       ]
     },
     {
@@ -3070,11 +3062,11 @@
   "scopes": {
     "shipped": {
       "entities_used": 94,
-      "entities_mapped": 82,
-      "entities_unserved": 25,
+      "entities_mapped": 83,
+      "entities_unserved": 24,
       "store_candidates": 6,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 19,
+      "undeclared_table": 18,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3120,14 +3112,6 @@
             "business_unit",
             "business_units",
             "business_unites"
-          ]
-        },
-        {
-          "entity": "ComplianceEvidenceAudit",
-          "table_candidates": [
-            "compliance_evidence_audit",
-            "compliance_evidence_audits",
-            "compliance_evidence_audites"
           ]
         },
         {
@@ -3265,11 +3249,11 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 82,
-      "entities_unserved": 373,
+      "entities_mapped": 83,
+      "entities_unserved": 372,
       "store_candidates": 6,
       "declared_without_tenant_id": 1,
-      "undeclared_table": 366,
+      "undeclared_table": 365,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3843,14 +3827,6 @@
             "compliance_evidence",
             "compliance_evidences",
             "compliance_evidencees"
-          ]
-        },
-        {
-          "entity": "ComplianceEvidenceAudit",
-          "table_candidates": [
-            "compliance_evidence_audit",
-            "compliance_evidence_audits",
-            "compliance_evidence_audites"
           ]
         },
         {

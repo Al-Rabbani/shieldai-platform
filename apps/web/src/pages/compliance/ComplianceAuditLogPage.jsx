@@ -1,14 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
-import { History, RefreshCw, Cloud, FileText, ExternalLink, ShieldCheck, FolderLock } from "lucide-react";
+import { History, RefreshCw, Cloud, FileText, ShieldCheck, FolderLock } from "lucide-react";
 
+/* The trail's own vocabulary (gds_api/evidence.py ACTIVITY_ACTIONS, CHECKed in m149). A style map keyed on
+   evidence_created / evidence_synced / bundle_exported could only ever fall through to the raw label, because
+   none of those words is an action this platform records. */
 const EVENT_STYLE = {
-  evidence_created: { label: "Evidence collected", color: "text-emerald-300 bg-emerald-500/15 border-emerald-500/40" },
-  evidence_updated: { label: "Evidence updated", color: "text-blue-300 bg-blue-500/15 border-blue-500/40" },
-  evidence_synced: { label: "Synced to Drive", color: "text-purple-300 bg-purple-500/15 border-purple-500/40" },
-  bundle_exported: { label: "Bundle exported", color: "text-amber-300 bg-amber-500/15 border-amber-500/40" },
+  upload: { label: "Uploaded", color: "text-emerald-300 bg-emerald-500/15 border-emerald-500/40" },
+  collect: { label: "Collected", color: "text-emerald-300 bg-emerald-500/15 border-emerald-500/40" },
+  view: { label: "Viewed", color: "text-slate-300 bg-slate-500/15 border-slate-500/40" },
+  download: { label: "Downloaded", color: "text-blue-300 bg-blue-500/15 border-blue-500/40" },
+  export: { label: "Exported", color: "text-amber-300 bg-amber-500/15 border-amber-500/40" },
+  share: { label: "Shared", color: "text-purple-300 bg-purple-500/15 border-purple-500/40" },
+  verify: { label: "Integrity verified", color: "text-cyan-300 bg-cyan-500/15 border-cyan-500/40" },
+  delete: { label: "Deleted", color: "text-red-300 bg-red-500/15 border-red-500/40" },
+  seal: { label: "Sealed", color: "text-indigo-300 bg-indigo-500/15 border-indigo-500/40" },
+  transfer: { label: "Transferred", color: "text-indigo-300 bg-indigo-500/15 border-indigo-500/40" },
+  access_denied: { label: "Access denied", color: "text-red-300 bg-red-500/15 border-red-500/40" },
+  other: { label: "Other", color: "text-slate-300 bg-slate-500/15 border-slate-500/40" },
 };
+const EVENT_TYPES = Object.keys(EVENT_STYLE);
 
 const RANGES = [
   { days: 7, label: "7 days" },
@@ -36,22 +48,19 @@ export default function ComplianceAuditLogPage() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [eventType, setEventType] = useState("all");
-  const [framework, setFramework] = useState("all");
   const [days, setDays] = useState(30);
+  /* A failed read is not an empty trail: the custody record is the thing an auditor asks for. */
+  const [unreadable, setUnreadable] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const rows = await base44.entities.ComplianceEvidenceAudit.list("-occurred_at", 400).catch(() => []);
+    const rows = await base44.entities.ComplianceEvidenceAudit.list("-occurred_at", 400)
+      .catch(() => { setUnreadable(true); return []; });
     setEvents(rows || []);
     setLoading(false);
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  const frameworks = useMemo(
-    () => [...new Set(events.map((event) => event.framework).filter(Boolean))].sort(),
-    [events]
-  );
 
   const inRange = useMemo(() => {
     const cutoff = Date.now() - days * 86400000;
@@ -61,24 +70,25 @@ export default function ComplianceAuditLogPage() {
   const visible = useMemo(
     () => inRange
       .filter((event) => eventType === "all" || event.event_type === eventType)
-      .filter((event) => framework === "all" || event.framework === framework)
       .sort((a, b) => new Date(b.occurred_at || 0) - new Date(a.occurred_at || 0)),
-    [inRange, eventType, framework]
+    [inRange, eventType]
   );
 
-  const syncs = inRange.filter((event) => event.event_type === "evidence_synced");
-  const updates = inRange.filter((event) => ["evidence_created", "evidence_updated"].includes(event.event_type));
-  const lastSync = [...syncs].sort((a, b) => new Date(b.occurred_at || 0) - new Date(a.occurred_at || 0))[0];
+  /* No portal sync and no Drive: gdsCompliancePortalSync is refused on this host and nothing writes a
+     "synced" event, so a tile counting syncs could only ever read 0. These count actions the trail records. */
+  const writes = inRange.filter((event) => ["upload", "collect", "seal"].includes(event.event_type));
+  const verifications = inRange.filter((event) => event.event_type === "verify");
+  const denials = inRange.filter((event) => event.event_type === "access_denied");
+  const lastEvent = inRange[0] || null;
 
-  const lastSyncByFramework = useMemo(() => {
+  const lastByActor = useMemo(() => {
     const map = new Map();
-    syncs.forEach((event) => {
-      const key = event.framework || "—";
-      const current = map.get(key);
-      if (!current || new Date(event.occurred_at || 0) > new Date(current.occurred_at || 0)) map.set(key, event);
+    inRange.forEach((event) => {
+      const key = event.actor || "unattributed";
+      if (!map.has(key)) map.set(key, event);
     });
-    return [...map.entries()].sort();
-  }, [syncs]);
+    return [...map.entries()].sort().slice(0, 6);
+  }, [inRange]);
 
   return (
     <div className="min-h-screen p-4 space-y-4" style={{ background: "#0a0f1e" }}>
@@ -103,10 +113,10 @@ export default function ComplianceAuditLogPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: "Evidence updates", value: updates.length, color: "#3b82f6" },
-          { label: "Portal syncs", value: syncs.length, color: "#a855f7" },
-          { label: "Last sync", value: lastSync ? relative(lastSync.occurred_at) : "never", color: "#22c55e" },
-          { label: "Events logged", value: inRange.length, color: "#f59e0b" },
+          { label: "Evidence written", value: writes.length, color: "#3b82f6" },
+          { label: "Integrity verifications", value: verifications.length, color: "#06b6d4" },
+          { label: "Access denied", value: denials.length, color: denials.length ? "#ef4444" : "#22c55e" },
+          { label: "Last activity", value: lastEvent ? relative(lastEvent.occurred_at) : "never", color: "#f59e0b" },
         ].map((tile) => (
           <div key={tile.label} className="rounded-xl p-3" style={{ background: "#111827", border: "1px solid #1F2937", borderLeft: `3px solid ${tile.color}` }}>
             <p className="text-lg font-bold text-white">{tile.value}</p>
@@ -117,16 +127,12 @@ export default function ComplianceAuditLogPage() {
 
       <div className="rounded-xl p-3 flex flex-wrap items-center gap-2" style={{ background: "#111827", border: "1px solid #1F2937" }}>
         <select value={eventType} onChange={(e) => setEventType(e.target.value)} className="px-2 py-1.5 rounded-lg text-[11px] bg-[#0a0f1e] border border-slate-700 text-white focus:border-blue-500 outline-none">
-          <option value="all">All events</option>
-          <option value="evidence_created">Evidence collected</option>
-          <option value="evidence_updated">Evidence updated</option>
-          <option value="evidence_synced">Synced to Drive</option>
-          <option value="bundle_exported">Bundle exported</option>
+          <option value="all">All actions</option>
+          {EVENT_TYPES.map((action) => <option key={action} value={action}>{EVENT_STYLE[action].label}</option>)}
         </select>
-        <select value={framework} onChange={(e) => setFramework(e.target.value)} className="px-2 py-1.5 rounded-lg text-[11px] bg-[#0a0f1e] border border-slate-700 text-white focus:border-blue-500 outline-none">
-          <option value="all">All frameworks</option>
-          {frameworks.map((item) => <option key={item} value={item}>{item}</option>)}
-        </select>
+        <span className="text-[10px] text-slate-500">
+          Framework is not recorded on a custody entry: it names the evidence, the action and the actor.
+        </span>
         <div className="flex items-center gap-1 ml-auto rounded-lg p-0.5" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
           {RANGES.map((range) => (
             <button
@@ -140,18 +146,18 @@ export default function ComplianceAuditLogPage() {
         </div>
       </div>
 
-      {lastSyncByFramework.length > 0 && (
+      {lastByActor.length > 0 && (
         <div className="rounded-xl p-3" style={{ background: "#111827", border: "1px solid #1F2937" }}>
-          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-2">Last sync by framework</p>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-2">Last action by actor</p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {lastSyncByFramework.map(([label, event]) => (
+            {lastByActor.map(([label, event]) => (
               <div key={label} className="rounded-lg px-2.5 py-2" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
                 <div className="flex items-center gap-1.5">
                   <Cloud size={11} className="text-purple-400" />
                   <p className="text-[11px] font-semibold text-slate-200 truncate">{label}</p>
                   <span className="ml-auto text-[9px] text-slate-500 whitespace-nowrap">{relative(event.occurred_at)}</span>
                 </div>
-                <p className="text-[9px] text-slate-500 truncate mt-0.5">{event.detail || "Portal folder refreshed"}</p>
+                <p className="text-[9px] text-slate-500 truncate mt-0.5">{event.detail || EVENT_STYLE[event.event_type]?.label || "—"}</p>
               </div>
             ))}
           </div>
@@ -163,7 +169,11 @@ export default function ComplianceAuditLogPage() {
       ) : visible.length === 0 ? (
         <div className="rounded-xl py-16 text-center" style={{ background: "#111827", border: "1px solid #1F2937" }}>
           <ShieldCheck size={22} className="mx-auto text-slate-600 mb-2" />
-          <p className="text-xs text-slate-500">No evidence activity in this range yet.</p>
+          <p className="text-xs text-slate-500">
+            {unreadable
+              ? "The custody trail could not be read. This is not the same as no activity: nothing is shown because the request failed."
+              : "No evidence activity in this range yet."}
+          </p>
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -173,16 +183,15 @@ export default function ComplianceAuditLogPage() {
               <div key={event.id} className="rounded-xl p-2.5" style={{ background: "#111827", border: "1px solid #1F2937", borderLeft: "3px solid #3b82f6" }}>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${style.color}`}>{style.label}</span>
-                  <p className="text-[11px] font-semibold text-slate-200 truncate flex-1 min-w-0">{event.evidence_title || event.framework || "Evidence record"}</p>
-                  {event.drive_url && (
-                    <a href={event.drive_url} target="_blank" rel="noreferrer" className="text-slate-500 hover:text-blue-300">
-                      <ExternalLink size={11} />
-                    </a>
+                  <p className="text-[11px] font-semibold text-slate-200 truncate flex-1 min-w-0">{event.evidence_title || "Evidence record"}</p>
+                  {event.content_hash && (
+                    <span className="text-[9px] font-mono text-slate-600" title={`sha256 ${event.content_hash}`}>
+                      {String(event.content_hash).slice(0, 12)}…
+                    </span>
                   )}
                 </div>
                 <p className="text-[9px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span>{formatStamp(event.occurred_at)}</span>
-                  {event.framework && <span className="text-slate-400">· {event.framework}</span>}
                   {event.evidence_id && <span className="font-mono">· {event.evidence_id}</span>}
                   <span className="ml-auto flex items-center gap-1">
                     <FileText size={9} /> {event.actor || "system"}{event.actor_type === "system" ? " · automatic" : ""}
