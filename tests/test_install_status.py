@@ -70,12 +70,20 @@ def test_the_page_states_the_pending_range_the_tree_holds():
     assert "m146" in page()
 
 
-def test_the_artifact_named_is_the_one_the_manifest_records():
-    manifest = MANIFEST.read_text(encoding="utf-8")
-    artifacts = set(re.findall(r"gds-os-source-[0-9a-f]{7}\.tar\.gz\.gpg", manifest))
-    named = set(re.findall(r"gds-os-source-[0-9a-f]{7}\.tar\.gz\.gpg", page()))
-    assert named, "the page names no artifact"
-    assert named <= artifacts, f"the page names {named - artifacts}, which the manifest does not record"
+def test_the_page_points_at_the_release_record_instead_of_naming_an_archive():
+    """A file inside an archive cannot name the archive it is in.
+
+    The page named the artifact by hash once, which meant every re-cut required another re-cut to correct it -
+    the regress the manifest exists to avoid. It now points at the release record, and this guard fails if a
+    hardcoded archive name comes back.
+    """
+    text_ = page()
+    assert "handover-bundle-2026-12-23.md" in text_, "the page no longer points at the release record"
+    hardcoded = re.findall(r"gds-os-source-[0-9a-f]{7}\.tar\.gz\.gpg", text_)
+    assert not hardcoded, (
+        f"the page hardcodes {hardcoded}; the archive cannot name itself and a re-cut would make it stale"
+    )
+    assert MANIFEST.exists(), "the release record the page points at is not in the tree"
 
 
 def test_the_page_keeps_its_begin_and_end_markers():

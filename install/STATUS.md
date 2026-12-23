@@ -1,8 +1,11 @@
 # Install bundle — status, provenance, and the one sequence to follow
 
 **Figures measured against source commit `3f10b25`** (which was `origin/main` when this page was written).
-**Artifact to install:** `gds-os-source-3f10b25.tar.gz.gpg`, recorded with both checksums in
-`docs/ops/handover-bundle-2026-12-23.md`.
+**Artifact to install:** the one you were handed. Its identity (name, both checksums, file count) is in the
+release record shipped with it, `docs/ops/handover-bundle-2026-12-23.md`, which lists every cut and marks the
+newest as the one to install. This page deliberately does NOT name a specific archive: a file inside an archive
+cannot name the archive it is in, and a page that hardcodes one goes stale the moment the bundle is re-cut
+(the reason the manifest is a release record rather than a tree fact).
 
 This page is the **single end-to-end instruction**. Begin at "Begin here" and stop at "Done means".
 Everything above that line is what the bundle is; everything below is what it does not prove.
