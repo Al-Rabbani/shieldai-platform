@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Link } from "react-router-dom";
-import { FolderLock, RefreshCw, Download, FileText, ExternalLink, AlertTriangle, Cloud, History } from "lucide-react";
+import { FolderLock, RefreshCw, AlertTriangle, History } from "lucide-react";
 import EvidenceControlUploader from "@/components/compliance/EvidenceControlUploader";
 
 const FRAMEWORKS = [
@@ -13,9 +13,10 @@ const FRAMEWORKS = [
 export default function ComplianceEvidenceVaultPage() {
   const [checklist, setChecklist] = useState([]);
   const [evidence, setEvidence] = useState([]);
-  const [folders, setFolders] = useState([]);
-  const [busy, setBusy] = useState(null);
-  const [syncing, setSyncing] = useState(false);
+  /* No Drive folder list: the function that returned one is not implemented here and no Google service account
+     exists on this host, so nothing can be bundled to Drive. What this page reads is real: the compliance
+     checklist and the evidence records, both from the platform. */
+  const folders = [];
   const [message, setMessage] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -24,26 +25,14 @@ export default function ComplianceEvidenceVaultPage() {
     setChecklist(items || []);
   }, []);
 
-  const loadVault = useCallback(async () => {
-    try {
-      const response = await base44.functions.invoke("gdsScheduledReports", { report: "compliance_vault_list" });
-      setFolders(response.data?.folders || []);
-      return null;
-    } catch (error) {
-      return error?.response?.data?.error || error.message;
-    }
-  }, []);
-
   useEffect(() => {
     (async () => {
       const records = await base44.entities.EvidenceRecord.list("-collected_at", 500).catch(() => []);
       await loadChecklist();
       setEvidence(records || []);
-      const driveError = await loadVault();
-      if (driveError) setMessage({ type: "err", text: driveError });
       setLoading(false);
     })();
-  }, [loadVault, loadChecklist]);
+  }, [loadChecklist]);
 
   const byFramework = useMemo(() => FRAMEWORKS.map((framework) => {
     const controls = checklist.filter((item) => (item.framework || "").toLowerCase() === framework.key);
@@ -64,65 +53,6 @@ export default function ComplianceEvidenceVaultPage() {
     };
   }), [checklist, evidence, folders]);
 
-  async function bundle(frameworkKey) {
-    setBusy(frameworkKey);
-    setMessage(null);
-    try {
-      const response = await base44.functions.invoke("gdsScheduledReports", {
-        report: "compliance_framework_drive",
-        framework: frameworkKey,
-      });
-      const results = response.data?.results || [];
-      const skipped = results.filter((item) => item.skipped || item.error);
-      if (results.length === 0) {
-        setMessage({ type: "err", text: "Nothing was bundled — no controls or evidence matched." });
-      } else if (skipped.length > 0) {
-        setMessage({ type: "err", text: skipped.map((item) => `${item.label}: ${item.reason || item.error}`).join(" · ") });
-      } else {
-        setMessage({ type: "ok", text: `${results.map((item) => item.label).join(", ")} bundled to Drive.` });
-      }
-      setFolders((prev) => {
-        const next = [...prev];
-        results.filter((item) => item.file_id).forEach((item) => {
-          const file = { id: item.file_id, name: item.filename, url: item.file_url, created_at: new Date().toISOString() };
-          const index = next.findIndex((folder) => folder.framework === item.framework);
-          if (index === -1) next.push({ framework: item.framework, label: item.label, folder: item.folder, files: [file] });
-          else next[index] = { ...next[index], files: [file, ...(next[index].files || [])] };
-        });
-        return next;
-      });
-      await loadVault();
-    } catch (error) {
-      setMessage({ type: "err", text: error?.response?.data?.error || error.message });
-    }
-    setBusy(null);
-  }
-
-  // Runs the same portal sync the daily schedule runs: registers plus evidence documents per framework folder.
-  async function syncNow() {
-    setSyncing(true);
-    setMessage(null);
-    try {
-      const response = await base44.functions.invoke("gdsCompliancePortalSync", {});
-      const data = response.data || {};
-      if (data.error) {
-        setMessage({ type: "err", text: data.error });
-      } else {
-        const frameworks = data.frameworks || [];
-        const files = frameworks.reduce((total, item) => total + (item.files?.length || 0), 0);
-        const documents = frameworks.reduce((total, item) => total + (item.documents_copied || 0), 0);
-        setMessage({
-          type: "ok",
-          text: `Synced ${frameworks.length} framework folder(s) to Drive — ${files} register file(s), ${documents} evidence document(s).`,
-        });
-      }
-      await loadVault();
-    } catch (error) {
-      setMessage({ type: "err", text: error?.response?.data?.error || error.message });
-    }
-    setSyncing(false);
-  }
-
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: "#0a0f1e" }}>
@@ -139,19 +69,13 @@ export default function ComplianceEvidenceVaultPage() {
           <div>
             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">CMP-021 | EVIDENCE VAULT</span>
             <h1 className="text-xl font-bold text-white mt-1">Compliance evidence vault</h1>
-            <p className="text-xs text-slate-500">Bundle every framework's controls and evidence logs into an audit-ready PDF stored in Drive.</p>
+            <p className="text-xs text-slate-500">Bundle every framework's controls and evidence logs into an audit-ready PDF. The "Sync now" button is gone: it invoked a portal-sync function this host does not implement, and there is no external compliance portal configured to sync with.</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <Link to="/compliance/audit-log" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-white/5 text-slate-300 border border-slate-700 hover:bg-white/10 transition">
             <History size={13} /> Audit log
           </Link>
-          <button onClick={syncNow} disabled={syncing || busy !== null} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition disabled:opacity-40">
-            <Cloud size={13} /> {syncing ? "Syncing…" : "Sync now"}
-          </button>
-          <button onClick={() => bundle("all")} disabled={busy !== null || syncing} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 transition disabled:opacity-40">
-            <Download size={13} /> {busy === "all" ? "Bundling…" : "Bundle all frameworks"}
-          </button>
           <button onClick={async () => { const error = await loadVault(); if (error) setMessage({ type: "err", text: error }); }} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-white/5 text-slate-300 border border-slate-700 hover:bg-white/10 transition">
             <RefreshCw size={13} /> Refresh
           </button>
@@ -180,43 +104,11 @@ export default function ComplianceEvidenceVaultPage() {
                 {framework.complete}/{framework.controls} controls · {framework.evidence} tagged evidence record(s)
               </p>
 
-              <button
-                onClick={() => bundle(framework.key)}
-                disabled={busy !== null}
-                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500/30 transition disabled:opacity-40"
-              >
-                <Download size={12} /> {busy === framework.key ? "Bundling…" : "Bundle & store"}
-              </button>
-
               <EvidenceControlUploader
                 frameworkKey={framework.key}
                 controls={checklist.filter((item) => (item.framework || "").toLowerCase() === framework.key)}
                 onCredited={loadChecklist}
               />
-
-              <div className="pt-1">
-                <p className="text-[9px] uppercase font-bold text-slate-500 mb-1">Stored bundles</p>
-                {framework.files.length === 0 ? (
-                  <p className="text-[10px] text-slate-600">Nothing stored for this framework yet.</p>
-                ) : (
-                  <div className="space-y-1">
-                    {framework.files.map((file) => (
-                      <a
-                        key={file.id}
-                        href={file.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 text-[10px] text-slate-300 hover:text-blue-300"
-                      >
-                        <FileText size={10} className="flex-shrink-0 text-slate-500" />
-                        <span className="flex-1 min-w-0 truncate">{file.name}</span>
-                        <span className="text-[9px] text-slate-500 flex-shrink-0">{file.created_at ? new Date(file.created_at).toLocaleDateString("en-GB") : ""}</span>
-                        <ExternalLink size={9} className="flex-shrink-0 text-slate-600" />
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
             </div>
           );
         })}
@@ -226,8 +118,10 @@ export default function ComplianceEvidenceVaultPage() {
         <p className="text-[11px] text-slate-400 flex items-start gap-1.5">
           <AlertTriangle size={12} className="text-amber-400 mt-0.5 flex-shrink-0" />
           <span>
-            Each bundle prints stored checklist controls for that framework plus the evidence records tagged with it, and is stored in the Drive folder
-            "GDS OS Compliance Evidence — &lt;framework&gt;". A monthly schedule re-bundles every framework automatically. Records print as stored; missing values print "Not recorded".
+            Each card counts the checklist controls stored for that framework and the evidence records tagged with it.
+            Bundling those into a PDF and filing it in Drive is not available: no Google service account exists on this
+            host and the report function this page used is not implemented here. Records print as stored; missing values
+            print "Not recorded".
           </span>
         </p>
       </div>

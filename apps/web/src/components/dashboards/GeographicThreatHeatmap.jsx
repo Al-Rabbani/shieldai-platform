@@ -71,10 +71,9 @@ export default function GeographicThreatHeatmap() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [apt, ransomware, national] = await Promise.all([
+    const [apt, ransomware] = await Promise.all([
       base44.entities.APTActor.list("-last_seen", 200).catch(() => []),
       base44.entities.RansomwareGroup.list("-last_seen", 200).catch(() => []),
-      base44.entities.NationalThreat.list("-last_seen", 200).catch(() => []),
     ]);
 
     const rows = [
@@ -95,15 +94,6 @@ export default function GeographicThreatHeatmap() {
         sectors: mapSectors(group.target_sectors),
         weight: (SEVERITY_WEIGHT[group.threat_level] || 2) + 0.5,
         detail: group.threat_level,
-      })),
-      ...(national || []).map((threat) => ({
-        id: threat.id,
-        name: threat.title,
-        kind: threat.threat_type || "National threat",
-        geo: threat.origin_country,
-        sectors: mapSectors((threat.targeted_sectors || []).join(", ")),
-        weight: (SEVERITY_WEIGHT[threat.severity] || 2) + (threat.campaign_active ? 0.5 : 0),
-        detail: threat.severity,
       })),
     ].map((row) => ({ ...row, region: mapRegion(row.geo) }));
 

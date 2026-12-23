@@ -100,12 +100,15 @@ def test_the_register_source_form_is_gone_because_it_could_not_work():
     assert "gdsDataFabric" not in page, "the form posted to a function that cannot run on this host"
     assert "submitSource" not in page
     assert "Register Source" not in page
-    assert "no data_sources table" in page
+    assert "no data source, lake or quality-rule store" in page
 
 
 def test_the_page_reports_absent_stores_as_absent():
+    """23 Dec 2026: the three "not stored here" cards were removed rather than kept over counts that could
+    only ever be zero, so the page must state the absence once, in words, and read nothing it cannot store."""
     page = PAGE.read_text(encoding="utf-8")
     for entity in ("DataSource", "DataLake", "DataQualityRule"):
-        assert f"missing.{entity} ?" in page, entity
-    assert "not stored here" in page
-    assert "The catalog below is real" in page
+        assert entity not in page, f"{entity} has no store and must not be read or named as a count"
+    assert "no data source, lake or quality-rule store" in page
+    assert "the class a deterministic rule derived" in page
+    assert "base44.entities.DataCatalog.list" in page, "the real inventory read must be present"

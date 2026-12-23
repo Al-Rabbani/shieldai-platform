@@ -1,44 +1,30 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
-import { DashboardPage, SectionCard, StatusBadge, LoadingSpinner, EmptyState, ProgressBar, gradeFromScore, gradeColor } from "@/components/dashboards/DashboardShared";
+import { DashboardPage, SectionCard, StatusBadge, LoadingSpinner, EmptyState } from "@/components/dashboards/DashboardShared";
 import { Building2, Users, UserCog } from "lucide-react";
 
 export default function OrganizationManagementPage() {
   const [org, setOrg] = useState(null);
-  const [units, setUnits] = useState([]);
   const [teams, setTeams] = useState([]);
   const [members, setMembers] = useState([]);
   const [clients, setClients] = useState([]);
-  const [riskProfile, setRiskProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.all([
       base44.entities.Organization.list("-created_at", 1).catch(() => []),
-      base44.entities.BusinessUnit.list().catch(() => []),
       base44.entities.Team.list().catch(() => []),
       base44.entities.TeamMember.list().catch(() => []),
       base44.entities.MSSPClientOrganization.list("-activated_at", 50).catch(() => []),
-      base44.entities.OrganizationRiskProfile.list("-calculated_at", 1).catch(() => []),
-    ]).then(([o, u, t, m, c, rp]) => {
-      setOrg(o[0] || null); setUnits(u); setTeams(t); setMembers(m); setClients(c); setRiskProfile(rp[0] || null); setLoading(false);
+    ]).then(([o, t, m, c]) => {
+      setOrg(o[0] || null); setTeams(t); setMembers(m); setClients(c); setLoading(false);
     });
   }, []);
 
   if (loading) return <DashboardPage title="Organization Management" badge="EDP-015"><LoadingSpinner /></DashboardPage>;
 
-  const riskBars = riskProfile ? [
-    { label: "Cloud", value: riskProfile.cloud_risk || 0 },
-    { label: "Code", value: riskProfile.code_risk || 0 },
-    { label: "Identity", value: riskProfile.identity_risk || 0 },
-    { label: "Data", value: riskProfile.data_risk || 0 },
-    { label: "Runtime", value: riskProfile.runtime_risk || 0 },
-    { label: "Supply Chain", value: riskProfile.supply_chain_risk || 0 },
-    { label: "Governance", value: riskProfile.governance_risk || 0 },
-  ] : [];
-
   return (
-    <DashboardPage title="Organization Management" badge="EDP-015" subtitle="Business units, teams, members, MSSP clients, and organizational risk profile">
+    <DashboardPage title="Organization Management" badge="EDP-015" subtitle="Teams, members and MSSP client records this platform actually stores">
       {org && (
         <div className="rounded-xl p-5 flex items-center gap-6 flex-wrap" style={{ background: "#111827", border: "1px solid #1F2937", borderLeft: "3px solid #3b82f6" }}>
           <Building2 size={32} className="text-blue-400" />
@@ -62,22 +48,6 @@ export default function OrganizationManagementPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <SectionCard title="Business Units">
-          {units.length === 0 ? <EmptyState message="No business units" /> : (
-            <div className="grid grid-cols-1 gap-2">
-              {units.map(u => (
-                <div key={u.id} className="rounded-lg p-3 flex items-center gap-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
-                  <Building2 size={16} className="text-slate-400" />
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold text-white">{u.name}</p>
-                    <p className="text-[10px] text-slate-500">{u.type} · {u.cost_center}</p>
-                  </div>
-                  <span className="text-xs text-slate-400">{u.headcount} ppl</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </SectionCard>
 
         <SectionCard title="Teams">
           {teams.length === 0 ? <EmptyState message="No teams" /> : (
@@ -150,30 +120,6 @@ export default function OrganizationManagementPage() {
           )}
         </SectionCard>
 
-        <SectionCard title="Risk Profile">
-          {!riskProfile ? <EmptyState message="No risk profile calculated" /> : (
-            <div>
-              <div className="flex items-center gap-4 mb-4">
-                <div className="text-center">
-                  <p className="text-3xl font-bold" style={{ color: gradeColor(riskProfile.risk_grade || gradeFromScore(riskProfile.overall_risk_score || 0)) }}>{riskProfile.overall_risk_score}</p>
-                  <p className="text-[10px] text-slate-500">Overall Risk</p>
-                </div>
-                <div>
-                  <span className="text-lg font-bold" style={{ color: gradeColor(riskProfile.risk_grade || gradeFromScore(riskProfile.overall_risk_score || 0)) }}>Grade {riskProfile.risk_grade || gradeFromScore(riskProfile.overall_risk_score || 0)}</span>
-                  <p className="text-[11px] text-slate-400">Trend: {riskProfile.trend}</p>
-                </div>
-              </div>
-              <div className="space-y-2">
-                {riskBars.map(bar => (
-                  <div key={bar.label}>
-                    <div className="flex justify-between text-[11px] mb-1"><span className="text-slate-400">{bar.label}</span><span className="text-white font-medium">{bar.value}</span></div>
-                    <ProgressBar value={bar.value} color={bar.value > 70 ? "#ef4444" : bar.value > 40 ? "#f59e0b" : "#10b981"} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </SectionCard>
       </div>
     </DashboardPage>
   );

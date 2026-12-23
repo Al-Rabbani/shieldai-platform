@@ -7,7 +7,6 @@ import AIResponseModal from "@/components/shared/AIResponseModal";
 
 export default function CodeSecurityDashboardPage() {
   const [repos, setRepos] = useState([]);
-  const [licenseRisks, setLicenseRisks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalTitle, setModalTitle] = useState(null);
   const [modalData, setModalData] = useState(null);
@@ -15,11 +14,10 @@ export default function CodeSecurityDashboardPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [r, l] = await Promise.all([
+    const [r] = await Promise.all([
       base44.entities.CodeRepository.list("-created_date", 10).catch(() => []),
-      base44.entities.LicenseRisk.list("-detected_at", 10).catch(() => []),
     ]);
-    setRepos(r); setLicenseRisks(l);
+    setRepos(r);
     setLoading(false);
   }, []);
 
@@ -77,12 +75,6 @@ export default function CodeSecurityDashboardPage() {
             </div>
           )}
 
-          {licenseRisks.length > 0 && (
-            <div className="rounded-xl p-3" style={{ background: "#111827", border: "1px solid #1F2937" }}>
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Top License / Dependency Risks</p>
-              <p className="text-xs text-slate-400">{licenseRisks.slice(0, 5).map(l => l.package_name).join(", ")}</p>
-            </div>
-          )}
         </>
       )}
 

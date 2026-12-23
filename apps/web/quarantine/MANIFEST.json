@@ -1,5 +1,5 @@
 {
-  "measured_at": "2026-12-21",
+  "measured_at": "2026-12-23",
   "method": "scripts/ops/measure_page_reachability.py (import graph from apps/web/src/main.jsx)",
   "counts_before": {
     "modules": 1263,
@@ -9,7 +9,7 @@
     "pages_reachable": 100,
     "pages_unreachable": 684
   },
-  "reason": "nothing reachable from the entry point imported these files",
+  "reason": "nothing reachable from the entry point imported these files. Three more joined on 23 Dec 2026 for the same reason: the Day-1 batch deleted the pages that were their only importers (DependencyRiskTable with the SBOM/licence surface, IdentityThreatsTable with the identity-threat surface, ScanSheetShareCard with the Drive report page), leaving nothing reachable importing them.",
   "restore": "git mv quarantine/<path> src/<path>, then import it from App.jsx",
   "files": [
     "components/AgentSimulatorEngine.jsx",
@@ -31,6 +31,7 @@
     "components/cloud/ProviderBadge.jsx",
     "components/cloud/VMScanModal.jsx",
     "components/code/AgentHealthCard.jsx",
+    "components/code/DependencyRiskTable.jsx",
     "components/code/LicenseDrawer.jsx",
     "components/code/RepoCard.jsx",
     "components/code/ScanJobRow.jsx",
@@ -142,6 +143,7 @@
     "components/global/WhatsNew.jsx",
     "components/home/GdprMiniCountdown.jsx",
     "components/home/ThreatDot.jsx",
+    "components/identity/IdentityThreatsTable.jsx",
     "components/incidents/ActiveIncidentBanner.jsx",
     "components/incidents/IncidentAIModal.jsx",
     "components/incidents/IncidentRow.jsx",
@@ -161,6 +163,7 @@
     "components/pentest/PentestWizard.jsx",
     "components/pentest/SimulationLauncher.jsx",
     "components/reports/ReportModal.jsx",
+    "components/reports/ScanSheetShareCard.jsx",
     "components/repos/AutoFixModal.jsx",
     "components/repos/ConnectRepoModal.jsx",
     "components/repos/FindingDetailDrawer.jsx",

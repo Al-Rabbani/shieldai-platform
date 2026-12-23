@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { SlidersHorizontal, RefreshCw, RotateCcw, Save } from "lucide-react";
+import { SlidersHorizontal, RotateCcw, Save } from "lucide-react";
 import { DEFAULT_SCORING_CONFIG, loadScoringConfig, resolveScoringConfig } from "@/lib/riskScoring";
 import AssetTypeWeightGrid from "@/components/settings/AssetTypeWeightGrid";
 import RiskBandThresholds from "@/components/settings/RiskBandThresholds";
@@ -15,7 +15,6 @@ export default function RiskScoringPage() {
   const [lastApplied, setLastApplied] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [applying, setApplying] = useState(false);
   const [message, setMessage] = useState(null);
 
   const load = useCallback(async () => {
@@ -80,25 +79,6 @@ export default function RiskScoringPage() {
     setSaving(false);
   }
 
-  async function apply(action = "apply") {
-    setApplying(true);
-    setMessage(null);
-    try {
-      const response = await base44.functions.invoke("gdsApplyRiskScoring", { action });
-      const data = response.data || {};
-      setMessage({
-        type: "ok",
-        text: action === "reset"
-          ? `Weights cleared from ${data.assets_updated || 0} asset scores.`
-          : `Applied to ${data.assets_updated || 0} assets · ${data.bands?.critical || 0} critical, ${data.bands?.high || 0} high, ${data.bands?.medium || 0} medium, ${data.bands?.low || 0} low.`,
-      });
-      await load();
-    } catch (err) {
-      setMessage({ type: "err", text: err?.response?.data?.error || err.message });
-    }
-    setApplying(false);
-  }
-
   return (
     <div className="space-y-4" style={{ background: "#0a0f1e", minHeight: "100vh" }}>
       {/* Stated on the page because the controls above would otherwise look merely unsaved. */}
@@ -120,9 +100,6 @@ export default function RiskScoringPage() {
           </button>
           <button onClick={save} disabled={saving} className={`${ACTION_BUTTON} bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500/30`}>
             <Save size={13} /> {saving ? "Saving…" : "Save model"}
-          </button>
-          <button onClick={() => apply("apply")} disabled={applying} className={`${ACTION_BUTTON} bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30`}>
-            <RefreshCw size={13} className={applying ? "animate-spin" : ""} /> {applying ? "Applying…" : "Apply to asset scores"}
           </button>
         </div>
       </div>
@@ -161,9 +138,9 @@ export default function RiskScoringPage() {
                 Last applied {new Date(lastApplied.at).toLocaleString("en-GB")} across {lastApplied.count} assets.
               </p>
             )}
-            <button onClick={() => apply("reset")} disabled={applying} className="mt-2 text-[10px] text-slate-500 hover:text-slate-300 underline">
-              Restore unweighted scores
-            </button>
+            {/* The Apply and Restore buttons called gdsApplyRiskScoring, which this API does not implement: the
+                click could only throw. The weights above are a saved model, and nothing recalculates an asset
+                score from them, so there is nothing to apply. */}
           </div>
         </div>
       )}

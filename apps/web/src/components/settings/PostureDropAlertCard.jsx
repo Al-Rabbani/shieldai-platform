@@ -15,12 +15,11 @@ export default function PostureDropAlertCard() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [rows, channelResponse] = await Promise.all([
-        base44.entities.PostureAlertConfig.list("-updated_date", 1).catch(() => []),
-        base44.functions.invoke("gdsVulnEscalation", { action: "channels" }).catch(() => null),
-      ]);
+      /* No channel list: the function that returned one is not implemented on this API. The threshold below is
+         stored in posture_alert_config and read by the posture alert job. */
+      const rows = await base44.entities.PostureAlertConfig.list("-updated_date", 1).catch(() => []);
       if (!active) return;
-      setChannels(channelResponse?.data?.channels || []);
+      setChannels([]);
       const existing = rows?.[0];
       if (existing) {
         setConfig(existing);
@@ -65,25 +64,6 @@ export default function PostureDropAlertCard() {
       setMessage({ type: "ok", text: "Posture alert threshold saved." });
     } catch (error) {
       setMessage({ type: "err", text: error.message });
-    }
-    setBusy(false);
-  }
-
-  async function checkNow() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const response = await base44.functions.invoke("gdsPostureAlert", {});
-      const data = response.data || {};
-      if (data.error) {
-        setMessage({ type: "err", text: data.error });
-      } else if (data.alerted) {
-        setMessage({ type: "ok", text: `Alert raised at ${data.score} (Slack: ${data.slack}).` });
-      } else {
-        setMessage({ type: "ok", text: data.checked ? `Posture ${data.score} is within limits — no alert needed.` : data.reason });
-      }
-    } catch (error) {
-      setMessage({ type: "err", text: error?.response?.data?.error || error.message });
     }
     setBusy(false);
   }
@@ -176,13 +156,8 @@ export default function PostureDropAlertCard() {
         >
           {busy ? "Saving…" : "Save threshold"}
         </button>
-        <button
-          onClick={checkNow}
-          disabled={busy || loading}
-          className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition disabled:opacity-40"
-        >
-          Check now
-        </button>
+        {/* "Check now" invoked gdsPostureAlert, which this API does not implement: the click could only throw.
+            The threshold itself is stored and is read by the posture alert job. */}
       </div>
     </div>
   );

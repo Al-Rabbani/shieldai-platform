@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { DashboardPage, StatTile, SectionCard, SeverityBadge, StatusBadge, LoadingSpinner, EmptyState, Tag } from "@/components/dashboards/DashboardShared";
-import { Bell, AlertTriangle, ArrowUp, Settings } from "lucide-react";
+import { Bell, AlertTriangle, ArrowUp } from "lucide-react";
 
 export default function AlertsNotificationsPage() {
   const [rules, setRules] = useState([]);
   const [dispatches, setDispatches] = useState([]);
-  const [escalations, setEscalations] = useState([]);
-  const [prefs, setPrefs] = useState([]);
   const [loading, setLoading] = useState(true);
   /* A read that FAILED is not an empty table. The two distinction matters here: "No escalation policies" told an
    * operator the platform was configured with none, when in fact the platform stores none. */
@@ -26,10 +24,8 @@ export default function AlertsNotificationsPage() {
     Promise.all([
       track("AlertRule", base44.entities.AlertRule.list()),
       track("NotificationDispatch", base44.entities.NotificationDispatch.list("-sent_at", 20)),
-      track("EscalationPolicy", base44.entities.EscalationPolicy.list()),
-      track("NotificationPreference", base44.entities.NotificationPreference.list()),
-    ]).then(([r, d, e, p]) => {
-      setRules(r); setDispatches(d); setEscalations(e); setPrefs(p); setLoading(false);
+    ]).then(([r, d]) => {
+      setRules(r); setDispatches(d); setLoading(false);
     });
   }, []);
 
@@ -38,12 +34,11 @@ export default function AlertsNotificationsPage() {
   const activeRules = rules.filter(r => r.is_active).length;
 
   return (
-    <DashboardPage title="Alerts & Notifications" badge="EDP-019" subtitle="Alert rules, notification dispatches, escalation policies, and user preferences">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+    <DashboardPage title="Alerts & Notifications" badge="EDP-019" subtitle="Alert rules and the notification dispatches recorded for them">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <StatTile icon={Bell} label="Alert Rules" value={rules.length} sublabel={`${activeRules} active`} accent="#3b82f6" />
         <StatTile icon={AlertTriangle} label="Active Rules" value={activeRules} sublabel={`${rules.length - activeRules} disabled`} accent="#10b981" />
         <StatTile icon={ArrowUp} label="Recent Dispatches" value={dispatches.length} sublabel={`${dispatches.filter(d => d.status === "delivered").length} delivered, ${dispatches.filter(d => d.status === "suppressed").length} suppressed`} accent="#f59e0b" />
-        <StatTile icon={Settings} label="Escalation Policies" value={escalations.length} sublabel={`${escalations.filter(e => e.is_active).length} active`} accent="#8b5cf6" />
       </div>
 
       <SectionCard title="Alert Rules">
@@ -93,57 +88,8 @@ export default function AlertsNotificationsPage() {
           )}
         </SectionCard>
 
-        <SectionCard title="Escalation Policies">
-          {missing.EscalationPolicy ? <EmptyState message="Escalation policies are not stored on this platform." />
-          : escalations.length === 0 ? <EmptyState message="No escalation policies configured" /> : (
-            <div className="space-y-3">
-              {escalations.map(e => (
-                <div key={e.id} className="rounded-lg p-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
-                  <div className="flex items-center gap-2 mb-2">
-                    <p className="text-sm font-semibold text-white flex-1">{e.policy_name}</p>
-                    <span className={`w-2 h-2 rounded-full ${e.is_active ? "bg-emerald-500" : "bg-slate-600"}`} />
-                  </div>
-                  <p className="text-[10px] text-slate-500 mb-2">Triggers after {e.escalation_threshold_minutes} min · {e.trigger_count} triggers</p>
-                  <div className="flex items-center gap-1">
-                    {(e.escalation_levels || []).map((lvl, i) => (
-                      <React.Fragment key={i}>
-                        <div className="flex-1 text-center px-2 py-1 rounded text-[9px] font-medium" style={{ background: "#1F2937", color: "#94a3b8" }}>
-                          L{i + 1}: {lvl.target || lvl.channel || ""}
-                        </div>
-                        {i < (e.escalation_levels || []).length - 1 && <ArrowUp size={12} className="text-slate-600" />}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </SectionCard>
       </div>
 
-      <SectionCard title="Notification Preferences">
-        {missing.NotificationPreference ? <EmptyState message="Per-user notification preferences are not stored on this platform. Tenant channel settings live under Slack alert settings." />
-        : prefs.length === 0 ? <EmptyState message="No notification preferences configured" /> : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {prefs.map(p => (
-              <div key={p.id} className="rounded-lg p-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
-                <p className="text-[10px] text-slate-500 mb-2">User: {p.user_id}</p>
-                <div className="flex flex-wrap gap-1 mb-2">
-                  {p.email_enabled && <Tag>Email</Tag>}
-                  {p.slack_enabled && <Tag>Slack</Tag>}
-                  {p.sms_enabled && <Tag>SMS</Tag>}
-                  {p.push_enabled && <Tag>Push</Tag>}
-                </div>
-                <div className="text-[11px] text-slate-400 space-y-0.5">
-                  <p>Digest: {p.digest_frequency}</p>
-                  {(p.severity_filter || []).length > 0 && <p>Min severity: {p.severity_filter.join(", ")}</p>}
-                  {p.quiet_hours_start && <p>Quiet hours: {p.quiet_hours_start} - {p.quiet_hours_end}</p>}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </SectionCard>
     </DashboardPage>
   );
 }

@@ -68,9 +68,11 @@ test('list(sort, limit) forwards the sort for a store-served entity', async () =
     return { ok: true, status: 200, text: async () => JSON.stringify({ items: [], count: 0 }) };
   };
   const { base44 } = await import('../src/api/base44Client.js');
-  await base44.entities.ContainmentAction.list('-executed_at', 50);
-  assert.match(seen[0], /\/api\/entities\/ContainmentAction\?/, 'the store route was not called');
-  assert.match(seen[0], /[?&]sort=-executed_at(&|$)/, 'the sort never reached the route');
+  /* IncidentTimeline has no explicit map, so it is the entity that actually exercises the store route. It used to
+     be ContainmentAction, until 23 Dec 2026 gave that one a real route of its own. */
+  await base44.entities.IncidentTimeline.list('-occurred_at', 50);
+  assert.match(seen[0], /\/api\/entities\/IncidentTimeline\?/, 'the store route was not called');
+  assert.match(seen[0], /[?&]sort=-occurred_at(&|$)/, 'the sort never reached the route');
   assert.match(seen[0], /[?&]limit=50(&|$)/, 'the limit never reached the route');
 });
 

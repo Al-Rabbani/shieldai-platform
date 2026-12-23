@@ -1,7 +1,7 @@
 /**
  * The one file the builder app reads its data through.
  *
- * 144 of the app's 356 frontend files import { base44 } from here, and none imports the Base44
+ * 139 of the app's 353 frontend files import { base44 } from here, and none imports the Base44
  * SDK directly, so replacing this module redirects the whole app at the VPS API without touching a
  * single page. That is the reason shipping this frontend is feasible at all.
  *
@@ -10,9 +10,9 @@
  * 1,263 files / 464 entities / 137 functions described a tree where two thirds of the pages were
  * unreachable from the entry point, and tests/test_product_surface.py recomputes every number below
  * and fails if this comment and the code disagree):
- *   entities.<Name>.list 222, .filter 44, .update 32, .create 26, .delete 9,
- *   .bulkUpdate 19, .subscribe 5, .bulkCreate 3, .get 0, .count 2   over 94 distinct entity names
- *   functions.invoke 34 times over 16 distinct function names
+ *   entities.<Name>.list 205, .filter 43, .update 31, .create 25, .delete 9,
+ *   .bulkUpdate 19, .subscribe 5, .bulkCreate 3, .get 0, .count 2   over 78 distinct entity names
+ *   functions.invoke 18 times over 7 distinct function names
  *   auth.me 8, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
  *   .updateMe 1
  *
@@ -90,6 +90,15 @@ const ENTITY_ROUTES = {
    * content type. There is no title, framework or control_ids column - the association lives in subject_type /
    * subject_id - and no delete route, so the vault is not editable from a page. */
   EvidenceLibrary: { path: '/evidence' },
+  /* board_reports (m146), tenant-predicated. */
+  BoardReport: { path: '/executive/board-reports' },
+  /* compliance_gaps (m147): the gap itself. */
+  ComplianceGap: { path: '/compliance/gaps' },
+  /* The same rows, read as recommendations: there is no recommendations table, so `description` is the gap's
+   * remediation, `priority` is its severity, and `effort_level` is null because no effort was ever recorded. */
+  ComplianceRecommendation: { path: '/compliance/recommendations' },
+  /* incident_containment_actions (m107). */
+  ContainmentAction: { path: '/incidents/containment-actions' },
   /* Item 9: drift and runtime posture have stores and collectors behind them as of 22 Nov 2026. */
   ConfigurationDrift: { path: '/drift/findings' },
   ConfigurationBaseline: { path: '/drift/baselines' },

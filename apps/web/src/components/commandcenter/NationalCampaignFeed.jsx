@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Link } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
 import { formatDistanceToNow } from "date-fns";
 import { Crosshair, Globe2, Radar } from "lucide-react";
 
@@ -16,17 +15,11 @@ function severityStyle(value) {
 }
 
 export default function NationalCampaignFeed() {
-  const [campaigns, setCampaigns] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    base44.entities.NationalThreat.filter({ campaign_active: true }, "-last_seen", 6)
-      .then((rows) => { if (active) setCampaigns(rows || []); })
-      .catch(() => { if (active) setCampaigns([]); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
+  /* No national-campaign store exists on this platform: threat_intel_advisories holds CVE advisories, not
+     campaigns, so this feed has nothing it could ever read. The read is gone; the heading and the count that
+     implied live tracking go with it. */
+  const campaigns = [];
+  const loading = false;
 
   const sectors = [...new Set(campaigns.flatMap((campaign) => campaign.targeted_sectors || []))];
 
@@ -37,9 +30,9 @@ export default function NationalCampaignFeed() {
           <span className="absolute inset-0 rounded-full animate-ping" style={{ background: "rgba(239,68,68,0.25)" }} />
           <Radar size={13} className="relative text-red-400" />
         </span>
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-300">Live national threat campaigns</p>
-        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30">
-          {campaigns.length} active
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-300">National threat campaigns</p>
+        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-400 border border-slate-600">
+          not tracked here
         </span>
         {sectors.length > 0 && (
           <span className="hidden sm:inline text-[10px] text-slate-500">
@@ -59,7 +52,8 @@ export default function NationalCampaignFeed() {
         </div>
       ) : campaigns.length === 0 ? (
         <p className="text-[11px] text-slate-500 px-4 py-6">
-          No active national campaigns are tracked right now. Campaigns appear here as soon as a threat record is marked active.
+          This platform does not track national campaigns: there is no campaign store, and the threat intelligence it
+          does hold is CVE advisories with exploit status, which is a narrower claim than a national campaign feed.
         </p>
       ) : (
         <div className="divide-y" style={{ borderColor: "#1F2937" }}>

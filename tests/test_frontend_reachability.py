@@ -68,7 +68,7 @@ def test_the_quarantine_manifest_matches_the_files_on_disk():
         f"missing from disk: {sorted(listed - on_disk)[:5]}; unlisted on disk: "
         f"{sorted(on_disk - listed)[:5]}"
     )
-    assert len(listed) == 908, len(listed)
+    assert len(listed) == 911, len(listed)
 
 
 def test_a_quarantined_file_is_not_also_under_src():

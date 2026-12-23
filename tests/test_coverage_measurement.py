@@ -22,13 +22,19 @@ def test_the_curated_store_map_is_read_from_the_route_that_owns_it():
 
 
 def test_a_curated_mapping_is_reported_as_a_store_not_as_no_store():
+    """23 Dec 2026: ContainmentAction (and BoardReport, ComplianceGap, ComplianceRecommendation) moved from the
+    store-route bucket into the adapter's own ENTITY_ROUTES map, so they are now simply served and never reach
+    the unserved buckets at all. The bucket that remains is the three entities the store route answers."""
     result = coverage.project()
     store = {row["entity"]: row for row in result["store"]}
-    assert "ContainmentAction" in store, "a served entity is still counted as having no store"
-    assert store["ContainmentAction"]["table"] == "incident_containment_actions"
-    assert store["ContainmentAction"]["via"] == "entity_store_map"
-    undeclared = {row["entity"] for row in result["undeclared_table_detail"]}
-    assert "ContainmentAction" not in undeclared
+    assert set(store) == {"IncidentTimeline", "RegulatoryNotification", "Team"}, sorted(store)
+    assert store["Team"]["table"] == "teams"
+    assert "via" not in store["Team"], "the store route rows carry no curated map"
+    unserved = set()
+    for bucket in ("store", "declared_without_tenant_id_detail", "undeclared_table_detail"):
+        unserved |= {row["entity"] for row in result[bucket]}
+    for served in ("ContainmentAction", "BoardReport", "ComplianceGap", "ComplianceRecommendation"):
+        assert served not in unserved, f"{served} is served by a route and must not be counted unserved"
 
 
 def test_a_parse_that_finds_nothing_refuses_to_report(tmp_path, monkeypatch):
@@ -50,7 +56,7 @@ def test_a_mapped_table_the_migrations_do_not_declare_is_not_counted_as_served(t
     source = tmp_path / "entity_read_api.py"
     source.write_text(
         'ENTITY_STORE_MAP: dict[str, tuple[str, str]] = {\n'
-        '    "ContainmentAction": (\n'
+        '    "Team": (\n'
         '        "a_table_no_migration_declares",\n'
         '        "reason",\n'
         '    ),\n'
@@ -60,6 +66,6 @@ def test_a_mapped_table_the_migrations_do_not_declare_is_not_counted_as_served(t
     monkeypatch.setattr(coverage, "STORE_ROUTE", source)
     result = coverage.project()
     rows = {row["entity"]: row for row in result["undeclared_table_detail"]}
-    assert rows["ContainmentAction"]["curated_table"] == "a_table_no_migration_declares"
+    assert rows["Team"]["curated_table"] == "a_table_no_migration_declares"
     store = {row["entity"] for row in result["store"]}
-    assert "ContainmentAction" not in store
+    assert "Team" not in store

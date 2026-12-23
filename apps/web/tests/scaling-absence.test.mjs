@@ -38,19 +38,24 @@ test('the page states the absence instead of describing capacity following a bac
   const page = await readFile(PAGE, 'utf8');
   assert.ok(!page.includes('Capacity follows the task backlog'), 'that sentence described a mechanism that does not exist');
   assert.match(page, /There is no autoscaler on this platform/);
-  assert.match(page, /no scaling policy is stored here/);
+  assert.match(page, /there is no scaling policy to configure/);
 });
 
-test('the controls that cannot work are disabled and say why', async () => {
-  const page = await readFile(PAGE, 'utf8');
-  assert.match(page, /Save policy \(no store\)/);
-  assert.match(page, /Run scaling \(no autoscaler\)/);
-  const disabled = page.match(/disabled\s*\n?\s*title=/g) || [];
-  assert.equal(disabled.length, 2, 'both buttons must be disabled with a title explaining it');
+/* 23 Dec 2026: the page stopped offering disabled Save/Run buttons over a form nobody could submit and became a
+   registry view. The guard is now that no scaling control and no autoscale call survives in it. */
+test('no scaling control or autoscale call survives on the page', async () => {
+  /* Comments are stripped first: the page keeps a comment naming the call it used to make, and a guard that
+     matches its own explanation would fail forever for the wrong reason. */
+  const page = (await readFile(PAGE, 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert.ok(!page.includes('gdsFleetAutoscale'), 'the autoscale call must be gone, not merely disabled');
+  assert.ok(!page.includes('FleetScalingConfig'), 'the policy store read must be gone');
+  assert.ok(!/Save policy/.test(page), 'a save button for a store that does not exist must not be present');
+  assert.ok(!/Run scaling/.test(page), 'a run button for an autoscaler that does not exist must not be present');
+  assert.match(page, /base44\.entities\.Agent\.list/, 'the registry read is the real content');
 });
 
 test('no sentence describes a formula, a burst agent or a schedule that does not exist', async () => {
-  const page = await readFile(PAGE, 'utf8');
+  const page = (await readFile(PAGE, 'utf8')).replace(/\s+/g, ' ');
   for (const claim of [
     'Desired fleet = open tasks',
     'One is added automatically',
@@ -58,7 +63,6 @@ test('no sentence describes a formula, a burst agent or a schedule that does not
   ]) {
     assert.ok(!page.includes(claim), `still claims: ${claim}`);
   }
-  assert.match(page, /No formula is evaluated anywhere/);
-  assert.match(page, /nothing on this platform creates one automatically/);
-  assert.match(page, /No scheduled scaling run exists/);
+  assert.match(page, /nothing measures a task backlog/);
+  assert.match(page, /nothing starts or retires an agent process/);
 });

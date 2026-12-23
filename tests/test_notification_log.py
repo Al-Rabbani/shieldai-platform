@@ -129,10 +129,12 @@ def test_the_route_reads_the_record_the_comms_layer_writes():
 
 
 def test_the_page_distinguishes_a_missing_store_from_an_empty_one():
+    """23 Dec 2026: EscalationPolicy and NotificationPreference have no store at all and their panels were
+    removed, so the only remaining distinction on this page is dispatch rows versus none."""
     page = _code_only(PAGE.read_text(encoding="utf-8"))
     assert "missing.NotificationDispatch ?" in page
-    assert "missing.EscalationPolicy ?" in page
-    assert "missing.NotificationPreference ?" in page
+    assert "EscalationPolicy" not in page, "no store exists, so nothing may be read or counted for it"
+    assert "NotificationPreference" not in page, "no store exists, so nothing may be read or counted for it"
     assert "not stored on this platform" in page
     assert 'label="Notifications Dispatched"' not in page, (
         "the tile counted rows from a capped list; it now says Recent Dispatches"

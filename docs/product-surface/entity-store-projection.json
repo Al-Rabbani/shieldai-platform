@@ -1,11 +1,11 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
-  "entities_used": 462,
-  "entities_mapped": 84,
-  "entities_unserved": 381,
-  "store_candidates": 9,
+  "entities_used": 456,
+  "entities_mapped": 88,
+  "entities_unserved": 371,
+  "store_candidates": 6,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 371,
+  "undeclared_table": 364,
   "tables_declared_in_migrations": 88,
   "store": [
     {
@@ -15,19 +15,6 @@
     {
       "entity": "AccessReviewItem",
       "table": "access_review_items"
-    },
-    {
-      "entity": "BoardReport",
-      "table": "board_reports"
-    },
-    {
-      "entity": "ComplianceGap",
-      "table": "compliance_gaps"
-    },
-    {
-      "entity": "ContainmentAction",
-      "table": "incident_containment_actions",
-      "via": "entity_store_map"
     },
     {
       "entity": "CorrectiveAction",
@@ -408,15 +395,6 @@
       ]
     },
     {
-      "entity": "AuthorizationPolicy",
-      "table_candidates": [
-        "authorization_policy",
-        "authorization_policys",
-        "authorization_policyes",
-        "authorization_policies"
-      ]
-    },
-    {
       "entity": "AutoFixPR",
       "table_candidates": [
         "auto_fix_pr",
@@ -487,14 +465,6 @@
         "business_model",
         "business_models",
         "business_modeles"
-      ]
-    },
-    {
-      "entity": "BusinessUnit",
-      "table_candidates": [
-        "business_unit",
-        "business_units",
-        "business_unites"
       ]
     },
     {
@@ -608,14 +578,6 @@
         "compliance_evidence",
         "compliance_evidences",
         "compliance_evidencees"
-      ]
-    },
-    {
-      "entity": "ComplianceRecommendation",
-      "table_candidates": [
-        "compliance_recommendation",
-        "compliance_recommendations",
-        "compliance_recommendationes"
       ]
     },
     {
@@ -1182,22 +1144,6 @@
       ]
     },
     {
-      "entity": "FleetScalingConfig",
-      "table_candidates": [
-        "fleet_scaling_config",
-        "fleet_scaling_configs",
-        "fleet_scaling_configes"
-      ]
-    },
-    {
-      "entity": "FleetScalingRun",
-      "table_candidates": [
-        "fleet_scaling_run",
-        "fleet_scaling_runs",
-        "fleet_scaling_runes"
-      ]
-    },
-    {
       "entity": "FraudAlert",
       "table_candidates": [
         "fraud_alert",
@@ -1366,14 +1312,6 @@
         "identity_risk_signal",
         "identity_risk_signals",
         "identity_risk_signales"
-      ]
-    },
-    {
-      "entity": "IdentityThreat",
-      "table_candidates": [
-        "identity_threat",
-        "identity_threats",
-        "identity_threates"
       ]
     },
     {
@@ -1942,14 +1880,6 @@
         "operational_risk",
         "operational_risks",
         "operational_riskes"
-      ]
-    },
-    {
-      "entity": "OrganizationRiskProfile",
-      "table_candidates": [
-        "organization_risk_profile",
-        "organization_risk_profiles",
-        "organization_risk_profilees"
       ]
     },
     {
@@ -3052,27 +2982,14 @@
   ],
   "scopes": {
     "shipped": {
-      "entities_used": 94,
-      "entities_mapped": 84,
-      "entities_unserved": 23,
-      "store_candidates": 6,
+      "entities_used": 78,
+      "entities_mapped": 88,
+      "entities_unserved": 3,
+      "store_candidates": 3,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 17,
+      "undeclared_table": 0,
       "tables_declared_in_migrations": 88,
       "store": [
-        {
-          "entity": "BoardReport",
-          "table": "board_reports"
-        },
-        {
-          "entity": "ComplianceGap",
-          "table": "compliance_gaps"
-        },
-        {
-          "entity": "ContainmentAction",
-          "table": "incident_containment_actions",
-          "via": "entity_store_map"
-        },
         {
           "entity": "IncidentTimeline",
           "table": "incident_timeline"
@@ -3087,153 +3004,13 @@
         }
       ],
       "declared_without_tenant_id_detail": [],
-      "undeclared_table_detail": [
-        {
-          "entity": "AuthorizationPolicy",
-          "table_candidates": [
-            "authorization_policy",
-            "authorization_policys",
-            "authorization_policyes",
-            "authorization_policies"
-          ]
-        },
-        {
-          "entity": "BusinessUnit",
-          "table_candidates": [
-            "business_unit",
-            "business_units",
-            "business_unites"
-          ]
-        },
-        {
-          "entity": "ComplianceRecommendation",
-          "table_candidates": [
-            "compliance_recommendation",
-            "compliance_recommendations",
-            "compliance_recommendationes"
-          ]
-        },
-        {
-          "entity": "DataLake",
-          "table_candidates": [
-            "data_lake",
-            "data_lakes",
-            "data_lakees"
-          ]
-        },
-        {
-          "entity": "DataQualityRule",
-          "table_candidates": [
-            "data_quality_rule",
-            "data_quality_rules",
-            "data_quality_rulees"
-          ]
-        },
-        {
-          "entity": "DataSource",
-          "table_candidates": [
-            "data_source",
-            "data_sources",
-            "data_sourcees"
-          ]
-        },
-        {
-          "entity": "EscalationPolicy",
-          "table_candidates": [
-            "escalation_policy",
-            "escalation_policys",
-            "escalation_policyes",
-            "escalation_policies"
-          ]
-        },
-        {
-          "entity": "ExecutiveInsight",
-          "table_candidates": [
-            "executive_insight",
-            "executive_insights",
-            "executive_insightes"
-          ]
-        },
-        {
-          "entity": "FleetScalingConfig",
-          "table_candidates": [
-            "fleet_scaling_config",
-            "fleet_scaling_configs",
-            "fleet_scaling_configes"
-          ]
-        },
-        {
-          "entity": "FleetScalingRun",
-          "table_candidates": [
-            "fleet_scaling_run",
-            "fleet_scaling_runs",
-            "fleet_scaling_runes"
-          ]
-        },
-        {
-          "entity": "IdentityThreat",
-          "table_candidates": [
-            "identity_threat",
-            "identity_threats",
-            "identity_threates"
-          ]
-        },
-        {
-          "entity": "LicenseRisk",
-          "table_candidates": [
-            "license_risk",
-            "license_risks",
-            "license_riskes"
-          ]
-        },
-        {
-          "entity": "NationalThreat",
-          "table_candidates": [
-            "national_threat",
-            "national_threats",
-            "national_threates"
-          ]
-        },
-        {
-          "entity": "NotificationPreference",
-          "table_candidates": [
-            "notification_preference",
-            "notification_preferences",
-            "notification_preferencees"
-          ]
-        },
-        {
-          "entity": "OrganizationRiskProfile",
-          "table_candidates": [
-            "organization_risk_profile",
-            "organization_risk_profiles",
-            "organization_risk_profilees"
-          ]
-        },
-        {
-          "entity": "SBOM",
-          "table_candidates": [
-            "sbom",
-            "sboms",
-            "sbomes"
-          ]
-        },
-        {
-          "entity": "ZeroTrustPolicy",
-          "table_candidates": [
-            "zero_trust_policy",
-            "zero_trust_policys",
-            "zero_trust_policyes",
-            "zero_trust_policies"
-          ]
-        }
-      ]
+      "undeclared_table_detail": []
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 84,
-      "entities_unserved": 371,
-      "store_candidates": 6,
+      "entities_mapped": 88,
+      "entities_unserved": 370,
+      "store_candidates": 5,
       "declared_without_tenant_id": 1,
       "undeclared_table": 364,
       "tables_declared_in_migrations": 88,
@@ -3245,11 +3022,6 @@
         {
           "entity": "AccessReviewItem",
           "table": "access_review_items"
-        },
-        {
-          "entity": "ContainmentAction",
-          "table": "incident_containment_actions",
-          "via": "entity_store_map"
         },
         {
           "entity": "CorrectiveAction",

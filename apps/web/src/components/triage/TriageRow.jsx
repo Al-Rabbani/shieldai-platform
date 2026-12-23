@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-import { Check, ArrowRight, CalendarClock } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { Check, ArrowRight } from "lucide-react";
 import AutoFixPanel from "@/components/triage/AutoFixPanel";
 import SlaCountdown from "@/components/triage/SlaCountdown";
 
@@ -18,9 +17,6 @@ const FIELD = "px-2 py-1 rounded text-[11px] bg-[#0a0f1e] border border-slate-70
 export default function TriageRow({ finding, agents, onUpdate, saving }) {
   const [action, setAction] = useState(finding.next_action_item || "");
   const [savedFlash, setSavedFlash] = useState(false);
-  const [meeting, setMeeting] = useState(null);
-  const [meetingBusy, setMeetingBusy] = useState(false);
-  const reviewable = ["critical", "high"].includes(finding.severity);
 
   const agentId = finding.assigned_agent_id || "";
   const unassigned = !finding.assigned_to && !agentId;
@@ -43,29 +39,6 @@ export default function TriageRow({ finding, agents, onUpdate, saving }) {
     await onUpdate(finding.id, { next_action_item: action.trim() });
     setSavedFlash(true);
     setTimeout(() => setSavedFlash(false), 1500);
-  }
-
-  // Flags the finding for attention and books the fix-strategy review with the owning team.
-  async function bookFixReview() {
-    setMeetingBusy(true);
-    setMeeting(null);
-    try {
-      const response = await base44.functions.invoke("gdsFixReviewMeeting", { finding_id: finding.id });
-      const data = response.data || {};
-      if (data.error) {
-        setMeeting({ ok: false, message: data.error });
-      } else {
-        setMeeting({
-          ok: true,
-          link: data.html_link,
-          message: `Review booked ${new Date(data.start).toLocaleString()} · ${(data.attendees || []).length} invitee${(data.attendees || []).length === 1 ? "" : "s"}`,
-        });
-      }
-    } catch (error) {
-      setMeeting({ ok: false, message: error?.response?.data?.error || "Could not book the review meeting" });
-    } finally {
-      setMeetingBusy(false);
-    }
   }
 
   return (
@@ -149,26 +122,9 @@ export default function TriageRow({ finding, agents, onUpdate, saving }) {
         <p className="text-[10px] text-slate-500">Current: {finding.next_action_item}</p>
       )}
 
-      {reviewable && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={bookFixReview}
-            disabled={meetingBusy}
-            title="Flag this finding for attention and invite the team to a fix-strategy review"
-            className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold bg-violet-500/15 text-violet-300 border border-violet-500/40 hover:bg-violet-500/25 transition disabled:opacity-40"
-          >
-            <CalendarClock size={11} /> {meetingBusy ? "Booking…" : "Flag & book fix review"}
-          </button>
-          {meeting?.ok ? (
-            <a href={meeting.link} target="_blank" rel="noreferrer" className="text-[10px] text-emerald-300 hover:underline">
-              {meeting.message}
-            </a>
-          ) : meeting && !meeting.ok ? (
-            <span className="text-[10px] text-red-400">{meeting.message}</span>
-          ) : null}
-        </div>
-      )}
-
+      {/* The "Flag & book fix review" button called gdsFixReviewMeeting, which this API does not implement: the
+          click could only throw, and no calendar is connected to book anything. The assignment and next-action
+          fields on the row above are stored. */}
       <AutoFixPanel finding={finding} saving={saving} onUpdate={onUpdate} />
     </div>
   );

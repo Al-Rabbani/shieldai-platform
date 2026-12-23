@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { DashboardPage, StatTile, SectionCard, SeverityBadge, ProgressBar, LoadingSpinner, EmptyState, gradeFromScore, gradeColor } from "@/components/dashboards/DashboardShared";
+import { DashboardPage, StatTile, SectionCard, ProgressBar, LoadingSpinner, EmptyState, gradeFromScore, gradeColor } from "@/components/dashboards/DashboardShared";
 import PatchImpactSimulator from "@/components/dashboards/PatchImpactSimulator";
 import RiskTargetTrendChart from "@/components/dashboards/RiskTargetTrendChart";
 import AgentFixLeaderboard from "@/components/dashboards/AgentFixLeaderboard";
@@ -22,7 +22,6 @@ export default function ExecutiveDashboardPage() {
   const [agents, setAgents] = useState([]);
   const [frameworks, setFrameworks] = useState([]);
   const [kpis, setKpis] = useState([]);
-  const [insights, setInsights] = useState([]);
   const [reports, setReports] = useState([]);
   // Which pack is expanded. The card used to carry a "View Report" button with no handler: a control that
   // looks actionable and does nothing is worse than no button, because the reader assumes the pack is empty.
@@ -32,14 +31,13 @@ export default function ExecutiveDashboardPage() {
   const [targetError, setTargetError] = useState(null);
 
   const load = useCallback(async () => {
-    const [risk, open, fixed, agentRows, fw, k, i, r] = await Promise.all([
+    const [risk, open, fixed, agentRows, fw, k, r] = await Promise.all([
       base44.entities.GlobalRiskScore.list("-calculated_at", 200).catch(() => []),
       base44.entities.TriagedFinding.filter({ status: "open" }, "-cvss_score", 500).catch(() => []),
       base44.entities.TriagedFinding.filter({ status: "fixed" }, "-fixed_at", 500).catch(() => []),
       base44.entities.Agent.list("-last_heartbeat", 100).catch(() => []),
       base44.entities.ComplianceFramework.list("-created_date", 50).catch(() => []),
       base44.entities.KPI.list("-last_updated", 100).catch(() => []),
-      base44.entities.ExecutiveInsight.list("-created_date", 20).catch(() => []),
       base44.entities.BoardReport.list("-generated_at", 10).catch(() => []),
     ]);
     setRiskRecords(risk);
@@ -48,7 +46,6 @@ export default function ExecutiveDashboardPage() {
     setAgents(agentRows);
     setFrameworks(fw);
     setKpis(k);
-    setInsights(i);
     setReports(r);
     setLoading(false);
   }, []);
@@ -102,7 +99,7 @@ export default function ExecutiveDashboardPage() {
   const targetScore = targetKpi ? Number(targetKpi.target_value) : null;
 
   return (
-    <DashboardPage title="Executive Dashboard" badge="EDP-020" subtitle="Board-level security posture, patch simulation, and strategic insights">
+    <DashboardPage title="Executive Dashboard" badge="EDP-020" subtitle="Board-level security posture, patch simulation and stored board reports">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[10px] text-slate-500">Board-ready PDF with the 30-day risk trend, top resolved incidents and current compliance status.</p>
         <GenerateExecutiveReportButton />
@@ -230,26 +227,6 @@ export default function ExecutiveDashboardPage() {
                 </div>
               );
             })}
-          </div>
-        )}
-      </SectionCard>
-
-      <SectionCard title="Executive Insights">
-        {insights.length === 0 ? <EmptyState message="No executive insights generated" /> : (
-          <div className="space-y-2">
-            {insights.map((insight) => (
-              <div key={insight.id} className="rounded-lg p-3 flex items-start gap-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
-                <SeverityBadge severity={insight.severity} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-white">{insight.title}</p>
-                  <p className="text-xs text-slate-400 mt-0.5">{insight.description}</p>
-                  {insight.recommendation && <p className="text-[11px] text-blue-400 mt-1">→ {insight.recommendation}</p>}
-                </div>
-                {insight.financial_impact_usd != null && (
-                  <span className="text-xs font-bold text-amber-400 flex-shrink-0">${(insight.financial_impact_usd / 1000).toFixed(0)}K</span>
-                )}
-              </div>
-            ))}
           </div>
         )}
       </SectionCard>

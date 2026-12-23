@@ -63,8 +63,10 @@ test('the app shell no longer calls a cleanup function that does not exist', asy
 test('the pages whose controls would look merely unsaved state why', async () => {
   const checks = [
     ['pages/settings/RiskScoringPage.jsx', /0 of 145 assets link to any finding by name/, /no scoring-config store/],
-    ['pages/datafabric/DataFabricPage.jsx', /The catalog below is real/, /no data source, lake or quality-rule store/],
-    ['pages/DriveReportsPage.jsx', /no service account is installed/, /only the Drive step is missing/],
+    ['pages/datafabric/DataFabricPage.jsx', /the class a deterministic rule derived/, /no data source, lake or quality-rule store/],
+    /* 23 Dec 2026: DriveReportsPage stopped offering folder buttons and became a signpost, so it must name the
+       missing service account and point at the exports that do work. */
+    ['pages/DriveReportsPage.jsx', /No Google service account is installed/, /Custom reports/],
   ];
   for (const [rel, ...patterns] of checks) {
     const text = (await readFile(new URL(rel, SRC), 'utf8')).replace(/\s+/g, ' ');

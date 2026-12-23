@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
-import { BellRing, Plus, Trash2, Send, Users, Power, Hourglass, FolderDown, AlertTriangle, ShieldCheck } from "lucide-react";
+import { BellRing, Plus, Trash2, Users, Power, Hourglass, FolderDown, AlertTriangle, ShieldCheck } from "lucide-react";
 import EscalationRuleForm from "@/components/settings/EscalationRuleForm";
 import EngineerSlackList from "@/components/settings/EngineerSlackList";
 import SlackAlertSettingsCard from "@/components/settings/SlackAlertSettingsCard";
@@ -15,13 +15,14 @@ const SEV_STYLE = {
 export default function EscalationSettingsPage() {
   const [rules, setRules] = useState([]);
   const [members, setMembers] = useState([]);
-  const [channels, setChannels] = useState([]);
-  const [channelError, setChannelError] = useState(null);
+  /* No channel list can be read: the function that returned one is not implemented on this API. A rule still
+     saves with a channel ID typed by hand, which is what the form asks for. */
+  const channels = [];
+  const channelError = null;
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
-  const [testingId, setTestingId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -35,12 +36,6 @@ export default function EscalationSettingsPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  useEffect(() => {
-    base44.functions.invoke("gdsVulnEscalation", { action: "channels" })
-      .then((response) => setChannels(response.data?.channels || []))
-      .catch((error) => setChannelError(error?.response?.data?.error || error.message));
-  }, []);
 
   async function saveRule(payload) {
     setSaving(true);
@@ -68,18 +63,6 @@ export default function EscalationSettingsPage() {
   async function deleteRule(rule) {
     await base44.entities.VulnEscalationRule.delete(rule.id);
     load();
-  }
-
-  async function testRule(rule) {
-    setTestingId(rule.id);
-    setNotice(null);
-    try {
-      const response = await base44.functions.invoke("gdsVulnEscalation", { action: "test", rule_id: rule.id });
-      setNotice({ type: "ok", text: `Test alert posted to ${response.data.channel}.` });
-    } catch (error) {
-      setNotice({ type: "err", text: error?.response?.data?.error || error.message });
-    }
-    setTestingId(null);
   }
 
   async function saveMember(id, patch) {
@@ -242,13 +225,6 @@ export default function EscalationSettingsPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => testRule(rule)}
-                      disabled={testingId === rule.id}
-                      className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/25 transition disabled:opacity-40"
-                    >
-                      <Send size={11} /> {testingId === rule.id ? "Sending…" : "Test"}
-                    </button>
                     <button onClick={() => setEditing(rule)} className="px-2 py-1 rounded text-[10px] font-bold bg-white/5 text-slate-300 border border-slate-700 hover:bg-white/10 transition">Edit</button>
                     <button onClick={() => toggleRule(rule)} className="flex items-center justify-center w-7 h-7 rounded border border-slate-700 text-slate-400 hover:text-blue-300" title="Pause or resume">
                       <Power size={11} />

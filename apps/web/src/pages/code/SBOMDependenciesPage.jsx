@@ -1,77 +1,38 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { base44 } from "@/api/base44Client";
-import { invokeAction } from "@/lib/invokeAction";
-import DependencyRiskTable from "@/components/code/DependencyRiskTable";
-import AIResponseModal from "@/components/shared/AIResponseModal";
+import React from "react";
+import { PackageX } from "lucide-react";
 
+/* No SBOM is generated on this platform, and no licence is scored.
+ *
+ * MEASURED 23 Dec 2026. This page read two entities with no table behind either: SBOM (no sboms table, nothing
+ * writes one) and LicenseRisk (no license_risks table, nothing scores a licence). Every tile was therefore a zero
+ * over an absence, and the "AI SBOM Analysis" button asked the agent to reason about those zeros as if they were a
+ * measured bill of materials — a prompt built on nothing, producing a confident answer about nothing.
+ *
+ * What DOES exist is component_lifecycle: a register of components with the version detected, the support and
+ * end-of-life dates, and a lifecycle status. That is dependency lifecycle data, not an SBOM, and it is shown where
+ * it is read rather than re-badged here. Generating an SBOM means running a generator against a build and storing
+ * the result; until that exists, this page says so. */
 export default function SBOMDependenciesPage() {
-  const [risks, setRisks] = useState([]);
-  const [sboms, setSboms] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [modalTitle, setModalTitle] = useState(null);
-  const [modalData, setModalData] = useState(null);
-  const [modalLoading, setModalLoading] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const [lr, sb] = await Promise.all([
-      base44.entities.LicenseRisk.list("-detected_at", 30).catch(() => []),
-      base44.entities.SBOM.list("-generated_at", 5).catch(() => []),
-    ]);
-    setRisks(lr); setSboms(sb);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  const totalPackages = sboms.reduce((s, b) => s + (b.total_packages || 0), 0);
-  const vulnerablePackages = sboms.reduce((s, b) => s + (b.vulnerable_packages || 0), 0);
-  const eolCount = risks.filter(r => r.is_eol).length;
-
-  async function runAnalysis() {
-    setModalTitle("AI SBOM Analysis");
-    setModalLoading(true); setModalData(null);
-    const result = await invokeAction("gdsAgentOS", {
-      action: "command", command_type: "code_generation",
-      input: `Analyze software bill of materials across ${sboms.length} SBOM(s): ${totalPackages} total packages, ${vulnerablePackages} with vulnerabilities. ${risks.length} license/dependency risks detected including axios, lodash, jsonwebtoken exposures. Recommend a prioritized supply chain remediation plan.`,
-      priority: "normal",
-    }).catch(e => ({ response: `Error: ${e.message}` }));
-    setModalData(result);
-    setModalLoading(false);
-  }
-
   return (
     <div className="min-h-screen p-4 space-y-4" style={{ background: "#050b14" }}>
       <div className="flex items-center gap-3 flex-wrap">
-        <h1 className="text-xl font-bold text-white">📦 SBOM & SUPPLY CHAIN</h1>
-        <button onClick={runAnalysis} className="ml-auto px-3 py-2 rounded-lg text-xs font-bold bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25 transition">🤖 AI SBOM Analysis</button>
+        <h1 className="text-xl font-bold text-white">SBOM & supply chain</h1>
       </div>
 
-      {loading ? (
-        <div className="w-8 h-8 border-4 border-t-blue-500 border-white/10 rounded-full animate-spin mx-auto mt-20" />
-      ) : (
-        <>
-          <div className="grid grid-cols-4 gap-4">
-            {[
-              { label: "SBOMs Generated", value: sboms.length, color: "text-white" },
-              { label: "Total Packages", value: totalPackages.toLocaleString(), color: "text-white" },
-              { label: "Vulnerable Packages", value: vulnerablePackages, color: vulnerablePackages > 0 ? "text-red-400" : "text-emerald-400" },
-              { label: "EOL Dependencies", value: eolCount, color: eolCount > 0 ? "text-amber-400" : "text-white" },
-            ].map((t, i) => (
-              <div key={i} className="rounded-xl p-3 text-center" style={{ background: "#111827", border: "1px solid #1F2937" }}>
-                <p className={`text-2xl font-bold ${t.color}`}>{t.value}</p>
-                <p className="text-[10px] text-slate-500 uppercase tracking-widest mt-1">{t.label}</p>
-              </div>
-            ))}
-          </div>
-
-          <DependencyRiskTable risks={risks} />
-        </>
-      )}
-
-      {modalTitle && (
-        <AIResponseModal title={modalTitle} loading={modalLoading} response={modalData?.response} agentSteps={modalData?.agent_steps} onClose={() => setModalTitle(null)} />
-      )}
+      <div className="rounded-xl p-6 text-center" style={{ background: "#111827", border: "1px solid #1F2937" }}>
+        <PackageX size={24} className="mx-auto text-slate-600 mb-3" />
+        <p className="text-sm font-semibold text-white">No software bill of materials is generated on this platform</p>
+        <p className="text-xs text-slate-500 mt-2 max-w-2xl mx-auto">
+          Nothing here runs an SBOM generator against a build, so there is no component inventory, no dependency tree
+          and no package-level licence record to display. The page previously showed four counters reading two tables
+          that do not exist, which made an absence look like a clean result.
+        </p>
+        <p className="text-xs text-slate-500 mt-2 max-w-2xl mx-auto">
+          Component end-of-life data IS recorded, in the component lifecycle register: each row carries the detected
+          version, the support end date, the end-of-life date and the days remaining. That is a narrower claim than
+          an SBOM and it is not shown here as one.
+        </p>
+      </div>
     </div>
   );
 }

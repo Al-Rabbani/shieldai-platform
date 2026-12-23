@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { REPORT_SOURCES, sourceFor, buildQuery, formatCell, dateFieldFor } from "@/lib/reportSources";
-import { FilePlus2, Play, Save, Trash2, Download, FileText, FileDown, FolderUp } from "lucide-react";
+import { FilePlus2, Play, Save, Trash2, Download, FileText, FileDown } from "lucide-react";
 import { jsPDF } from "jspdf";
 
 const LIMITS = [50, 100, 200];
@@ -31,8 +31,6 @@ export default function CustomReportsPage() {
   const [message, setMessage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [framework, setFramework] = useState("all");
-  const [pushBusy, setPushBusy] = useState(false);
-  const [pushResult, setPushResult] = useState(null);
 
   const source = useMemo(() => sourceFor(sourceKey), [sourceKey]);
 
@@ -236,48 +234,6 @@ export default function CustomReportsPage() {
     doc.save(`${title.replace(/[^a-z0-9]+/gi, "_")}.pdf`);
   }
 
-  async function pushBriefing() {
-    if (rows.length === 0) {
-      setMessage({ type: "error", text: "Run the report before pushing a briefing." });
-      return;
-    }
-    setPushBusy(true);
-    setPushResult(null);
-    const frameworkLabel = framework === "all" ? "All frameworks" : FRAMEWORKS.find((option) => option.value === framework)?.label || framework;
-    const period = new Date().toISOString().slice(0, 7);
-    const title = name.trim() || `${source.label} briefing`;
-    const escapeHtml = (value) => String(value ?? "").replace(/[&<>]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[character]));
-    const head = columns.map((column) => `<th>${escapeHtml(column.replace(/_/g, " "))}</th>`).join("");
-    const body = rows.map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(formatCell(row[column]))}</td>`).join("")}</tr>`).join("");
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
-      <style>body{font-family:Arial,Helvetica,sans-serif;background:#0a0f1e;color:#e2e8f0;padding:32px}
-      h1{font-size:20px;margin:0 0 6px}p{font-size:11px;color:#94a3b8;margin:0 0 4px}
-      table{width:100%;border-collapse:collapse;font-size:11px;margin-top:16px}
-      th,td{border:1px solid #1F2937;padding:6px;text-align:left;vertical-align:top}
-      th{background:#111827;color:#93c5fd;text-transform:uppercase;font-size:10px}</style></head>
-      <body><h1>${escapeHtml(title)}</h1>
-      <p>${escapeHtml(frameworkLabel)} · ${escapeHtml(source.label)} · GDS OS</p>
-      <p>Generated ${escapeHtml(new Date().toLocaleString())} · ${rows.length} record(s)</p>
-      ${description ? `<p>${escapeHtml(description)}</p>` : ""}
-      <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`;
-
-    try {
-      const response = await base44.functions.invoke("saveReportToDrive", {
-        content: html,
-        mimeType: "text/html",
-        filename: `${title.replace(/[^a-z0-9]+/gi, "_")}_${period}.html`,
-        folderPath: ["GDS OS", "Executive Briefings", frameworkLabel, period],
-      });
-      const data = response?.data || {};
-      if (data.error) throw new Error(data.error);
-      setPushResult(data);
-      setMessage({ type: "ok", text: `Briefing pushed to ${data.folder_path}.` });
-    } catch (error) {
-      setMessage({ type: "error", text: `Drive push failed: ${error.message}` });
-    }
-    setPushBusy(false);
-  }
-
   function toggleColumn(field) {
     setColumns((prev) => (prev.includes(field) ? prev.filter((c) => c !== field) : [...prev, field]));
   }
@@ -423,16 +379,11 @@ export default function CustomReportsPage() {
               <button onClick={exportPdf} disabled={rows.length === 0} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 transition disabled:opacity-40">
                 <FileDown size={13} /> Export PDF
               </button>
-              <button onClick={pushBriefing} disabled={pushBusy || rows.length === 0} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition disabled:opacity-40">
-                <FolderUp size={13} /> {pushBusy ? "Pushing…" : "Push briefing to Drive"}
-              </button>
             </div>
             {message && <p className={`text-[11px] ${message.type === "error" ? "text-red-400" : "text-emerald-400"}`}>{message.text}</p>}
-            {pushResult?.file_url && (
-              <a href={pushResult.file_url} target="_blank" rel="noreferrer" className="inline-block text-[11px] text-blue-300 hover:text-blue-200 underline">
-                Open briefing in {pushResult.folder_path}
-              </a>
-            )}
+            {/* "Push briefing to Drive" invoked saveReportToDrive, which this host does not implement: there is no
+                Google service account here, so the click could only fail. CSV and PDF export write locally and are
+                unaffected. */}
           </div>
 
           <div className="rounded-xl overflow-hidden" style={{ background: "#111827", border: "1px solid #1F2937" }}>

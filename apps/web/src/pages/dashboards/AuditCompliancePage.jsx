@@ -151,7 +151,11 @@ export default function AuditCompliancePage() {
               <div key={rec.id} className="rounded-lg p-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
                 <div className="flex items-center gap-2 mb-1">
                   <SeverityBadge severity={rec.priority} />
-                  <span className="text-[10px] text-slate-500">{rec.effort_level} effort</span>
+                  {/* compliance_gaps has no effort column: the route returns null and the page says so rather
+                      than rendering a made-up "medium effort" beside a real severity. */}
+                  <span className="text-[10px] text-slate-500">
+                    {rec.effort_level ? `${rec.effort_level} effort` : "effort not recorded"}
+                  </span>
                 </div>
                 <p className="text-sm font-semibold text-white">{rec.title}</p>
                 <p className="text-xs text-slate-400 mt-0.5">{rec.description}</p>

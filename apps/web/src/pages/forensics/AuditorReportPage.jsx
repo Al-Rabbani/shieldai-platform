@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { exportAuditorReport } from "@/lib/auditorReport";
-import { FileText, ShieldAlert, ClipboardCheck, Download, Upload, ExternalLink } from "lucide-react";
+import { FileText, ShieldAlert, ClipboardCheck, Download } from "lucide-react";
 
 const FRAMEWORK_LABEL = { soc2: "SOC 2", iso27001: "ISO 27001", nist: "NIST CSF" };
 const SEV_COLOR = { critical: "#ef4444", high: "#f97316", medium: "#eab308", low: "#3b82f6" };
@@ -17,8 +17,6 @@ export default function AuditorReportPage() {
   const [controlIds, setControlIds] = useState([]);
   const [title, setTitle] = useState("Auditor Evidence Report");
   const [preparedFor, setPreparedFor] = useState("");
-  const [savingDrive, setSavingDrive] = useState(false);
-  const [driveResult, setDriveResult] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -71,25 +69,6 @@ export default function AuditorReportPage() {
   function generate() {
     if (totalSelected === 0) return;
     exportAuditorReport({ title, preparedFor, incidents: selectedIncidents, controls: selectedControls });
-  }
-
-  async function saveToDrive() {
-    if (totalSelected === 0 || savingDrive) return;
-    setSavingDrive(true);
-    setDriveResult(null);
-    try {
-      const response = await base44.functions.invoke("gdsScheduledReports", {
-        report: "auditor_drive",
-        title,
-        prepared_for: preparedFor,
-        incident_ids: incidentIds,
-        control_ids: controlIds,
-      });
-      setDriveResult(response.data);
-    } catch (error) {
-      setDriveResult({ error: error?.response?.data?.error || error.message });
-    }
-    setSavingDrive(false);
   }
 
   if (loading) {
@@ -150,31 +129,11 @@ export default function AuditorReportPage() {
         >
           <Download size={13} /> Generate PDF{totalSelected > 0 ? ` (${totalSelected})` : ""}
         </button>
-        <button
-          onClick={saveToDrive}
-          disabled={totalSelected === 0 || savingDrive}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500/30 transition disabled:opacity-40"
-        >
-          <Upload size={13} /> {savingDrive ? "Saving…" : "Save to Drive"}
-        </button>
       </div>
 
-      {driveResult && (
-        <div className="rounded-xl p-3 text-[11px]" style={{ background: "#111827", border: driveResult.error ? "1px solid #7f1d1d" : "1px solid #1F2937" }}>
-          {driveResult.error ? (
-            <p className="text-red-400">{driveResult.error}</p>
-          ) : (
-            <div className="space-y-1">
-              <p className="text-emerald-400 font-bold">Saved to Google Drive · GDS OS Audit Evidence</p>
-              <p className="text-slate-400">{driveResult.incidents} incident(s) · {driveResult.controls} control(s)</p>
-              <a href={driveResult.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300">
-                Open the PDF in Drive <ExternalLink size={11} />
-              </a>
-            </div>
-          )}
-        </div>
-      )}
-
+      {/* "Save to Drive" invoked gdsScheduledReports, which this API does not implement, and no Google service
+          account exists on this host to receive the file. The PDF this page generates is produced and downloaded
+          locally, which is the export that actually works. */}
       <div className="rounded-xl overflow-hidden" style={{ background: "#111827", border: "1px solid #1F2937" }}>
         <div className="p-2.5 flex flex-wrap items-center gap-2 border-b border-slate-800">
           <input

@@ -2,17 +2,15 @@ import React, { useState, useEffect, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
 import { invokeAction } from "@/lib/invokeAction";
 import CIEMFindingsTable from "@/components/identity/CIEMFindingsTable";
-import IdentityThreatsTable from "@/components/identity/IdentityThreatsTable";
 import AIResponseModal from "@/components/shared/AIResponseModal";
 
-const TABS = [
-  { key: "ciem", label: "CIEM Findings" },
-  { key: "threats", label: "Identity Threats" },
-];
+/* One tab, because there is one store. The "Identity Threats" tab read an IdentityThreat entity with no table
+   behind it, so it rendered an empty table under a heading that implied the platform tracks identity threats.
+   CIEM findings ARE real (ciem_findings) and carry the privilege and blast-radius detail. */
+const TABS = [{ key: "ciem", label: "CIEM Findings" }];
 
 export default function IdentityCIEMPage() {
   const [findings, setFindings] = useState([]);
-  const [threats, setThreats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("ciem");
   const [modalTitle, setModalTitle] = useState(null);
@@ -21,12 +19,10 @@ export default function IdentityCIEMPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [f, t] = await Promise.all([
+    const [f] = await Promise.all([
       base44.entities.CIEMFinding.list("-detected_at", 100).catch(() => []),
-      base44.entities.IdentityThreat.list("-detected_at", 20).catch(() => []),
     ]);
     setFindings(f.filter(x => x.status === "open"));
-    setThreats(t);
     setLoading(false);
   }, []);
 
@@ -73,10 +69,8 @@ export default function IdentityCIEMPage() {
 
       {loading ? (
         <div className="w-8 h-8 border-4 border-t-blue-500 border-white/10 rounded-full animate-spin mx-auto mt-20" />
-      ) : tab === "ciem" ? (
-        <CIEMFindingsTable findings={findings} onRemediate={remediate} />
       ) : (
-        <IdentityThreatsTable threats={threats} />
+        <CIEMFindingsTable findings={findings} onRemediate={remediate} />
       )}
 
       {modalTitle && (
