@@ -36,6 +36,7 @@ from gds_api import (
     memory,
     mission_api,
     missions,
+    data_fabric_api,
     notification_log_api,
     notifications,
     pentest_engagements_api,
@@ -245,6 +246,8 @@ app.include_router(pentest_engagements_api.router)
 app.include_router(redteam_findings_api.router)
 # Self-healing events (remediation_plans, executed): the repairs the platform performed on the estate.
 app.include_router(self_healing_api.router)
+# The classified data inventory (data_inventory, written by scripts/ops/classify_data.py).
+app.include_router(data_fabric_api.router)
 app.include_router(missions.router)
 app.include_router(agents_router.router)
 # The manual agent work queue (m150). Its prefix is /agent-tasks rather than /agents/tasks because

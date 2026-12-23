@@ -7,7 +7,9 @@
  *   - gdsApplyRiskScoring: cloud_assets has no risk_score/base_risk_score column, 0 of 145 assets join to any finding
  *     by name, and the seven weighted types do not occur among the ten measured categories (subnet 56, network 17,
  *     security_group 17, region 17, firewall 17 ...).
- *   - gdsDataFabric: data_sources, data_catalog, data_lakes and data_quality_rules do not exist as tables.
+ *   - gdsDataFabric: gone from this list on 23 Dec 2026 with its only caller (the DataFabricPage register form,
+ *     which posted to it and never caught the rejection). data_catalog was also never a table, but data_inventory
+ *     is, so the catalog is now served at /data-fabric/inventory rather than refused.
  *   - gdsCleanup: called on EVERY page load by PlatformContext and its failure swallowed; there is no such function
  *     and nothing to clean, so it only added a name to the unserved list the availability banner reads.
  */
@@ -35,7 +37,6 @@ const REASONS = {
   saveReportToDrive: [/service account/, /exported as CSV or PDF/],
   gdsCompliancePortalSync: [/no external compliance portal/, /nothing to sync with/],
   gdsApplyRiskScoring: [/0 of 145 assets link to any finding by name/, /no risk_score or base_risk_score column/, /would be invented/],
-  gdsDataFabric: [/do not exist as tables/, /data_sources, data_catalog, data_lakes and data_quality_rules/],
   gdsCleanup: [/nothing for one to clean/],
 };
 
@@ -62,7 +63,7 @@ test('the app shell no longer calls a cleanup function that does not exist', asy
 test('the pages whose controls would look merely unsaved state why', async () => {
   const checks = [
     ['pages/settings/RiskScoringPage.jsx', /0 of 145 assets link to any finding by name/, /no scoring-config store/],
-    ['pages/datafabric/DataFabricPage.jsx', /no data source, catalog, lake or quality-rule tables/],
+    ['pages/datafabric/DataFabricPage.jsx', /The catalog below is real/, /no data source, lake or quality-rule store/],
     ['pages/DriveReportsPage.jsx', /no service account is installed/, /only the Drive step is missing/],
   ];
   for (const [rel, ...patterns] of checks) {

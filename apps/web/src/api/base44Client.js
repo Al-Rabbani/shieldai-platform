@@ -12,7 +12,7 @@
  * and fails if this comment and the code disagree):
  *   entities.<Name>.list 222, .filter 44, .update 32, .create 27, .delete 10,
  *   .bulkUpdate 19, .subscribe 5, .bulkCreate 3, .get 0, .count 2   over 94 distinct entity names
- *   functions.invoke 35 times over 17 distinct function names
+ *   functions.invoke 34 times over 16 distinct function names
  *   auth.me 8, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
  *   .updateMe 1
  *
@@ -73,6 +73,9 @@ const ENTITY_ROUTES = {
   /* remediation_plans rows the platform EXECUTED. success is true only where the original check was re-run and
    * passed ('verified'), false only for 'failed', null for executed-not-yet-rechecked. */
   SelfHealingEvent: { path: '/remediation/self-healing' },
+  /* data_inventory: one row per public table with the class the deterministic classifier derived and the
+   * rationale behind it (scripts/ops/classify_data.py). Not a fabric the page configures. */
+  DataCatalog: { path: '/data-fabric/inventory' },
   /* Item 9: drift and runtime posture have stores and collectors behind them as of 22 Nov 2026. */
   ConfigurationDrift: { path: '/drift/findings' },
   ConfigurationBaseline: { path: '/drift/baselines' },
@@ -324,9 +327,9 @@ const REFUSAL_REASONS = {
     'finding by name, and the seven weighted types (database, ai_model, api, storage, container, serverless, compute) ' +
     'do not occur among the ten measured categories, which are subnet 56, network 17, security_group 17, region 17, ' +
     'firewall 17 and similar. A score computed from those inputs would be invented, so nothing is applied.',
-  gdsDataFabric:
-    'There is no data fabric store on this platform: data_sources, data_catalog, data_lakes and data_quality_rules ' +
-    'do not exist as tables, so nothing can be registered, catalogued or scored for quality.',
+  /* gdsDataFabric was here. Its only caller was the DataFabricPage register form, which posted to a function
+     that cannot run on this host and never caught the rejection; the form is gone, so the entry is too. The
+     catalog it claimed did not exist is now served from data_inventory at /data-fabric/inventory. */
   gdsCleanup:
     'There is no cleanup function on this platform and nothing for one to clean. The call was removed from the app ' +
     'shell rather than left failing on every page load.',

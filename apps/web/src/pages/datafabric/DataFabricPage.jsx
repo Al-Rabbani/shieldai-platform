@@ -1,12 +1,9 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
-import { Database, FolderTree, HardDrive, CheckCircle2, Plus, X, Activity } from "lucide-react";
+import { Database, FolderTree, HardDrive, CheckCircle2, Activity } from "lucide-react";
 
-const SOURCE_TYPES = ["threat_intel", "cloud_security", "security_scan", "code_security", "database", "vector_db", "cache"];
-const PROTOCOLS = ["syslog", "http", "https", "tcp", "udp", "kafka", "sqs", "kinesis", "eventbridge", "pubsub"];
-const AUTH_TYPES = ["api_key", "oauth2", "basic", "bearer", "mtls", "none"];
-const CLASSIFICATIONS = ["public", "internal", "confidential", "restricted", "sovereign"];
-
+/* Kept for the source card, which renders only if a source store ever exists: data_sources does not, so the
+   section currently shows its "not stored here" message instead. */
 const TYPE_COLOR = {
   threat_intel: "text-red-400 bg-red-500/10 border-red-500/30",
   cloud_security: "text-blue-400 bg-blue-500/10 border-blue-500/30",
@@ -16,8 +13,15 @@ const TYPE_COLOR = {
   vector_db: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
   cache: "text-slate-400 bg-slate-500/10 border-slate-500/30",
 };
+
+/* The classifier's own vocabulary (scripts/ops/classify_data.py, docs/security/data-classification-rules.md).
+   A class is derived from a rule and can be re-derived, so it is displayed, never chosen here. */
 const CLASS_COLOR = {
-  public: "text-slate-400", internal: "text-blue-400", confidential: "text-amber-400", restricted: "text-red-400", sovereign: "text-purple-400",
+  restricted: "text-red-400 bg-red-500/10 border-red-500/30",
+  regulated: "text-amber-400 bg-amber-500/10 border-amber-500/30",
+  confidential: "text-blue-400 bg-blue-500/10 border-blue-500/30",
+  internal: "text-slate-300 bg-slate-500/10 border-slate-500/30",
+  unclassified: "text-slate-400 bg-slate-500/10 border-slate-600/30",
 };
 
 export default function DataFabricPage() {
@@ -26,16 +30,23 @@ export default function DataFabricPage() {
   const [lakes, setLakes] = useState([]);
   const [rules, setRules] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: "", source_type: "threat_intel", protocol: "https", endpoint_url: "", auth_type: "api_key", data_classification: "confidential" });
+  /* null means the read failed; [] means the platform holds none. Only the catalog is served today, so this
+     distinction is the difference between "nothing registered" and "nothing can be". */
+  const [missing, setMissing] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
+    const track = (entity, call) => call
+      .then((rows) => (Array.isArray(rows) ? rows : []))
+      .catch(() => {
+        setMissing((current) => ({ ...current, [entity]: true }));
+        return [];
+      });
     const [s, c, l, r] = await Promise.all([
-      base44.entities.DataSource.list("-created_date", 100).catch(() => []),
-      base44.entities.DataCatalog.list("-created_date", 100).catch(() => []),
-      base44.entities.DataLake.list("-created_date", 100).catch(() => []),
-      base44.entities.DataQualityRule.list("-created_date", 100).catch(() => []),
+      track("DataSource", base44.entities.DataSource.list("-created_date", 100)),
+      track("DataCatalog", base44.entities.DataCatalog.list("-created_date", 100)),
+      track("DataLake", base44.entities.DataLake.list("-created_date", 100)),
+      track("DataQualityRule", base44.entities.DataQualityRule.list("-created_date", 100)),
     ]);
     setSources(s); setCatalogs(c); setLakes(l); setRules(r);
     setLoading(false);
@@ -43,28 +54,14 @@ export default function DataFabricPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function submitSource(e) {
-    e.preventDefault();
-    if (!form.name) return;
-    await base44.functions.invoke("gdsDataFabric", {
-      action: "register_source",
-      name: form.name,
-      source_type: form.source_type,
-      protocol: form.protocol,
-      endpoint_url: form.endpoint_url,
-      auth_type: form.auth_type,
-      data_classification: form.data_classification,
-    });
-    setForm({ name: "", source_type: "threat_intel", protocol: "https", endpoint_url: "", auth_type: "api_key", data_classification: "confidential" });
-    setShowForm(false);
-    load();
-  }
-
   return (
     <div className="min-h-screen p-4 space-y-4" style={{ background: "#0a0f1e" }}>
-      {/* Stated on the page because its controls would otherwise look merely unsaved. */}
+      {/* Stated on the page because the sections would otherwise look merely unsaved. */}
       <p className="text-[11px] text-amber-300/90 rounded-lg px-3 py-2" style={{ background: "#111827", border: "1px solid #1F2937" }}>
-        No data fabric is configured on this platform, and none can be from here: there are no data source, catalog, lake or quality-rule tables, so the counts below are absences rather than measured zeros. Ingested security data lives in the platform tables the scanners write to, not in a fabric this page controls.
+        The catalog below is real: it is this platform's own data inventory, one row per table with the class a
+        deterministic rule derived and the reason for it. There is no data source, lake or quality-rule store, so
+        those three counts are absences rather than measured zeros, and a source cannot be registered from here.
+        Ingested security data lives in the platform tables the scanners write to.
       </p>
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
@@ -74,50 +71,22 @@ export default function DataFabricPage() {
             <p className="text-xs text-slate-500">EDP-046 · Unified data ingestion and management</p>
           </div>
         </div>
-        <button onClick={() => setShowForm(f => !f)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-cyan-500 text-white hover:bg-cyan-600 transition">
-          <Plus size={14} /> Register Source
-        </button>
       </div>
-
-      {showForm && (
-        <form onSubmit={submitSource} className="rounded-xl p-4 space-y-3" style={{ background: "#111827", border: "1px solid #1F2937" }}>
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-bold text-white">Register New Data Source</p>
-            <button type="button" onClick={() => setShowForm(false)} className="text-slate-500 hover:text-slate-300"><X size={16} /></button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Source name *" className="px-3 py-2 rounded-lg text-sm bg-[#0a0f1e] border border-slate-700 text-white placeholder-slate-600 focus:border-cyan-500 outline-none" required />
-            <select value={form.source_type} onChange={e => setForm({ ...form, source_type: e.target.value })} className="px-3 py-2 rounded-lg text-sm bg-[#0a0f1e] border border-slate-700 text-white focus:border-cyan-500 outline-none">
-              {SOURCE_TYPES.map(t => <option key={t} value={t}>{t.replace(/_/g, " ")}</option>)}
-            </select>
-            <select value={form.protocol} onChange={e => setForm({ ...form, protocol: e.target.value })} className="px-3 py-2 rounded-lg text-sm bg-[#0a0f1e] border border-slate-700 text-white focus:border-cyan-500 outline-none">
-              {PROTOCOLS.map(p => <option key={p} value={p}>{p}</option>)}
-            </select>
-            <input value={form.endpoint_url} onChange={e => setForm({ ...form, endpoint_url: e.target.value })} placeholder="Endpoint URL" className="px-3 py-2 rounded-lg text-sm bg-[#0a0f1e] border border-slate-700 text-white placeholder-slate-600 focus:border-cyan-500 outline-none" />
-            <select value={form.auth_type} onChange={e => setForm({ ...form, auth_type: e.target.value })} className="px-3 py-2 rounded-lg text-sm bg-[#0a0f1e] border border-slate-700 text-white focus:border-cyan-500 outline-none">
-              {AUTH_TYPES.map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
-            <select value={form.data_classification} onChange={e => setForm({ ...form, data_classification: e.target.value })} className="px-3 py-2 rounded-lg text-sm bg-[#0a0f1e] border border-slate-700 text-white focus:border-cyan-500 outline-none">
-              {CLASSIFICATIONS.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
-          <button type="submit" className="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-white hover:bg-emerald-600 transition">Register Source</button>
-        </form>
-      )}
 
       {loading ? (
         <div className="w-8 h-8 border-4 border-t-cyan-500 border-white/10 rounded-full animate-spin mx-auto mt-20" />
       ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <StatCard icon={Activity} label="Data Sources" value={sources.length} accent="#06b6d4" />
-            <StatCard icon={FolderTree} label="Catalogs" value={catalogs.length} accent="#8b5cf6" />
-            <StatCard icon={HardDrive} label="Data Lakes" value={lakes.length} accent="#10b981" />
-            <StatCard icon={CheckCircle2} label="Quality Rules" value={rules.length} accent="#f59e0b" />
+            <StatCard icon={Activity} label={missing.DataSource ? "Data Sources (not stored here)" : "Data Sources"} value={missing.DataSource ? "—" : sources.length} accent="#06b6d4" />
+            <StatCard icon={FolderTree} label="Classified Tables" value={missing.DataCatalog ? "—" : catalogs.length} accent="#8b5cf6" />
+            <StatCard icon={HardDrive} label={missing.DataLake ? "Data Lakes (not stored here)" : "Data Lakes"} value={missing.DataLake ? "—" : lakes.length} accent="#10b981" />
+            <StatCard icon={CheckCircle2} label={missing.DataQualityRule ? "Quality Rules (not stored here)" : "Quality Rules"} value={missing.DataQualityRule ? "—" : rules.length} accent="#f59e0b" />
           </div>
 
           <Section title="Data Sources" icon={Activity}>
-            {sources.length === 0 ? <Empty msg="No data sources registered" /> : (
+            {missing.DataSource ? <Empty msg="Data sources are not stored on this platform: there is no data_sources table, so nothing can be registered." />
+            : sources.length === 0 ? <Empty msg="No data sources registered" /> : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {sources.map(s => (
                   <div key={s.id} className="rounded-lg p-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
@@ -140,20 +109,29 @@ export default function DataFabricPage() {
           </Section>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Section title="Data Catalog" icon={FolderTree}>
-              {catalogs.length === 0 ? <Empty msg="No catalogs configured" /> : (
+            <Section title="Data Catalog — classified tables" icon={FolderTree}>
+              {missing.DataCatalog ? <Empty msg="The data inventory could not be read." />
+              : catalogs.length === 0 ? <Empty msg="No table has been classified yet. scripts/ops/classify_data.py writes this inventory." /> : (
                 <div className="space-y-2">
                   {catalogs.map(c => (
                     <div key={c.id} className="rounded-lg p-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
-                      <div className="flex items-center justify-between mb-1">
-                        <p className="text-sm font-semibold text-white">{c.name}</p>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20">{c.catalog_type}</span>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <p className="text-sm font-semibold text-white font-mono truncate">{c.name}</p>
+                        <span className={`text-[10px] px-2 py-0.5 rounded border flex-shrink-0 ${CLASS_COLOR[c.classification] || CLASS_COLOR.unclassified}`}>{c.classification}</span>
                       </div>
-                      <div className="flex items-center gap-4 text-[11px] text-slate-500">
-                        <span>Datasets: <span className="text-white font-medium">{c.dataset_count || 0}</span></span>
-                        <span>Sources: <span className="text-white font-medium">{c.source_count || 0}</span></span>
-                        <span>Owner: {c.owner || "—"}</span>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                        <span>Rows: <span className="text-white font-medium">{c.row_count ?? "—"}</span></span>
+                        <span>Columns: <span className="text-white font-medium">{c.column_count ?? "—"}</span></span>
+                        <span>{c.classified_at ? new Date(c.classified_at).toLocaleString("en-GB") : "never classified"}</span>
                       </div>
+                      {c.rationale && <p className="text-[10px] text-slate-600 mt-1">{c.rationale}</p>}
+                      {(c.matched_signals || []).length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {c.matched_signals.map((signal) => (
+                            <span key={signal} className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 text-slate-400 font-mono">{signal}</span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -161,7 +139,8 @@ export default function DataFabricPage() {
             </Section>
 
             <Section title="Data Lakes" icon={HardDrive}>
-              {lakes.length === 0 ? <Empty msg="No data lakes configured" /> : (
+              {missing.DataLake ? <Empty msg="Data lakes are not stored on this platform." />
+              : lakes.length === 0 ? <Empty msg="No data lakes configured" /> : (
                 <div className="space-y-2">
                   {lakes.map(l => (
                     <div key={l.id} className="rounded-lg p-3" style={{ background: "#0a0f1e", border: "1px solid #1F2937" }}>
@@ -183,7 +162,8 @@ export default function DataFabricPage() {
           </div>
 
           <Section title="Data Quality Rules" icon={CheckCircle2}>
-            {rules.length === 0 ? <Empty msg="No quality rules configured" /> : (
+            {missing.DataQualityRule ? <Empty msg="Data quality rules are not stored on this platform." />
+            : rules.length === 0 ? <Empty msg="No quality rules configured" /> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>

@@ -1,11 +1,11 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 462,
-  "entities_mapped": 79,
-  "entities_unserved": 386,
+  "entities_mapped": 80,
+  "entities_unserved": 385,
   "store_candidates": 9,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 376,
+  "undeclared_table": 375,
   "tables_declared_in_migrations": 88,
   "store": [
     {
@@ -937,14 +937,6 @@
         "dark_web_event",
         "dark_web_events",
         "dark_web_eventes"
-      ]
-    },
-    {
-      "entity": "DataCatalog",
-      "table_candidates": [
-        "data_catalog",
-        "data_catalogs",
-        "data_cataloges"
       ]
     },
     {
@@ -3094,11 +3086,11 @@
   "scopes": {
     "shipped": {
       "entities_used": 94,
-      "entities_mapped": 79,
-      "entities_unserved": 28,
+      "entities_mapped": 80,
+      "entities_unserved": 27,
       "store_candidates": 6,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 22,
+      "undeclared_table": 21,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3160,14 +3152,6 @@
             "compliance_recommendation",
             "compliance_recommendations",
             "compliance_recommendationes"
-          ]
-        },
-        {
-          "entity": "DataCatalog",
-          "table_candidates": [
-            "data_catalog",
-            "data_catalogs",
-            "data_cataloges"
           ]
         },
         {
@@ -3313,11 +3297,11 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 79,
-      "entities_unserved": 375,
+      "entities_mapped": 80,
+      "entities_unserved": 374,
       "store_candidates": 6,
       "declared_without_tenant_id": 1,
-      "undeclared_table": 368,
+      "undeclared_table": 367,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -4212,14 +4196,6 @@
             "dark_web_event",
             "dark_web_events",
             "dark_web_eventes"
-          ]
-        },
-        {
-          "entity": "DataCatalog",
-          "table_candidates": [
-            "data_catalog",
-            "data_catalogs",
-            "data_cataloges"
           ]
         },
         {
