@@ -1,11 +1,11 @@
 {
   "basis": "Entities the frontend calls, the adapter's explicit map, and the tables the migrations declare. Not a measurement of the live schema: the restore holds 145 public tables and the migrations declare 76, so a name in 'undeclared_table' may still have one. The finding this number records is that the frontend's entity vocabulary and the platform's tables barely overlap, so the store route cannot close the 402.",
   "entities_used": 462,
-  "entities_mapped": 83,
-  "entities_unserved": 382,
+  "entities_mapped": 84,
+  "entities_unserved": 381,
   "store_candidates": 9,
   "declared_without_tenant_id": 1,
-  "undeclared_table": 372,
+  "undeclared_table": 371,
   "tables_declared_in_migrations": 88,
   "store": [
     {
@@ -1074,15 +1074,6 @@
         "event_subscription",
         "event_subscriptions",
         "event_subscriptiones"
-      ]
-    },
-    {
-      "entity": "EvidenceLibrary",
-      "table_candidates": [
-        "evidence_library",
-        "evidence_librarys",
-        "evidence_libraryes",
-        "evidence_libraries"
       ]
     },
     {
@@ -3062,11 +3053,11 @@
   "scopes": {
     "shipped": {
       "entities_used": 94,
-      "entities_mapped": 83,
-      "entities_unserved": 24,
+      "entities_mapped": 84,
+      "entities_unserved": 23,
       "store_candidates": 6,
       "declared_without_tenant_id": 0,
-      "undeclared_table": 18,
+      "undeclared_table": 17,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -3156,15 +3147,6 @@
           ]
         },
         {
-          "entity": "EvidenceLibrary",
-          "table_candidates": [
-            "evidence_library",
-            "evidence_librarys",
-            "evidence_libraryes",
-            "evidence_libraries"
-          ]
-        },
-        {
           "entity": "ExecutiveInsight",
           "table_candidates": [
             "executive_insight",
@@ -3249,11 +3231,11 @@
     },
     "quarantined": {
       "entities_used": 425,
-      "entities_mapped": 83,
-      "entities_unserved": 372,
+      "entities_mapped": 84,
+      "entities_unserved": 371,
       "store_candidates": 6,
       "declared_without_tenant_id": 1,
-      "undeclared_table": 365,
+      "undeclared_table": 364,
       "tables_declared_in_migrations": 88,
       "store": [
         {
@@ -4285,15 +4267,6 @@
             "event_subscription",
             "event_subscriptions",
             "event_subscriptiones"
-          ]
-        },
-        {
-          "entity": "EvidenceLibrary",
-          "table_candidates": [
-            "evidence_library",
-            "evidence_librarys",
-            "evidence_libraryes",
-            "evidence_libraries"
           ]
         },
         {

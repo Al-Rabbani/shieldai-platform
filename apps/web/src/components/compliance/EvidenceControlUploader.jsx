@@ -1,22 +1,64 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { FileText, Paperclip, Trash2, Upload, X } from "lucide-react";
+import { FileText, Paperclip, ShieldCheck, Upload, X } from "lucide-react";
+import { logEvidenceActivity } from "@/lib/evidenceActivity";
 
-// Attaches a support document to one or more individual controls of a framework.
+/**
+ * Attaches a support document to one or more controls of a framework, through the evidence vault.
+ *
+ * MEASURED 23 Dec 2026. This used to write an EvidenceLibrary row carrying title, file_url, frameworks and
+ * control_ids. None of those columns exists: the vault is the `evidence` table, one row per stored object with
+ * subject_type, subject_id, sha256, content_type, size_bytes and created_at. The row it wrote went nowhere, so an
+ * "attached" document left no object the vault could verify and no entry the audit log could show.
+ *
+ * So the association is recorded in the two columns the vault actually has: subject_type "control:<framework>"
+ * and subject_id the control refs joined by commas. It is derived back out on read rather than assumed, and a
+ * document uploaded from another page (subject_type "manual-upload") simply does not appear under a framework.
+ *
+ * A free-text title is gone rather than silently discarded: the vault identifies a document by what it is
+ * evidence for and by its own hash, and a label nobody stores is a field that lies about being kept.
+ */
+
+const labelOf = (row) => {
+  const [kind, framework] = String(row?.subject_type || "").split(":");
+  if (kind === "control") return `${framework || "control"} evidence${row?.subject_id ? ` · ${row.subject_id}` : ""}`;
+  return String(row?.subject_type || "evidence");
+};
+
+const sizeOf = (bytes) => {
+  if (bytes == null) return null;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 export default function EvidenceControlUploader({ frameworkKey, controls = [], onCredited }) {
   const [docs, setDocs] = useState([]);
-  const [title, setTitle] = useState("");
   const [refs, setRefs] = useState([]);
   const [markComplete, setMarkComplete] = useState(true);
   const [file, setFile] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [opening, setOpening] = useState(null);
+  const [checking, setChecking] = useState(null);
+  const [integrity, setIntegrity] = useState({});
   const inputRef = useRef(null);
 
   async function load() {
-    const rows = await base44.entities.EvidenceLibrary.list("-uploaded_at", 300).catch(() => []);
-    setDocs((rows || []).filter((row) => (row.frameworks || []).includes(frameworkKey)));
+    const rows = await base44.entities.EvidenceLibrary.list("-created_at", 300).catch(() => null);
+    if (rows === null) { setError("The evidence vault could not be read."); setDocs([]); return; }
+    setDocs(
+      rows
+        .map((row) => {
+          const [kind] = String(row.subject_type || "").split(":");
+          return {
+            ...row,
+            framework: String(row.subject_type || "").split(":")[1] || null,
+            control_ids: kind === "control" && row.subject_id ? String(row.subject_id).split(",").filter(Boolean) : [],
+          };
+        })
+        .filter((row) => row.framework === frameworkKey)
+    );
   }
 
   useEffect(() => { load(); }, [frameworkKey]);
@@ -32,23 +74,27 @@ export default function EvidenceControlUploader({ frameworkKey, controls = [], o
 
   async function submit(event) {
     event.preventDefault();
-    if (!file || !title.trim()) return;
+    if (!file) return;
     setSaving(true);
     setError("");
     try {
-      const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
       const me = await base44.auth.me().catch(() => null);
-      await base44.entities.EvidenceLibrary.create({
-        title: title.trim(),
-        file_url: file_uri,
-        file_type: "document",
-        frameworks: [frameworkKey],
-        control_ids: refs,
-        uploaded_at: new Date().toISOString(),
-        uploaded_by_name: me?.full_name || me?.email || "",
+      /* POST /evidence takes the bytes as multipart, hashes them with sha256, stores them in the object store and
+       * records the subject. That hash is what GET /evidence/{id}/verify later recomputes, so this is the only
+       * upload path that leaves a document the vault can prove. */
+      const record = await base44.evidence.upload(file, {
+        subject_type: `control:${frameworkKey}`,
+        subject_id: refs.length ? refs.join(",") : null,
       });
-      // A document mapped to a control is its evidence: clear the gap and, by default,
-      // close the control so it counts towards the framework's passing percentage.
+      await logEvidenceActivity({
+        action: "upload",
+        actor: me?.full_name || me?.email || null,
+        record: { evidence_id: record?.id, title: labelOf(record) },
+        detail: `Uploaded ${file.name} to ${frameworkKey}${refs.length ? ` for control ${refs.join(", ")}` : " with no control mapped"}`,
+      });
+
+      /* A document mapped to a control is its evidence: clear the gap and, by default, close the control so it
+       * counts towards the framework's passing percentage. */
       const mapped = controls.filter((control) => refs.includes(control.control_ref));
       if (mapped.length > 0) {
         const stamp = markComplete
@@ -59,7 +105,6 @@ export default function EvidenceControlUploader({ frameworkKey, controls = [], o
         );
         onCredited?.();
       }
-      setTitle("");
       setRefs([]);
       setFile(null);
       if (inputRef.current) inputRef.current.value = "";
@@ -74,51 +119,83 @@ export default function EvidenceControlUploader({ frameworkKey, controls = [], o
     setOpening(doc.id);
     setError("");
     try {
-      const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: doc.file_url, expires_in: 300 });
-      window.open(signed_url, "_blank", "noreferrer");
+      /* The list carries no URL on purpose: a download link is minted per request, valid 15 minutes, and forced to
+       * an attachment disposition so a client-supplied content_type cannot render inline. */
+      const record = await base44.evidence.download(doc.id);
+      if (!record?.download_url) throw new Error("The vault returned no download link for this document.");
+      window.open(record.download_url, "_blank", "noreferrer");
     } catch (err) {
       setError(err?.response?.data?.error || err.message);
     }
     setOpening(null);
   }
 
-  async function remove(doc) {
-    await base44.entities.EvidenceLibrary.delete(doc.id);
-    setDocs((prev) => prev.filter((row) => row.id !== doc.id));
+  async function verify(doc) {
+    setChecking(doc.id);
+    setError("");
+    try {
+      const result = await base44.evidence.verify(doc.id);
+      setIntegrity((prev) => ({ ...prev, [doc.id]: result }));
+      await logEvidenceActivity({
+        action: "verify",
+        record: { evidence_id: doc.id, title: labelOf(doc) },
+        detail: `Integrity check ${result?.intact ? "matched" : "did not match"} the recorded sha256`,
+      });
+    } catch (err) {
+      setError(err?.response?.data?.error || err.message);
+    }
+    setChecking(null);
   }
 
   return (
     <div className="pt-2 space-y-2" style={{ borderTop: "1px solid #1F2937" }}>
       <p className="text-[9px] uppercase font-bold text-slate-500">Control evidence documents</p>
 
-      {docs.length > 0 && (
+      {docs.length === 0 ? (
+        <p className="text-[9px] text-slate-600">No document is stored against this framework yet.</p>
+      ) : (
         <div className="space-y-1">
-          {docs.map((doc) => (
-            <div key={doc.id} className="flex items-start gap-1.5">
-              <FileText size={10} className="text-slate-500 mt-0.5 flex-shrink-0" />
-              <div className="min-w-0 flex-1">
-                <button onClick={() => open(doc)} className="text-[10px] text-slate-300 hover:text-blue-300 text-left truncate block w-full">
-                  {doc.title}{opening === doc.id ? " …" : ""}
+          {docs.map((doc) => {
+            const check = integrity[doc.id];
+            return (
+              <div key={doc.id} className="flex items-start gap-1.5">
+                <FileText size={10} className="text-slate-500 mt-0.5 flex-shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <button onClick={() => open(doc)} className="text-[10px] text-slate-300 hover:text-blue-300 text-left truncate block w-full">
+                    {labelOf(doc)}{opening === doc.id ? " …" : ""}
+                  </button>
+                  <p className="text-[9px] text-slate-600">
+                    {doc.control_ids.length > 0 ? `maps to ${doc.control_ids.join(", ")}` : "not mapped to a control"}
+                    {doc.size_bytes != null ? ` · ${sizeOf(doc.size_bytes)}` : ""}
+                    {doc.sha256 ? ` · sha256 ${String(doc.sha256).slice(0, 12)}…` : ""}
+                  </p>
+                  {check && (
+                    <p className={`text-[9px] ${check.intact ? "text-emerald-400" : "text-red-400"}`}>
+                      {check.intact ? "Stored bytes match the recorded hash" : "Stored bytes DO NOT match the recorded hash"}
+                      {check.verdict ? ` (${check.verdict})` : ""}
+                    </p>
+                  )}
+                </div>
+                <button
+                  onClick={() => verify(doc)}
+                  aria-label={`Verify ${labelOf(doc)}`}
+                  title="Recompute sha256 over the stored object"
+                  className="text-slate-600 hover:text-emerald-400 flex-shrink-0"
+                >
+                  <ShieldCheck size={10} className={checking === doc.id ? "animate-pulse" : ""} />
                 </button>
-                <p className="text-[9px] text-slate-600">
-                  {(doc.control_ids || []).length > 0 ? `maps to ${doc.control_ids.join(", ")}` : "not mapped to a control"}
-                </p>
               </div>
-              <button onClick={() => remove(doc)} aria-label={`Remove ${doc.title}`} className="text-slate-600 hover:text-red-400 flex-shrink-0">
-                <Trash2 size={10} />
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
+      <p className="text-[9px] text-slate-600">
+        A document cannot be removed from the vault from this page: there is no delete route, because evidence a
+        caller can retract is not evidence.
+      </p>
+
       <form onSubmit={submit} className="space-y-1.5">
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Document title *"
-          className="w-full px-2 py-1.5 rounded-md text-[11px] bg-[#0a0f1e] border border-slate-700 text-white placeholder-slate-600 focus:border-purple-500 outline-none"
-        />
         <label className="flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[10px] bg-[#0a0f1e] border border-slate-700 text-slate-400 cursor-pointer">
           <Paperclip size={11} />
           <span className="truncate">{file ? file.name : "Choose file *"}</span>
@@ -164,7 +241,7 @@ export default function EvidenceControlUploader({ frameworkKey, controls = [], o
 
         <button
           type="submit"
-          disabled={saving || !file || !title.trim()}
+          disabled={saving || !file}
           className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-purple-500/20 text-purple-200 border border-purple-500/40 hover:bg-purple-500/30 transition disabled:opacity-40"
         >
           <Upload size={11} /> {saving ? "Attaching…" : "Attach document"}

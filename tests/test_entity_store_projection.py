@@ -53,7 +53,7 @@ def test_the_shipped_scope_is_smaller_than_the_combined_one():
     # 44 -> 43 -> 42 on 21 Dec: m149 gave EvidenceActivity a real store behind GET/POST /evidence/activity
     # and m150 gave CopilotTask a real queue behind /agent-tasks with a scheduled consumer, so both left
     # the unserved bucket. The pin moves when a capability is built, which is the point of it.
-    assert shipped["entities_unserved"] == 24
+    assert shipped["entities_unserved"] == 23
     # 2 -> 5 on 21 Dec: m146 declared board_reports, m147 compliance_gaps, m148 teams. BoardReport,
     # ComplianceGap and Team left the undeclared bucket and are served by the store route. The number
     # moves when a table is built, which is the point of pinning it.
@@ -63,7 +63,7 @@ def test_the_shipped_scope_is_smaller_than_the_combined_one():
     assert shipped["store_candidates"] == 6
     # 402 -> 401 for the same reason: the combined tree counts EvidenceActivity as unserved until it had
     # a route. The recorded finding is the measurement, and the measurement moved.
-    assert fresh["entities_unserved"] == 382, "the combined figure is the recorded finding"
+    assert fresh["entities_unserved"] == 381, "the combined figure is the recorded finding"
     assert shipped["entities_unserved"] < fresh["entities_unserved"]
 
 

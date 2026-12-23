@@ -10,7 +10,7 @@
  * 1,263 files / 464 entities / 137 functions described a tree where two thirds of the pages were
  * unreachable from the entry point, and tests/test_product_surface.py recomputes every number below
  * and fails if this comment and the code disagree):
- *   entities.<Name>.list 222, .filter 44, .update 32, .create 27, .delete 10,
+ *   entities.<Name>.list 222, .filter 44, .update 32, .create 26, .delete 9,
  *   .bulkUpdate 19, .subscribe 5, .bulkCreate 3, .get 0, .count 2   over 94 distinct entity names
  *   functions.invoke 34 times over 16 distinct function names
  *   auth.me 8, .logout 0, .setToken 1, .loginWithProvider 2, .isAuthenticated 1, .verifyOtp 1,
@@ -86,6 +86,10 @@ const ENTITY_ROUTES = {
    * (upload / view / download / export / share / verify / delete / collect / seal / transfer /
    * access_denied), and each row carries a sha256 of its own canonical content. */
   ComplianceEvidenceAudit: { path: '/evidence/activity' },
+  /* The evidence vault itself (table `evidence`): one row per stored object with its subject, sha256, size and
+   * content type. There is no title, framework or control_ids column - the association lives in subject_type /
+   * subject_id - and no delete route, so the vault is not editable from a page. */
+  EvidenceLibrary: { path: '/evidence' },
   /* Item 9: drift and runtime posture have stores and collectors behind them as of 22 Nov 2026. */
   ConfigurationDrift: { path: '/drift/findings' },
   ConfigurationBaseline: { path: '/drift/baselines' },
@@ -1120,6 +1124,14 @@ export const base44 = {
       form.append('subject_type', subject_type);
       if (subject_id) form.append('subject_id', subject_id);
       return request('/evidence', { method: 'POST', body: form });
+    },
+    /* The list route deliberately carries no URL: a download link is minted per request, valid 15 minutes, and
+     * forced to an attachment disposition so a client-supplied content_type cannot render inline. */
+    async download(evidenceId) {
+      return request(`/evidence/${encodeURIComponent(evidenceId)}`, { method: 'GET' });
+    },
+    async verify(evidenceId) {
+      return request(`/evidence/${encodeURIComponent(evidenceId)}/verify`, { method: 'GET' });
     },
   },
 
