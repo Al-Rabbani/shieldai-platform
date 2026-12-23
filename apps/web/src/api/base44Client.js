@@ -76,6 +76,12 @@ const ENTITY_ROUTES = {
   /* data_inventory: one row per public table with the class the deterministic classifier derived and the
    * rationale behind it (scripts/ops/classify_data.py). Not a fabric the page configures. */
   DataCatalog: { path: '/data-fabric/inventory' },
+  /* tenants row for the caller only: 011_rls_tenants limits reads to id = gds.tenant_id, so this cannot be
+   * another organisation's card. member_count is a real count of the users this tenant can see. */
+  Organization: { path: '/organization/self' },
+  /* mssp_onboarding_records for the caller only (030 forces the same rule): plan, SLA, services configured,
+   * whether isolation was MEASURED. A client list would need a provider scope that does not exist. */
+  MSSPClientOrganization: { path: '/organization/onboarding-records' },
   /* Item 9: drift and runtime posture have stores and collectors behind them as of 22 Nov 2026. */
   ConfigurationDrift: { path: '/drift/findings' },
   ConfigurationBaseline: { path: '/drift/baselines' },

@@ -44,10 +44,18 @@ export default function OrganizationManagementPage() {
           <Building2 size={32} className="text-blue-400" />
           <div>
             <h2 className="text-lg font-bold text-white">{org.name}</h2>
-            <p className="text-xs text-slate-400">Plan: {org.plan} · {org.member_count} members · {org.integrations_count} integrations</p>
+            <p className="text-xs text-slate-400">
+              Plan: {org.plan || "—"} · {org.member_count ?? "—"} member{(org.member_count === 1) ? "" : "s"} · SLA {org.sla_tier || "—"}
+              {org.onboarded_at ? ` · onboarded ${new Date(org.onboarded_at).toLocaleDateString("en-GB")}` : " · not onboarded"}
+            </p>
           </div>
           <div className="flex items-center gap-6 ml-auto">
-            <div className="text-center"><p className="text-2xl font-bold" style={{ color: gradeColor(gradeFromScore(org.risk_score || 0)) }}>{org.risk_score ?? "—"}</p><p className="text-[10px] text-slate-500">Risk Score</p></div>
+            {/* No organisation risk score is recorded for a tenant, so this states that instead of colouring a
+                score of zero as though one had been measured. */}
+            <div className="text-center">
+              <p className="text-2xl font-bold text-slate-500">{typeof org.risk_score === "number" ? org.risk_score : "—"}</p>
+              <p className="text-[10px] text-slate-500">{typeof org.risk_score === "number" ? "Risk Score" : "Risk not recorded"}</p>
+            </div>
             <StatusBadge status={org.status} />
           </div>
         </div>
@@ -107,22 +115,33 @@ export default function OrganizationManagementPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <SectionCard title="MSSP Clients">
-          {clients.length === 0 ? <EmptyState message="No MSSP clients" /> : (
+        <SectionCard title="MSSP onboarding record">
+          {/* Tenant isolation is why this is one row: 011_rls_tenants limits tenants reads to your own id and 030
+              forces the same rule on mssp_onboarding_records, so a provider cannot enumerate clients from here.
+              A client list needs a provider scope that does not exist; saying "no clients" would hide that. */}
+          <p className="text-[10px] text-slate-500 mb-2">
+            This session can read only its own organisation, so this is your onboarding record rather than a client
+            list. MRR and risk score are not recorded for a client here.
+          </p>
+          {clients.length === 0 ? <EmptyState message="This organisation has not been onboarded as a client" /> : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead><tr className="text-slate-500 border-b border-slate-700">
-                  <th className="text-left py-2 px-3">Client</th><th className="text-left py-2 px-3">Plan</th><th className="text-left py-2 px-3">MRR</th><th className="text-left py-2 px-3">SLA</th><th className="text-left py-2 px-3">Risk</th><th className="text-left py-2 px-3">Status</th>
+                  <th className="text-left py-2 px-3">Client</th><th className="text-left py-2 px-3">Plan</th><th className="text-left py-2 px-3">MRR</th><th className="text-left py-2 px-3">SLA</th><th className="text-left py-2 px-3">Isolation</th><th className="text-left py-2 px-3">Onboarded</th>
                 </tr></thead>
                 <tbody>
                   {clients.map(c => (
                     <tr key={c.id} className="border-b border-slate-800 hover:bg-blue-500/5">
-                      <td className="py-2 px-3 text-white font-medium">{c.client_name}</td>
-                      <td className="py-2 px-3 text-slate-400">{c.plan}</td>
-                      <td className="py-2 px-3 text-emerald-400 font-medium">${(c.mrr_usd / 1000).toFixed(0)}K</td>
-                      <td className="py-2 px-3 text-slate-400">{c.sla_tier}</td>
-                      <td className="py-2 px-3" style={{ color: gradeColor(gradeFromScore(c.risk_score || 0)) }}>{c.risk_score ?? "—"}</td>
-                      <td className="py-2 px-3"><StatusBadge status={c.status} /></td>
+                      <td className="py-2 px-3 text-white font-medium">{c.client_name || "—"}</td>
+                      <td className="py-2 px-3 text-slate-400">{c.plan || "—"}</td>
+                      <td className="py-2 px-3 text-emerald-400 font-medium">{typeof c.mrr_usd === "number" ? `$${(c.mrr_usd / 1000).toFixed(0)}K` : "—"}</td>
+                      <td className="py-2 px-3 text-slate-400">{c.sla_tier || "—"}</td>
+                      <td className="py-2 px-3">
+                        {c.isolation_verified === true ? <span className="text-emerald-400">verified</span>
+                          : c.isolation_verified === false ? <span className="text-red-400">probe failed</span>
+                          : <span className="text-slate-500">—</span>}
+                      </td>
+                      <td className="py-2 px-3 text-slate-400">{c.performed_at ? new Date(c.performed_at).toLocaleDateString("en-GB") : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
