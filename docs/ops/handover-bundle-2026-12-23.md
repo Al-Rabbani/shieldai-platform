@@ -7,7 +7,7 @@ backup passphrase already held in the vault, and verified by running both suites
 
 | # | Artifact | Contents | State |
 |---|---|---|---|
-| 1 | **`gds-os-source-603926b.tar.gz.gpg`** (new, this note) | The platform source at commit `603926b` | **New.** Cut 23 Dec 2026. |
+| 1 | **`gds-os-source-5218f1e.tar.gz.gpg`** (new, this note) | The platform source at commit `5218f1e` | **New.** Cut 23 Dec 2026. |
 | 2 | `gds-db.tar.gz` | `db_gds_os` + `temporal` + `temporal_visibility` + globals | **19 Dec 2026, still current.** The stack has been down since 11 Dec and PostgreSQL reported a clean shutdown, so no data has been written since the dump. |
 | 3 | `gds-code-config.tar.gz` | `/opt/.env` (the real secret values), nginx, letsencrypt, supervisor, ssh host keys, root crontab, the 14 `gds-*` ops scripts, LUKS header image | **19 Dec 2026, still current.** Nothing in it has changed since. |
 | 4 | `gds-persistent-data.tar.gz`, `var-state` | neo4j, qdrant, minio, /var state | **19 Dec 2026, still current.** |
@@ -19,13 +19,13 @@ Artifacts 2–4 were uploaded to private storage on 19 Dec under the runbook
 
 | | |
 |---|---|
-| Vault file | `mp/private/6a14246111a4fa5e22999619/f0eed5f314434c3913f82ce25bf3ac1f_gds-os-source-603926btargz.gpg` |
-| Cut from | commit `603926b` (`git archive HEAD`) |
-| Encrypted size | 5,081,072 bytes |
-| Encrypted SHA-256 | `8046f9c06e62bc1505ac53738d8289d9c6c0aeb1216d10960c19ab0341077b53` |
-| Decrypted size | 5,080,971 bytes |
-| Decrypted SHA-256 | `1a3a5b1621a428882b80039e8dcd111af31303760d4d15627ccd18cbba05b875` |
-| Files | 2,487 |
+| Vault file | `mp/private/6a14246111a4fa5e22999619/ac85fcbdccedcf837eb1aed759292d32_gds-os-source-5218f1etargz.gpg` |
+| Cut from | commit `5218f1e` (`git archive HEAD`) |
+| Encrypted size | 5,083,450 bytes |
+| Encrypted SHA-256 | `941e1c4581edeb9c86c4487b934ca0434128f8988c4466fdaa2d90ae88e4eb1f` |
+| Decrypted size | 5,083,349 bytes |
+| Decrypted SHA-256 | `1d98064cd117ed9b120af88f26385200ce73659d7a0d806e4fb89b797338a182` |
+| Files | 2,488 |
 | Cipher | GPG symmetric, AES-256, keyed with the backup passphrase |
 
 ## What was verified, and how
@@ -33,13 +33,27 @@ Artifacts 2–4 were uploaded to private storage on 19 Dec under the runbook
 1. **It decrypts with the backup passphrase and the bytes are identical.** The encrypted file was decrypted and
    the plaintext SHA-256 compared to the source archive: identical. A hash of an artifact nobody can open proves
    nothing.
-2. **Both suites run from the extracted archive, not from the repository.** Extracted to a clean directory:
-   `node --test apps/web/tests/` → **194 passed, 0 failed**; `pytest tests -q` → **2,383 passed, 39 skipped,
-   0 failed**. This is the completeness proof: a file the suites need that was never committed would be absent
-   from the archive and the run would fail.
+2. **Both suites run from the extracted archive, not from the repository.** The delivered `.gpg` was decrypted
+   and extracted to a clean directory, and the suites run there: `node --test apps/web/tests/` →
+   **194 passed, 0 failed**; `pytest tests -q` → **2,391 passed, 40 skipped, 0 failed**. This is the
+   completeness proof: a file the suites need that was never committed would be absent and the run would fail.
+   The 40th skip is `test_the_named_source_commit_is_a_real_ancestor_of_head`: `git archive` carries no `.git`,
+   so the commit cannot be resolved in the archive. That test failed the first time this was run from a bundle
+   (1 failed / 2,391 passed) and now skips with that reason instead. A guard that cannot hold in the place the
+   artifact is actually used must say so.
 3. **The paths the install depends on are present**: `migrations/security_isolation/m146`–`m155`,
    `apps/api/gds_api/governance_reports_api.py`, `apps/web/src/api/base44Client.js`, `scripts/ops/deploy.sh`,
    `scripts/ops/migrate.py`, `install/INSTALL.md`, `install/.env.example`.
+
+## Two facts about this artifact that a hash does not tell you
+
+- **The hash identifies this file, not the commit.** `git archive` gzips with the current time, so re-cutting
+  the same commit produces different bytes. Content identity was checked by extracting and comparing the file
+  list, not by re-hashing: 2,488 files.
+- **`apps/web/dist/` is not in it, and should not be.** It is gitignored build output, produced by
+  `npm run build` during deploy. The tree the suites ran in had `dist/gds_app.html` and `dist/manifest.json`
+  present because they were generated there, which is why a whole-tree hash of the used tree does not match the
+  archive. Nothing the install needs is missing.
 
 ## Laydown order, and the one trap
 
@@ -71,5 +85,6 @@ Artifacts 2–4 were uploaded to private storage on 19 Dec under the runbook
 
 **An archive is cut from a commit, so nothing uncommitted ships.** The first cut in this session was made while
 the install guide's corrections and their guard test were still uncommitted, so the archive contained the stale
-guide. It was caught by reading the guide back out of the archive. Always read the artifact back before calling
-it delivered.
+guide. It was caught by reading the guide back out of the archive. A second cut was superseded within minutes by
+the fix that made the git-dependent guard skip in an archive, so this artifact is the third. Always read the
+artifact back before calling it delivered, and re-read it after the last commit rather than before.
