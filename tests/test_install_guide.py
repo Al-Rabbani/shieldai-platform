@@ -19,6 +19,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[1]
 GUIDE = REPO / "install" / "INSTALL.md"
 MIGRATIONS = REPO / "migrations" / "security_isolation"
@@ -123,6 +125,16 @@ def test_the_guide_states_restore_before_migrate_and_the_refusal():
 
 
 def test_the_named_source_commit_is_a_real_ancestor_of_head():
+    """The guide must name a commit the tree can prove, not a fabricated SHA.
+
+    SKIPPED IN THE SHIPPED ARCHIVE, and that is the point: `git archive` carries no .git, so the commit
+    cannot be resolved there. This test failed the first time the bundle was extracted and run - the
+    archive is a legitimate place to run the suite, so a guard that cannot hold there must say so rather
+    than fail. Measured 23 Dec 2026: repo 2,392 passed; the same suite from the extracted archive 1 failed,
+    this test, for exactly this reason.
+    """
+    if not (REPO / ".git").exists():
+        pytest.skip("no git history in this tree (the shipped archive carries none), so the commit cannot be resolved")
     match = re.search(r"measured against source commit `([0-9a-f]{7,40})`", guide())
     assert match, "the guide names no source commit"
     sha = match.group(1)
