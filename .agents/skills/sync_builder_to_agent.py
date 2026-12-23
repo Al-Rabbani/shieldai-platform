@@ -69,7 +69,7 @@ def api(method, app_id, path, data=None, token=""):
         "Accept":        "application/json",
     })
     try:
-    _validate_url(url)
+        _validate_url(url)
         with urllib.request.urlopen(req, timeout=15) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
