@@ -55,6 +55,10 @@ _CLAIM_SQL = """
 WITH next AS (
     SELECT id FROM agent_tasks
      WHERE tenant_id = :tenant AND status = 'pending'
+       -- A task that asked for a person must wait for one. This predicate is why m156's requires_approval
+       -- column exists: the flag was accepted by the trigger routes and read by nobody, so "requires
+       -- approval" meant "runs in five minutes anyway". --approve sets approved_at.
+       AND (requires_approval = false OR approved_at IS NOT NULL)
      ORDER BY priority DESC, created_at ASC
      FOR UPDATE SKIP LOCKED
      LIMIT 1
@@ -63,7 +67,7 @@ UPDATE agent_tasks t
    SET status = 'claimed', claimed_by = :worker, claimed_at = now(), updated_at = now()
   FROM next
  WHERE t.id = next.id
-RETURNING t.id, t.agent_id, t.task_name, t.detail, t.allow_writes, t.created_by
+RETURNING t.id, t.agent_id, t.task_name, t.detail, t.allow_writes, t.created_by, t.task_type
 """
 
 
@@ -181,6 +185,32 @@ async def run_one(tenant: uuid.UUID, *, execute: bool) -> int:
     return 0 if success else 1
 
 
+async def approve(tenant: uuid.UUID, task_id: str, *, approved_by: str) -> int:
+    """Release a task that asked to wait for a person.
+
+    A held task with no way to release it is not a control, it is a stuck row. This is the release: an
+    explicit act by a named operator, recorded on the row it releases.
+    """
+    async with async_session_factory() as db:
+        await bind_tenant(db, tenant)
+        result = await db.execute(
+            text(
+                "UPDATE agent_tasks SET approved_at = now(), approved_by = :by, updated_at = now() "
+                " WHERE id = :id AND tenant_id = :tenant AND status = 'pending' AND requires_approval "
+                "   AND approved_at IS NULL "
+                "RETURNING id"
+            ),
+            {"id": task_id, "tenant": str(tenant), "by": approved_by},
+        )
+        released = result.mappings().first()
+        await db.commit()
+    if released is None:
+        print(f"NOTHING RELEASED {task_id}: not a pending task of this tenant that is waiting for approval")
+        return 1
+    print(f"APPROVED {task_id} by {approved_by}")
+    return 0
+
+
 async def reap_stale(tenant: uuid.UUID, *, apply: bool) -> int:
     """A row claimed by a worker that died stays 'claimed' forever and is never picked up again.
 
@@ -227,6 +257,10 @@ def main() -> int:
                         help="execute the claimed task (default is a dry run that only claims)")
     parser.add_argument("--reap-stale", action="store_true",
                         help="mark tasks abandoned by a dead worker as failed")
+    parser.add_argument("--approve", metavar="TASK_ID",
+                        help="release a task that asked to wait for a person (sets approved_at)")
+    parser.add_argument("--approved-by", default=os.environ.get("GDS_APPROVER", "operator"),
+                        help="who released it; recorded on the row")
     parser.add_argument("--tenant", default=os.environ.get("GDS_TENANT_ID"))
     args = parser.parse_args()
 
@@ -235,6 +269,8 @@ def main() -> int:
         return 2
     tenant = uuid.UUID(args.tenant)
 
+    if args.approve:
+        return asyncio.run(approve(tenant, args.approve, approved_by=args.approved_by))
     if args.reap_stale:
         return asyncio.run(reap_stale(tenant, apply=args.apply))
     return asyncio.run(run_one(tenant, execute=args.apply))

@@ -81,6 +81,7 @@ from gds_api.alerts import routes as alert_routes
 
 from gds_api.agentic.action_triggers import ActionTriggerRouter
 from gds_api.agentic.execution import AgentTaskQueue, AgentFleetManager
+from gds_api.agentic.task_queue_pg import PostgresTaskQueue
 from gds_api.agentic.message_bus import AgentMessageBus
 from gds_api.agentic.event_router import EventRouter
 from gds_api.agentic.self_healing import SelfHealingEngine
@@ -324,7 +325,12 @@ app.include_router(pentest_routes.router)
 app.include_router(siem_routes.router)
 app.include_router(alert_routes.router)
 # ─── Agentic Layer (Phase 5) ──────────────────────────────
-_agentic_queue = AgentTaskQueue()
+# THE QUEUE THE TRIGGER ROUTES WRITE TO MUST BE THE QUEUE SOMETHING DRAINS. This was AgentTaskQueue, a Redis
+# queue whose only reader is AgentExecutionLoop.start(), which nothing in this repository calls - so all ~50
+# trigger endpoints answered {"status": "queued"} into a list nothing read. run_agent_task.py (cron, every 5
+# minutes) drains agent_tasks, so that is what the router gets. AgentTaskQueue is still imported below for the
+# bus and kept for the in-process loop if it is ever started.
+_agentic_queue = PostgresTaskQueue()
 _agentic_bus = AgentMessageBus()
 _action_trigger = ActionTriggerRouter(queue=_agentic_queue, bus=_agentic_bus)
 app.include_router(_action_trigger.get_router())

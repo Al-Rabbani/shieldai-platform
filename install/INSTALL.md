@@ -34,21 +34,21 @@ measured production experience. It has NOT been executed end to end on a clean h
    Then verify a tool that is not part of the API process still runs, because endpoint smoke tests
    cannot detect a broken scanner: `./venv/bin/semgrep --version` must exit 0.
 6. **Apply migrations — AFTER the database restore, never before.**
-   `python3.11 scripts/ops/migrate.py` — 130 files under `migrations/security_isolation/`, recorded
+   `python3.11 scripts/ops/migrate.py` — 131 files under `migrations/security_isolation/`, recorded
    in `schema_migrations` with a checksum. It refuses to reapply a file whose checksum changed.
    Migrations must be idempotent.
 
-   **The order is restore, then migrate.** 86 of the 130 files ALTER tables the base schema
+   **The order is restore, then migrate.** 86 of the 131 files ALTER tables the base schema
    created by hand before this runner existed; they do not create them. Measured 23 Dec 2026 on
-   PostgreSQL 15.20: from an empty database 44 of 130 apply and the rest fail on the first
+   PostgreSQL 15.20: from an empty database 44 of 131 apply and the rest fail on the first
    `relation ... does not exist`. On the restored dump the runner skips the 120 files already
-   recorded and applies the ten pending ones (`m146`–`m155`). If it is run against a database with
+   recorded and applies the eleven pending ones (`m146`–`m156`). If it is run against a database with
    no migration history and no base schema it now stops with **exit 5** and a sentence naming the
    dump, rather than dying inside `001` with an error that points at the wrong file.
 
    **ORDERING IS ALPHABETICAL, NOT NUMERIC.** `migrate.py` does `sorted(glob("*.sql"))`. The set is
-   currently consistent by accident: 69 files are zero-padded `001_` to `069_`, and 61 are
-   `m094_` to `m155_`. Digits sort before letters and every `m` name is the same width, so the
+   currently consistent by accident: 69 files are zero-padded `001_` to `069_`, and 62 are
+   `m094_` to `m156_`. Digits sort before letters and every `m` name is the same width, so the
    alphabetical order happens to equal the intended numeric order. **Do not add a file named
    `m046_...` — it would sort after `069` and run out of order.** If you add a migration, use the
    next number in the existing `m` convention, or rename the whole set deliberately.
@@ -140,7 +140,7 @@ restored cluster leaves the roles unable to authenticate.
 | Item | Status |
 |---|---|
 | Env template covers every variable referenced in code | **Verified after correction.** First pass covered 102 of 106; a 21 Dec re-extraction found 12 missed names, now added (114 total). |
-| Migration set present and ordered | **Verified** — 130 files present: 120 recorded on the host, `m146`–`m155` pending. Applying the ten adds 12 tables, so the split below becomes 88 created / 57 dump-only. |
+| Migration set present and ordered | **Verified** — 131 files present: 120 recorded on the host, `m146`–`m156` pending. Applying the eleven adds 12 tables (m156 alters `agent_tasks` rather than creating), so the split below becomes 88 created / 57 dump-only. |
 | Requirements manifest complete | **Verified present** — 193 pins |
 | Install guide executed on a clean host | **NOT verified** — never run end to end |
 | Container/service definitions | **Recovered from the running host** — `scripts/ops/services_up.sh` + `install/services-redis.addendum.sh`. Not invented, not a compose file. |

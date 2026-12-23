@@ -121,7 +121,11 @@ def test_the_guide_states_restore_before_migrate_and_the_refusal():
     text = guide()
     assert "**The order is restore, then migrate.**" in text
     assert "exit 5" in text, "the runner's refusal must be described, or an operator meets it unprepared"
-    assert "m146" in text and "m155" in text
+    # The pending range's END moves every time a migration is added, so pin the number the tree actually
+    # holds rather than a literal that turns red on a correct change (m156 landed with the trigger-queue fix).
+    numbers = [int(re.match(r"m(\d+)", f.name).group(1)) for f in migration_files() if f.name.startswith("m")]
+    highest = f"m{max(numbers)}"
+    assert "m146" in text and highest in text, f"the guide does not name the pending range up to {highest}"
 
 
 def test_the_named_source_commit_is_a_real_ancestor_of_head():
