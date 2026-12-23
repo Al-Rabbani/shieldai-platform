@@ -1,3 +1,5 @@
+**This record is updated after every cut, so the copy inside an archive lags by the commit that records it. The authoritative copy is this one, in the repository.**
+
 # Handover bundle — 23 December 2026
 
 The source artifact for the reinstall, cut from a commit rather than from a working tree, encrypted with the
@@ -7,7 +9,8 @@ backup passphrase already held in the vault, and verified by running both suites
 
 | # | Artifact | Contents | State |
 |---|---|---|---|
-| 1 | **`gds-os-source-3f10b25.tar.gz.gpg`** (new, this note) | The platform source at commit `3f10b25` | **New.** Cut 23 Dec 2026 and pushed to `origin/main`, superseding the `f0cdf02` cut of the same day. |
+| 1 | **`gds-os-source-fa6c44d.tar.gz.gpg`** (new, this note) | The platform source at commit `fa6c44d` | **New: this is the artifact to install.** Cut 23 Dec 2026 and pushed to `origin/main`. |
+| 2 | `gds-os-source-3f10b25.tar.gz.gpg` | The platform source at commit `3f10b25` | Superseded the same evening: it carries the trigger-queue fix but not the rebuilt handover page. |
 | 2 | `gds-db.tar.gz` | `db_gds_os` + `temporal` + `temporal_visibility` + globals | **19 Dec 2026, still current.** The stack has been down since 11 Dec and PostgreSQL reported a clean shutdown, so no data has been written since the dump. |
 | 3 | `gds-code-config.tar.gz` | `/opt/.env` (the real secret values), nginx, letsencrypt, supervisor, ssh host keys, root crontab, the 14 `gds-*` ops scripts, LUKS header image | **19 Dec 2026, still current.** Nothing in it has changed since. |
 | 4 | `gds-persistent-data.tar.gz`, `var-state` | neo4j, qdrant, minio, /var state | **19 Dec 2026, still current.** |
@@ -19,15 +22,29 @@ Artifacts 2–4 were uploaded to private storage on 19 Dec under the runbook
 
 | | |
 |---|---|
-| Vault file | `mp/private/6a14246111a4fa5e22999619/eb904d13406f07b3abaca130d4753479_gds-os-3f10b25targz.gpg` |
-| Cut from | commit `3f10b25`, which is `origin/main` (`git archive --prefix=gds-os-3f10b25/ HEAD`) |
-| Encrypted size | 4,977,689 bytes |
-| Encrypted SHA-256 | `aea1067166a603b122624e1becd4bbc735e04bf94a7a8c9ce0822cb1ae1b4c95` |
-| Decrypted size | 4,977,595 bytes |
-| Decrypted SHA-256 | `98bebb1b020af2ac6e12f87d0e4b0b18f90eeae5c575a14a258dc82ae44131db` |
-| Files | 2,495 |
-| Extracts to | `gds-os-3f10b25/` (the prefix is deliberate: `5218f1e` had none and sprayed its files into the working directory) |
+| Vault file | `mp/private/6a14246111a4fa5e22999619/80efc09e9c34e92ffaca6e7174cf0db9_gds-os-fa6c44dtargz.gpg` |
+| Cut from | commit `fa6c44d`, which is `origin/main` (`git archive --prefix=gds-os-fa6c44d/ HEAD`) |
+| Encrypted size | 4,980,119 bytes |
+| Encrypted SHA-256 | `0df0db4fcf029b571afa384a860e2ca096e60f42284fa66a9d202dd64b7c4429` |
+| Decrypted size | 4,980,025 bytes |
+| Decrypted SHA-256 | `90f8d777f9ce31200db43cffdabcc6753f4db94d1af357a39e6ecdcdecfb54df` |
+| Files | 2,496 |
+| Extracts to | `gds-os-fa6c44d/` (the prefix is deliberate: `5218f1e` had none and sprayed its files into the working directory) |
 | Cipher | GPG symmetric, AES-256, keyed with the backup passphrase |
+
+### Verified from inside this cut
+
+Decrypted with the backup passphrase, extracted to a clean directory, both suites run from the extracted tree:
+`node --test apps/web/tests/` → **194 passed, 0 failed**; `pytest tests -q` → **2,429 passed, 40 skipped,
+0 failed**. The extracted page `install/STATUS.md` was read back and carries the begin/end markers and the
+release-record pointer rather than a hardcoded archive name.
+
+### What `fa6c44d` adds to `3f10b25`
+
+`76baffe` rebuilt `install/STATUS.md` as the single begin-to-end instruction (it had named a stale commit,
+claimed 120 migrations, and listed as blocker 1 that the repo had no container definitions while
+`scripts/ops/services_up.sh` defined all five), guarded by `tests/test_install_status.py`. `fa6c44d` removed the
+circularity that a page inside an archive cannot name that archive.
 
 ### Why this cut supersedes `f0cdf02` — two commits
 
