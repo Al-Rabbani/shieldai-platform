@@ -1,4 +1,4 @@
-# GDS OS — Installation Guide (source commit `0de26a8`)
+# GDS OS — Installation Guide (figures measured against source commit `0de26a8`)
 
 **Read the status section first.** This guide is derived from the actual repository and from
 measured production experience. It has NOT been executed end to end on a clean host.

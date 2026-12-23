@@ -123,7 +123,7 @@ def test_the_guide_states_restore_before_migrate_and_the_refusal():
 
 
 def test_the_named_source_commit_is_a_real_ancestor_of_head():
-    match = re.search(r"source commit `([0-9a-f]{7,40})`", guide())
+    match = re.search(r"measured against source commit `([0-9a-f]{7,40})`", guide())
     assert match, "the guide names no source commit"
     sha = match.group(1)
     exists = subprocess.run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=REPO,
