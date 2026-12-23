@@ -1,0 +1,18 @@
+[Unit]
+Description=GDS: drop external access to Docker-published service ports
+Documentation=file:/opt/gds-os/scripts/ops/gds-docker-fw.sh
+# iptables rules do not survive a reboot and Docker recreates the DOCKER-USER chain EMPTY on every start,
+# so this has to run after Docker is up, every time. It shipped in the repository for months with no unit
+# and no crontab entry, which meant it never ran anywhere.
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gds-docker-fw.sh
+RemainAfterExit=yes
+# Deliberately NOT Restart=always: a oneshot that failed should stay failed and be visible, not spin.
+# `systemctl status gds-docker-fw` is the check; deploy.sh refuses to finish if it is not active.
+
+[Install]
+WantedBy=multi-user.target

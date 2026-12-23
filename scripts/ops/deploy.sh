@@ -391,6 +391,17 @@ if ! docker build -q -t gds/egress-proxy:local -f deploy/docker/egress-proxy/Doc
   fail "the egress proxy image could not be built"
 fi
 install -m 644 -o root -g root deploy/systemd/gds-pentest-runner.service /etc/systemd/system/gds-pentest-runner.service
+# The Docker port firewall: installed, enabled and STARTED here, and re-applied at every boot by its unit.
+# It shipped for months with nothing referencing it, so it had never run on any host. Docker's DNAT rules
+# bypass UFW, so without this the 127.0.0.1 binds in services_up.sh are the only thing keeping the stateful
+# services private. A firewall that is installed but not enabled is the same as no firewall.
+install -m 755 -o root -g root scripts/ops/gds-docker-fw.sh /usr/local/bin/gds-docker-fw.sh
+install -m 644 -o root -g root deploy/systemd/gds-docker-fw.service /etc/systemd/system/gds-docker-fw.service
+systemctl daemon-reload >/dev/null 2>&1 || true
+systemctl enable --quiet gds-docker-fw.service >/dev/null 2>&1 || true
+if ! systemctl restart gds-docker-fw.service >/dev/null 2>&1; then
+  fail "the Docker port firewall could not be started (systemctl status gds-docker-fw)"
+fi
 # The toolset image is built from the host's own verified scanner binaries, and nuclei needs its
 # templates beside them. Without this stage a rebuild would leave the loop unable to start a task,
 # because the runner's allowlist names an image nobody built.
