@@ -7,7 +7,7 @@ backup passphrase already held in the vault, and verified by running both suites
 
 | # | Artifact | Contents | State |
 |---|---|---|---|
-| 1 | **`gds-os-source-5218f1e.tar.gz.gpg`** (new, this note) | The platform source at commit `5218f1e` | **New.** Cut 23 Dec 2026. |
+| 1 | **`gds-os-source-f0cdf02.tar.gz.gpg`** (new, this note) | The platform source at commit `f0cdf02` | **New.** Cut 23 Dec 2026, superseding the `5218f1e` cut of the same day. |
 | 2 | `gds-db.tar.gz` | `db_gds_os` + `temporal` + `temporal_visibility` + globals | **19 Dec 2026, still current.** The stack has been down since 11 Dec and PostgreSQL reported a clean shutdown, so no data has been written since the dump. |
 | 3 | `gds-code-config.tar.gz` | `/opt/.env` (the real secret values), nginx, letsencrypt, supervisor, ssh host keys, root crontab, the 14 `gds-*` ops scripts, LUKS header image | **19 Dec 2026, still current.** Nothing in it has changed since. |
 | 4 | `gds-persistent-data.tar.gz`, `var-state` | neo4j, qdrant, minio, /var state | **19 Dec 2026, still current.** |
@@ -19,14 +19,24 @@ Artifacts 2–4 were uploaded to private storage on 19 Dec under the runbook
 
 | | |
 |---|---|
-| Vault file | `mp/private/6a14246111a4fa5e22999619/ac85fcbdccedcf837eb1aed759292d32_gds-os-source-5218f1etargz.gpg` |
-| Cut from | commit `5218f1e` (`git archive HEAD`) |
-| Encrypted size | 5,083,450 bytes |
-| Encrypted SHA-256 | `941e1c4581edeb9c86c4487b934ca0434128f8988c4466fdaa2d90ae88e4eb1f` |
-| Decrypted size | 5,083,349 bytes |
-| Decrypted SHA-256 | `1d98064cd117ed9b120af88f26385200ce73659d7a0d806e4fb89b797338a182` |
-| Files | 2,488 |
+| Vault file | `mp/private/6a14246111a4fa5e22999619/0bcc3d4da31455aab85c9d2d50931751_gds-os-source-f0cdf02targz.gpg` |
+| Cut from | commit `f0cdf02` (`git archive --prefix=gds-os-f0cdf02/ HEAD`) |
+| Encrypted size | 4,971,832 bytes |
+| Encrypted SHA-256 | `2712e723147e143ea03dd1603c84399bad868ecbac7e77ef21edf214858cb160` |
+| Decrypted size | 4,971,731 bytes |
+| Decrypted SHA-256 | `332c3f295b14f92263c80458ee0397d917d1f9a1b3cb91c1995669e6fc560daf` |
+| Files | 2,493 |
+| Extracts to | `gds-os-f0cdf02/` (this cut carries a prefix; `5218f1e` did not, so it sprayed 2,488 files into the working directory) |
 | Cipher | GPG symmetric, AES-256, keyed with the backup passphrase |
+
+### What changed from `5218f1e` to `f0cdf02` — four commits, all measured
+
+| Commit | Defect closed |
+|---|---|
+| `7624b78` | The encryption register measured a device it had guessed (`/dev/sda2` hardcoded) instead of discovering it; the runbook row said the disk was not encrypted. |
+| `ccf97b5` | The install guide told the installer to expect a `minio` container that cannot be pulled from any registry, and that neo4j was systemd-managed. `services_up.sh` starts five containers including neo4j and seaweedfs. |
+| `25df34b` | `gds-docker-fw.sh` had never been run by anything, and omitted 8000 (the API) and 7474/7687 (Neo4j). It now has a unit, a deploy step that fails if it will not start, and it verifies each rule instead of discarding every error. |
+| `f0cdf02` | `.coverage.json` was tracked, 1.5 MB of it, and the host's weekly cron rewrites the same path. Untracked and gitignored: that is most of the 111 KB this cut is smaller. |
 
 ## What was verified, and how
 
@@ -35,7 +45,7 @@ Artifacts 2–4 were uploaded to private storage on 19 Dec under the runbook
    nothing.
 2. **Both suites run from the extracted archive, not from the repository.** The delivered `.gpg` was decrypted
    and extracted to a clean directory, and the suites run there: `node --test apps/web/tests/` →
-   **194 passed, 0 failed**; `pytest tests -q` → **2,391 passed, 40 skipped, 0 failed**. This is the
+   **194 passed, 0 failed**; `pytest tests -q` → **2,411 passed, 40 skipped, 0 failed**. This is the
    completeness proof: a file the suites need that was never committed would be absent and the run would fail.
    The 40th skip is `test_the_named_source_commit_is_a_real_ancestor_of_head`: `git archive` carries no `.git`,
    so the commit cannot be resolved in the archive. That test failed the first time this was run from a bundle
