@@ -9,7 +9,8 @@ backup passphrase already held in the vault, and verified by running both suites
 
 | # | Artifact | Contents | State |
 |---|---|---|---|
-| 1 | **`gds-os-source-fa6c44d.tar.gz.gpg`** (new, this note) | The platform source at commit `fa6c44d` | **New: this is the artifact to install.** Cut 23 Dec 2026 and pushed to `origin/main`. |
+| 1 | **`gds-os-da0832d.tar.gz.gpg`** (new, this note) | The platform source at commit `da0832d` | **New: this is the artifact to install.** Cut 24 Dec 2026 and pushed to `origin/main`. |
+| 2 | `gds-os-source-fa6c44d.tar.gz.gpg` | The platform source at commit `fa6c44d` | Superseded the same night: it predates the no-FDE decision. |
 | 2 | `gds-os-source-3f10b25.tar.gz.gpg` | The platform source at commit `3f10b25` | Superseded the same evening: it carries the trigger-queue fix but not the rebuilt handover page. |
 | 2 | `gds-db.tar.gz` | `db_gds_os` + `temporal` + `temporal_visibility` + globals | **19 Dec 2026, still current.** The stack has been down since 11 Dec and PostgreSQL reported a clean shutdown, so no data has been written since the dump. |
 | 3 | `gds-code-config.tar.gz` | `/opt/.env` (the real secret values), nginx, letsencrypt, supervisor, ssh host keys, root crontab, the 14 `gds-*` ops scripts, LUKS header image | **19 Dec 2026, still current.** Nothing in it has changed since. |
@@ -22,15 +23,32 @@ Artifacts 2–4 were uploaded to private storage on 19 Dec under the runbook
 
 | | |
 |---|---|
-| Vault file | `mp/private/6a14246111a4fa5e22999619/80efc09e9c34e92ffaca6e7174cf0db9_gds-os-fa6c44dtargz.gpg` |
-| Cut from | commit `fa6c44d`, which is `origin/main` (`git archive --prefix=gds-os-fa6c44d/ HEAD`) |
-| Encrypted size | 4,980,119 bytes |
-| Encrypted SHA-256 | `0df0db4fcf029b571afa384a860e2ca096e60f42284fa66a9d202dd64b7c4429` |
-| Decrypted size | 4,980,025 bytes |
-| Decrypted SHA-256 | `90f8d777f9ce31200db43cffdabcc6753f4db94d1af357a39e6ecdcdecfb54df` |
-| Files | 2,496 |
-| Extracts to | `gds-os-fa6c44d/` (the prefix is deliberate: `5218f1e` had none and sprayed its files into the working directory) |
+| Vault file | `mp/private/6a14246111a4fa5e22999619/15ee842b2a99be781ac6691913fc2dab_gds-os-da0832dtargz.gpg` |
+| Cut from | commit `da0832d`, which is `origin/main` (`git archive --prefix=gds-os-da0832d/ HEAD`) |
+| Encrypted size | 4,984,266 bytes |
+| Encrypted SHA-256 | `fa0557c3da230dc3baab8d2fd72b77dbd5a6a2aa59ab26ace41a10fc1a7952e0` |
+| Decrypted size | 4,984,172 bytes |
+| Decrypted SHA-256 | `cf849313cc589855c0b4c038ec64bbd4f5645e749a57167cea15b5955bc79129` |
+| Files | 2,497 |
+| Extracts to | `gds-os-da0832d/` (the prefix is deliberate: `5218f1e` had none and sprayed its files into the working directory) |
 | Cipher | GPG symmetric, AES-256, keyed with the backup passphrase |
+
+### Verified from inside this cut
+
+Decrypted with the backup passphrase, extracted to a clean directory, both suites run from the extracted tree:
+`node --test apps/web/tests/` -> **194 passed, 0 failed**; `pytest tests -q` -> **2,435 passed, 40 skipped,
+0 failed**. Read back out of the extracted tree: the accepted-risk row is in `docs/security/cryptography-policy.md`,
+`DECIDED 24 December 2026` is in `docs/ops/boot-unlock-decision.md`, and `Do NOT encrypt the root` is step 4 of
+`install/STATUS.md`.
+
+### What `da0832d` adds to `fa6c44d`
+
+The owner's decision of 24 Dec 2026 (one VPS) closed the boot-unlock question as **no full-disk encryption**. The
+cryptography policy no longer requires a control the platform cannot operate, the decision record states the
+decision rather than the options, and the two compliance collectors that measured LUKS now report the disk
+honestly: `chk_encryption_at_rest` passes only while the compensating controls hold and names the risk it is
+accepting, and `chk_key_management` distinguishes "a LUKS device with no usable keyslot" (still a failure) from
+"no encrypted volume at all" (the decided case), which would otherwise have been a permanent red row.
 
 ### Verified from inside this cut
 
