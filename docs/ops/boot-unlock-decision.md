@@ -1,6 +1,11 @@
 # How the disk unlocks at boot — the decision, and what it costs
 
-**Open. Owner decision. Blocks the reinstall being durable, not the reinstall itself.**
+**DECIDED 24 December 2026: no full-disk encryption on the root, one VPS only.** The owner's instruction to
+maintain a single VPS removes option D (Tang/Clevis), which needs a second always-on key server, and the measured
+absence of a vTPM removes option C. That leaves A (manual prompt), B (keyfile, rejected as theatre) and E (no
+FDE). **E is taken**, with the compensating controls in `docs/security/cryptography-policy.md` measured by the
+encryption-at-rest collector, and the policy amended so it no longer claims LUKS2 as a control the platform cannot
+operate. The options below are kept because the reasoning is what makes the decision reviewable.
 
 ## The measured starting point
 

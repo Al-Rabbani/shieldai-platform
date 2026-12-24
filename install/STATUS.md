@@ -22,11 +22,13 @@ Everything above that line is what the bundle is; everything below is what it do
 3. **Read `install/INSTALL.md`** for the sequence, the hardcoded paths (`/opt/gds-os`, `/opt/.env`, `/opt/tools`,
    `/opt/gds-runner`) and the traps that have already caused production failures. Read `install/SERVICES.md`
    for the service definitions. Neither replaces this page; this page says in what order they apply.
-4. **Decide the boot unlock before partitioning, not after.** `docs/ops/boot-unlock-decision.md` states the
-   options and their costs. The host has a single-keyslot LUKS2 root with a dropbear initramfs prompt and no
-   vTPM exposed by the provider, so an encrypted root parks the machine at a remote-unlock prompt on every
-   reboot with every service down. This is the decision that has kept the box dark since 11 December, and it
-   cannot be changed cheaply once the disk is laid out.
+4. **Do NOT encrypt the root volume.** This is decided, not open (owner, 24 Dec 2026: one VPS only).
+   `docs/ops/boot-unlock-decision.md` records why. In short: the old host had a single-keyslot LUKS2 root with a
+   dropbear initramfs, so every reboot parked it at a remote-unlock prompt with nothing listening, which is what
+   kept it dark from 11 December. There is no vTPM on this plan, and Tang/Clevis needs a second always-on server.
+   The consequence is stated plainly in `docs/security/cryptography-policy.md`: a copy of the database file taken
+   from a powered-off or snapshotted disk is readable. The controls that make that acceptable are encrypted
+   backups, `/opt/.env` at 600, tenant RLS and no plaintext credentials, and the register fails if one lapses.
 5. **Run `install/preflight.sh`.** It is read-only (verified: no write or install primitive in it). It tells you
    what is missing before you install rather than after.
 6. **Install, then restore the database, then migrate — in that order.** `scripts/ops/migrate.py` refuses with

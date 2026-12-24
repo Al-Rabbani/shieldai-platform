@@ -473,7 +473,13 @@ def test_key_management_measures_custody_not_intentions():
     mod = load()
     perms = mod.chk_key_management("644|1|64|1|0")
     assert perms["verdict"] == "fail" and "readable beyond root" in perms["detail"]
-    assert mod.chk_key_management("600|0|64|1|0")["verdict"] == "fail"
+    # A LUKS device that exists but reports no usable keyslot cannot be opened: that is a real custody failure.
+    # The row now names the device, so "0 slots on /dev/sdb2" and "no encrypted volume at all" are no longer the
+    # same reading. The second is the owner's decision of 24 Dec 2026 (one VPS, no FDE) and must not be red
+    # forever, which would train everyone to ignore the register.
+    assert mod.chk_key_management("600|0|64|1|0|/dev/sdb2")["verdict"] == "fail"
+    assert mod.chk_key_management("600|0|64|1|0|-")["verdict"] == "pass"
+    assert "no encrypted volume exists" in mod.chk_key_management("600|0|64|1|0|-")["detail"]
     short = mod.chk_key_management("600|1|16|1|0")
     assert short["verdict"] == "fail" and "32-byte floor" in short["detail"]
     assert mod.chk_key_management("600|1|64|1|1")["verdict"] == "fail"

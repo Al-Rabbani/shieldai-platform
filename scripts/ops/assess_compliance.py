@@ -410,16 +410,43 @@ def chk_incident_severity():
 
 
 def chk_encryption_at_rest():
+    """Encryption at rest is an ACCEPTED RISK, and the risk is only accepted while its controls hold.
+
+    Owner decision, 24 Dec 2026: keep one VPS, therefore no full-disk encryption. The measured reason is in
+    docs/ops/boot-unlock-decision.md - the host had LUKS2 with a single keyslot and a dropbear initramfs, so it
+    could not boot without a human and had been dark since 11 Dec 2026. Tang/Clevis is the only unattended
+    encrypted option that is not theatre and it needs a second always-on server; a keyfile on the same virtual
+    disk travels with the disk it unlocks.
+
+    This collector therefore reports the disk state HONESTLY and then requires the compensating controls, rather
+    than passing on the decision alone (which would claim protection the platform does not have) or failing on a
+    decision already taken (which would be a permanent red row that trains people to ignore the register).
+    """
     rc, out, _ = sh("lsblk -fno FSTYPE 2>/dev/null | sort -u")
     luks = "crypto_LUKS" in out
     backups_encrypted = os.path.exists("/usr/local/bin/gds-b2-upload.py")
+    try:
+        env_mode = int(oct(os.stat("/opt/.env").st_mode)[-3:])
+    except OSError:
+        env_mode = 0
+    obs = {"root_luks": luks, "backups_encrypted": backups_encrypted, "env_mode": env_mode, "transport": "TLS"}
     if luks:
-        return ok({"root_luks": True, "backups_encrypted": backups_encrypted},
-                  "the root volume is LUKS-encrypted")
-    return bad({"root_luks": False, "backups_encrypted": backups_encrypted,
-                "transport": "TLS"},
-               "no block device reports a crypto_LUKS filesystem, so the disk is unencrypted at rest: backups are "
-               "gpg AES256 encrypted and transport is TLS, but the live database volume is not")
+        return ok(obs, "a block device carries a LUKS header; note that the policy no longer requires it and the "
+                       "compensating controls are measured by the key-management row")
+    missing = []
+    if not backups_encrypted:
+        missing.append("encrypted backup uploader /usr/local/bin/gds-b2-upload.py is absent")
+    if env_mode not in (600, 400):
+        missing.append(f"/opt/.env is mode {env_mode:03d}, so secrets are readable beyond root")
+    if missing:
+        return bad(obs, "no full-disk encryption (accepted risk) AND the controls that justify accepting it are "
+                        "missing: " + "; ".join(missing))
+    return ok(obs, "NO full-disk encryption, by owner decision of 24 Dec 2026 (one VPS; a single-keyslot LUKS2 "
+                   "with a dropbear prompt parks every reboot, and Tang/Clevis needs a second server). Accepted "
+                   "risk, held only while these are measured: backups gpg AES256 before they leave the host, "
+                   "/opt/.env mode 600, tenant RLS enforced, no plaintext credentials in the database. A copy of "
+                   "the database file obtained from a powered-off or snapshotted disk IS readable: that is the "
+                   "risk being accepted.")
 
 
 def chk_mfa_enforced(row=None):
@@ -1509,6 +1536,15 @@ def chk_key_management(row=None):
     if perms not in (600, 400):
         return bad(obs, f"/opt/.env is mode {perms:03d}; secrets are readable beyond root")
     if slots < 1:
+        if devices_s == "-":
+            # No encrypted volume exists at all: the owner decided against full-disk encryption on 24 Dec 2026
+            # (docs/ops/boot-unlock-decision.md), so there is no disk passphrase to hold, rotate or count. What
+            # remains measurable is the rest of key custody, and that is checked below rather than skipped.
+            obs["disk_passphrase"] = "none: no encrypted volume exists"
+            if perms in (600, 400) and jwt_len >= 32 and not env_tracked:
+                return ok(obs, f"/opt/.env is mode {perms:03d}; no encrypted volume exists so there is no disk "
+                               f"passphrase to hold or rotate (owner decision 24 Dec 2026); JWT secret is "
+                               f"{jwt_len} bytes; no .env file is tracked in git")
         return bad(obs, "no LUKS device reported a usable keyslot (lsblk found: "
                         + (devices_s if devices_s != "-" else "no crypto_LUKS device at all") + ")")
     if jwt_len < 32:
